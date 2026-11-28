@@ -38,6 +38,9 @@ class DesktopAccount(private val file: File, private val http: HttpClient) {
 
     val linked: Boolean get() = current() != null
 
+    /** The host token for your server, while it lasts. */
+    fun token(): String? = current()?.token
+
     /** A new login (null: logged out there); true when it changed. */
     @Synchronized
     fun set(server: String?, token: String?, expiresAt: Long): Boolean {

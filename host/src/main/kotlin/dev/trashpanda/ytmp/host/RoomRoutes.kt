@@ -15,6 +15,7 @@ import dev.trashpanda.ytmp.protocol.ROOM_CODE
 import dev.trashpanda.ytmp.protocol.RejectReason
 import dev.trashpanda.ytmp.protocol.RoleTemplate
 import dev.trashpanda.ytmp.protocol.RoomListResponse
+import dev.trashpanda.ytmp.protocol.RoomTakeBackRequest
 import dev.trashpanda.ytmp.protocol.RoomVisibility
 import dev.trashpanda.ytmp.protocol.ServerMessage
 import io.ktor.http.HttpStatusCode
@@ -96,6 +97,18 @@ internal fun Route.roomRoutes(host: HostContext) = with(host) {
             throw ApiException(HttpStatusCode.NotFound, ErrorCode.NOT_FOUND, "Room not found")
         }
         call.respond(room.listing(genreOf))
+    }
+    // The room went on elsewhere while this host couldn't be reached (the desktop app offline):
+    // it takes that back, unless someone else changed it meanwhile or is in it.
+    post("/rooms/{code}/take-back") {
+        val room = rooms[call.parameters["code"]!!] ?: throw ApiException(HttpStatusCode.NotFound, ErrorCode.NOT_FOUND, "Room not found")
+        if (!call.owns(room)) throw ApiException(HttpStatusCode.Forbidden, ErrorCode.PERMISSION_DENIED, "Only the room's owner can do that")
+        val request = call.receive<RoomTakeBackRequest>()
+        if (room.changedByOthers(request.since, request.participantId, call.account()?.id)) {
+            throw ApiException(HttpStatusCode.Conflict, ErrorCode.INVALID, "Someone else used this room meanwhile")
+        }
+        room.takeBack(request.clone, request.playing)
+        call.respond(HttpStatusCode.NoContent)
     }
     delete("/rooms/{code}") {
         val room = rooms[call.parameters["code"]!!] ?: throw ApiException(HttpStatusCode.NotFound, ErrorCode.NOT_FOUND, "Room not found")

@@ -3,6 +3,12 @@ package dev.trashpanda.ytmp.desktop
 import dev.trashpanda.ytmp.core.RadioSource
 import dev.trashpanda.ytmp.core.RoomHooks
 import dev.trashpanda.ytmp.core.RoomManager
+import dev.trashpanda.ytmp.core.RoomRadio
+import dev.trashpanda.ytmp.core.NotOnDevice
+import dev.trashpanda.ytmp.core.ResolvedStream
+import dev.trashpanda.ytmp.core.StreamResolver
+import dev.trashpanda.ytmp.protocol.RadioHints
+import io.ktor.server.response.respondRedirect
 import dev.trashpanda.ytmp.host.ApiException
 import dev.trashpanda.ytmp.host.CachePrefill
 import dev.trashpanda.ytmp.host.CacheSettings
@@ -46,6 +52,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO as ClientCIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -57,6 +64,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.header
 import io.ktor.server.request.path
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
@@ -86,9 +94,11 @@ import java.time.Duration
 
 /**
  * The desktop app's own host (docs/implementation/apps/desktop-app.md#this-computers-host-): the
- * shared host code for this computer, like the phone's host, without rooms (they're on your
- * server) and without accounts. Only on 127.0.0.1, and only with the key the app made for this
- * start: the app passes the window's requests (`ytmphost://`) on to it with that key.
+ * shared host code for this computer, like the phone's host, without accounts. Its rooms are
+ * the solo rooms the window plays in when your server can't be reached (*Offline*); the rest are
+ * on your server. Only on 127.0.0.1, and only with the key the app made for this start (the app
+ * passes the window's requests, `ytmphost://`, on to it with that key), or for the app's own
+ * window on this host's page (a cookie it gets with a ticket from the app, [windowSecret]).
  */
 class DesktopHost(private val config: Config) {
     data class Config(
@@ -98,6 +108,8 @@ class DesktopHost(private val config: Config) {
         /** Where the window reaches this host, for links in what it answers (covers). */
         val windowBase: String,
         val moduleUrl: String,
+        /** The web app bundled with the desktop app (its own page, offline); null: none here. */
+        val webApp: File? = null,
         val moduleKey: String,
         val device: String,
     )
@@ -168,8 +180,56 @@ class DesktopHost(private val config: Config) {
 
     /** Songs the window plays now or next: the cache doesn't remove them. */
     @Volatile private var playing: Set<String> = emptySet()
-    /** No rooms here, but the shared host API is built around a room manager. */
-    private val rooms = RoomManager(local.streams(cache.streams), scope, hooks = RoomHooks(genreOf = cache::genreSoon))
+    /**
+     * Solo rooms for when your server can't be reached. Their radios: YouTube Music's (through
+     * the module, when there's internet), else the songs here, with the copy of your song graph.
+     */
+    private val rooms: RoomManager = RoomManager(
+        roomStreams(),
+        scope,
+        radio = RoomRadio(
+            cached,
+            hints = { _, seed, _, _ -> RadioHints(graphCopy.similar(seed).filter { local.playable(it.id) }) },
+            library = local::radio,
+            onDevice = { song -> LocalMusic.isLocal(song.id) || cache.has(song.id) },
+        ),
+        hooks = RoomHooks(
+            onSongStarted = cache::started,
+            onPlayFinished = { play ->
+                cache.finished(play)
+                away.played(play)
+            },
+            genreOf = cache::genreSoon,
+        ),
+    )
+
+    /** Rooms of your server that carry on here while it can't be reached. */
+    private val away: DesktopAway by lazy { DesktopAway(rooms, http, account, scope) }
+
+    /**
+     * The rooms' songs: this computer's music, the song cache, else YouTube through the module.
+     * A song that's none of these when it can't be looked up (offline) is skipped as "not on this
+     * computer", without pausing the room after a few (NotOnDevice).
+     */
+    private fun roomStreams(): StreamResolver {
+        val inner = local.streams(cache.streams)
+        return object : StreamResolver {
+            override suspend fun resolveStream(songId: String): String = resolve(songId).url
+
+            override suspend fun resolve(songId: String): ResolvedStream = try {
+                inner.resolve(songId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (LocalMusic.isLocal(songId) || cache.has(songId)) throw e
+                throw NotOnDevice("not saved on this computer, and YouTube can't be reached")
+            }
+        }
+    }
+
+    /** The window on this host's own page: its cookie's value (new each start), and the one-time tickets the app gets it with. */
+    private val windowSecret = randomHex(24)
+    private val tickets = java.util.concurrent.ConcurrentHashMap<String, Long>()
     /** Songs' audio: this computer's music, the song cache, else YouTube through the module. */
     private val audio = local.audio(cache.audio(ytm))
 
@@ -284,10 +344,18 @@ class DesktopHost(private val config: Config) {
 
     fun Application.module() {
         // Only the app (with this start's key); the health check is for the app to see it's up.
+        // The window on this host's page has its cookie instead (SameSite=Strict: other sites' pages don't send it).
         intercept(ApplicationCallPipeline.Plugins) {
-            if (call.request.path() == "/api/health") return@intercept
+            val path = call.request.path()
+            if (path == "/api/health") return@intercept
+            if (path == WINDOW_ENTER) {
+                enterWindow(call)
+                finish()
+                return@intercept
+            }
             val given = call.request.header(HttpHeaders.Authorization).orEmpty().toByteArray()
-            if (!MessageDigest.isEqual(given, "Bearer ${config.key}".toByteArray())) {
+            val cookie = call.request.cookies[WINDOW_COOKIE].orEmpty().toByteArray()
+            if (!MessageDigest.isEqual(given, "Bearer ${config.key}".toByteArray()) && !MessageDigest.isEqual(cookie, windowSecret.toByteArray())) {
                 call.respond(HttpStatusCode.Unauthorized)
                 finish()
             }
@@ -310,11 +378,35 @@ class DesktopHost(private val config: Config) {
                 kind = HostKind.COMPUTER,
                 // Reachable only from this computer, with the key: every request is the owner's.
                 isLocal = { true },
-                roomCreateDenied = { "Rooms are on your YTMP server" },
+                localOnlyRoomManagement = true,
+                supportsPrivateRooms = true,
                 cacheSettings = cacheControls,
             ),
+            webApp = config.webApp,
             extraApi = { desktopRoutes() },
         )
+    }
+
+    /** A ticket for the window to open this host's own page (the app asks, with the key; a minute, once). */
+    private fun newTicket(): String {
+        val now = System.currentTimeMillis()
+        tickets.entries.removeIf { it.value < now }
+        return randomHex(16).also { tickets[it] = now + TICKET_MS }
+    }
+
+    /** `/api/window/enter?ticket=…&to=/…`: with a good ticket the window gets its cookie and goes to the page. */
+    private suspend fun enterWindow(call: io.ktor.server.application.ApplicationCall) {
+        val ticket = call.request.queryParameters["ticket"].orEmpty()
+        val until = tickets.remove(ticket)
+        if (until == null || until < System.currentTimeMillis()) {
+            call.respond(HttpStatusCode.Unauthorized)
+            return
+        }
+        call.response.cookies.append(
+            io.ktor.http.Cookie(WINDOW_COOKIE, windowSecret, path = "/", httpOnly = true, extensions = mapOf("SameSite" to "Strict")),
+        )
+        val to = call.request.queryParameters["to"]?.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: "/"
+        call.respondRedirect(to)
     }
 
     /**
@@ -350,6 +442,34 @@ class DesktopHost(private val config: Config) {
     private fun Route.desktopRoutes() {
         get("/health") { call.respondText("ok") }
         route("/desktop") {
+            // The window's way onto this host's own page (the app asks with the key: desktop/src-tauri).
+            post("/window-ticket") { call.respond(WindowTicket(newTicket())) }
+            // A room of your server carries on here while it can't be reached, and goes back (DesktopAway).
+            post("/away") { call.respond(away.takeIn(call.receive<DesktopAway.TakeIn>())) }
+            get("/away/{code}") { call.respond(away.state(call.parameters["code"]!!)) }
+            post("/away/{code}/return") { call.respond(away.giveBack(call.parameters["code"]!!)) }
+            // What the window keeps of your settings on your server's pages, for this computer's own page (offline).
+            get("/storage") {
+                val file = File(config.dir, WINDOW_STORAGE)
+                call.respondText(if (file.isFile) file.readText() else "{}", ContentType.Application.Json)
+            }
+            put("/storage") {
+                val text = call.receiveText()
+                if (text.length > MAX_WINDOW_STORAGE) throw ApiException(HttpStatusCode.PayloadTooLarge, ErrorCode.INVALID, "Too much to keep")
+                // Only an object of strings.
+                runCatching { kotlinx.serialization.json.Json.decodeFromString<Map<String, String>>(text) }
+                    .getOrElse { throw ApiException(HttpStatusCode.BadRequest, ErrorCode.INVALID, "Not settings") }
+                withContext(Dispatchers.IO) {
+                    val file = File(config.dir, WINDOW_STORAGE)
+                    val temp = File(config.dir, "$WINDOW_STORAGE.part")
+                    temp.writeText(text)
+                    if (!temp.renameTo(file)) {
+                        file.delete()
+                        temp.renameTo(file)
+                    }
+                }
+                call.respond(HttpStatusCode.NoContent)
+            }
             // Play on: the speakers here and what plays on them (`?after=` the last notice seen).
             // Songs from your phone: the phones here, and copying one's song cache into this computer's.
             // `?account=` yours: the phones showing themselves with your account's mark (or with a key here).
@@ -522,6 +642,9 @@ class DesktopHost(private val config: Config) {
     data class YoutubeSign(val cookie: String? = null)
 
     @Serializable
+    data class WindowTicket(val ticket: String)
+
+    @Serializable
     data class AccountLink(val server: String? = null, val token: String? = null, val expiresAt: Long = 0)
 
     @Serializable
@@ -566,6 +689,14 @@ class DesktopHost(private val config: Config) {
         private val log = LoggerFactory.getLogger(DesktopHost::class.java)
         private val uploads = java.net.http.HttpClient.newBuilder().followRedirects(java.net.http.HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(10)).build()
         private const val PLACE = "computer"
+        const val WINDOW_ENTER = "/api/window/enter"
+        private const val WINDOW_COOKIE = "ytmp_window"
+        private const val TICKET_MS = 60_000L
+        private const val WINDOW_STORAGE = "window-storage.json"
+        private const val MAX_WINDOW_STORAGE = 1_000_000
+
+        private fun randomHex(bytes: Int): String =
+            ByteArray(bytes).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         private const val KEPT_PLAYING = 3
         private const val KEPT_NOTICES = 20
         private const val DISCOVERY_DELAY_MS = 3_000L
@@ -626,6 +757,7 @@ fun main() {
         moduleUrl = need("YTMP_MODULE_URL"),
         moduleKey = need("YTMP_MODULE_KEY"),
         device = need("YTMP_DEVICE"),
+        webApp = env["YTMP_HOST_WEB"]?.takeIf { it.isNotEmpty() }?.let(::File),
     )
     DesktopHost(config).start()
 }

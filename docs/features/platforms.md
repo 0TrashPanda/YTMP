@@ -99,11 +99,30 @@ server, like in a browser; **everything YouTube** happens on your own computer:
 - **Closing it stops playing here**: the room hears at once that this computer stopped (and
   pauses when nothing else plays it), instead of playing on for a minute to nobody.
   *Play here* stays on for next time; after an update it opens in the same room and plays on.
+- **Offline** ✅ (built, not yet tried in the released app): when your server can't be
+  reached at the start (no network, say), the app opens its own page and goes straight into a
+  solo room on this computer. The songs saved here play: the song cache (*Local → Cached on
+  this computer*) and your music folders; its radio takes YouTube Music's when there's internet,
+  else the songs here (with the copy of your song graph). Search and new songs need the
+  internet. Your settings come along (a copy from the last time you were on your server), and
+  *Settings → App* works as always. *Try your server again* on its start page goes back when the
+  server answers; the first start page also has *Play offline*.
+- **Carrying on when the connection drops** ✅ (built, tried against a local server, not yet in
+  the released app): in a room on your server, a short drop changes nothing (the page
+  reconnects). When the connection stays gone for 15 seconds and the song has ended, a room
+  that only you play here moves to this computer, with the same code, queue and history, and
+  plays the next song (1–2 s for the window to switch). Songs not saved here are skipped and
+  marked *not on this computer*; with internet but your server down, every song plays. When
+  others are in the room, a speaker or TV plays it, or it's paused, nothing moves: *Keep
+  listening on this computer* offers it. When your server answers again the room goes back at
+  the next song (right away when paused), with what changed here; plays here count in your
+  history. If someone else used the room on your server meanwhile, nothing is overwritten:
+  *Your server's room went on without you* opens it, and the one here stays yours.
 - **Download**: an installer for Windows, and one file (AppImage) for Linux that runs on
   every distribution.
 
-Not planned: hosting rooms on the computer itself (a server or the phone does that), and
-macOS.
+Not planned: party rooms on the computer itself (a server or the phone does that; offline
+it's a solo room), and macOS.
 
 ## Install from the browser ✅
 

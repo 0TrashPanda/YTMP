@@ -1,6 +1,8 @@
 """Puts this computer's host in the desktop app (docs/implementation/apps/desktop-app.md#this-computers-host-):
 the host's libraries (desktop/host, built with Gradle) and a Java runtime made for them with
-jlink, in src-tauri/resources/host/lib and src-tauri/resources/java.
+jlink, in src-tauri/resources/host/lib and src-tauri/resources/java, and the web app built in
+frontend/build (`pnpm build` first) in src-tauri/resources/web: the host's own page, for
+playing offline.
 
     python desktop/scripts/bundle_host.py      # needs a JDK 21 (JAVA_HOME, or java on PATH)
 
@@ -19,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "desktop" / "src-tauri" / "resources"
 BUILT = ROOT / "desktop" / "host" / "build" / "install" / "desktop-host" / "lib"
+WEB = ROOT / "frontend" / "build"
 # Loaded by name, so jdeps doesn't see them: TLS to the server (elliptic curves), DNS for
 # addresses, and zip for jaudiotagger's M4A reading.
 ALSO = ["jdk.crypto.ec", "jdk.naming.dns", "jdk.zipfs", "jdk.charsets"]
@@ -65,6 +68,14 @@ def main() -> None:
         os.chmod(f, 0o755 if f.is_dir() else 0o644 | (0o111 if f.parent.name == "bin" else 0))
     size = sum(f.stat().st_size for f in java.rglob("*") if f.is_file())
     print(f"java runtime: {size // 1024 // 1024} MB in {java}")
+
+    # The web app, for the host's own page (offline).
+    web = OUT / "web"
+    shutil.rmtree(web, ignore_errors=True)
+    if not (WEB / "index.html").exists():
+        sys.exit(f"No web app in {WEB}: run `pnpm build` in frontend/ first")
+    shutil.copytree(WEB, web)
+    print(f"web app: {sum(f.stat().st_size for f in web.rglob('*') if f.is_file()) // 1024 // 1024} MB in {web}")
 
 
 if __name__ == "__main__":

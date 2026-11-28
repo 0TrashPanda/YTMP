@@ -100,7 +100,8 @@ export async function loadLocal(fresh = false): Promise<void> {
 		const [all, mine] = await Promise.all([getLocalLibraries(fresh).then((l) => l.libraries, () => []), computerLibraries()]);
 		// The phone's own music and its cached songs always; music on the network when that's on;
 		// the music and cached songs on this computer (the desktop app) first.
-		local.libraries = [...mine, ...all.filter((l) => (l.kind === 'mpd' ? settings.localNetwork.value : true))];
+		// On this computer's own page (offline) the host lists them too: once.
+		local.libraries = [...mine, ...all.filter((l) => !mine.some((m) => m.id === l.id) && (l.kind === 'mpd' ? settings.localNetwork.value : true))];
 	} catch {
 		local.libraries = [];
 	}

@@ -11,6 +11,7 @@
     "core:window:allow-internal-toggle-maximize",
     "allow-open-saved",
     "allow-connect",
+    "allow-open-offline",
     "allow-quit-ready",
     "allow-window-action",
     "allow-frame-state",

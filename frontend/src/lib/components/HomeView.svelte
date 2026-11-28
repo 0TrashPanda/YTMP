@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onComputerPage } from '../offline';
 	import { scrollBehavior } from '../motion.svelte';
 	// The home page, like YTM's: rows of suggestions. Songs (quick picks) are a grid of rows
 	// that scrolls sideways (tap = play next, ⋮ or right-click = song menu); albums,
@@ -297,7 +298,12 @@
 	{#if error && !home}
 		<!-- Home couldn't load: say so, with Try again; searching still works. -->
 		<div class="flex flex-col items-center gap-3 py-16 text-center" role="alert">
-			<p class="text-muted">Couldn't load Home: {error}</p>
+			{#if onComputerPage()}
+				<!-- The desktop app offline: Home is YouTube Music's, the songs here are under Local. -->
+				<p class="text-muted">Offline: Home needs the internet. The songs saved on this computer are under Local.</p>
+			{:else}
+				<p class="text-muted">Couldn't load Home: {error}</p>
+			{/if}
 			<button
 				class="rounded-full bg-raised px-5 py-2 text-sm font-medium hover:bg-line disabled:opacity-40"
 				disabled={loadingAgain}

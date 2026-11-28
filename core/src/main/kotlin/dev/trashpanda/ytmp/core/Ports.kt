@@ -40,6 +40,13 @@ data class ResolvedStream(val url: String, val durationMs: Long?)
  */
 interface SourceBlocked
 
+/**
+ * A song this host can't play now, but the next one may well play: one that isn't saved on the
+ * device while it's offline (the desktop app offline). The room skips it without counting it
+ * towards "no internet?" (which pauses after a few in a row).
+ */
+class NotOnDevice(message: String) : Exception(message)
+
 /** Searches the host's sources. */
 fun interface SongSearch {
     suspend fun search(query: String, type: SearchType): SearchPage

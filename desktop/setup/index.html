@@ -52,6 +52,8 @@
 				</div>
 			</form>
 			<p id="error" class="error"></p>
+			<button id="offline" type="button" style="background: #272727; color: #fff">Play offline</button>
+			<p style="font-size: 13px">Offline: the songs saved on this computer, in a room of its own.</p>
 		</main>
 		<script>
 			// The desktop app's setup page (desktop/src-tauri/src/main.rs): opens the saved server
@@ -70,9 +72,14 @@
 			const change = new URLSearchParams(location.search).has('change');
 			invoke('open_saved', { change }).then((state) => {
 				input.value = state.address;
+				if (state.offline) return; // the window went to this computer's own page
 				error.textContent = state.error;
 				if (!state.address || state.error || change) busy('');
 			}, (e) => { error.textContent = String(e); busy(''); });
+			document.getElementById('offline').addEventListener('click', () => {
+				error.textContent = '';
+				invoke('open_offline').catch((e) => { error.textContent = String(e); });
+			});
 			document.getElementById('form').addEventListener('submit', (event) => {
 				event.preventDefault();
 				const address = input.value.trim();

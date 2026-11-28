@@ -102,6 +102,8 @@
 	const validName = $derived(!!me || (name.trim().length > 0 && name.trim().length <= 32));
 	/** The page is shown by the phone that hosts it: it can host rooms itself. */
 	const onThisPhone = $derived(host?.kind === 'phone' && host.canCreateRooms);
+	/** The desktop app on this computer's own page: your server can't be reached, so it plays offline here. */
+	const onThisComputer = $derived(host?.kind === 'computer' && host.canCreateRooms);
 	const defaultRoomName = $derived(name.trim() ? `${name.trim()}'s room` : 'Room name');
 
 	onMount(async () => {
@@ -112,7 +114,7 @@
 			host = await getHost();
 			me = await logInOnce(host);
 			if (me) name = me.account.displayName;
-			if (onThisPhone) myRooms = await listRooms();
+			if (onThisPhone || onThisComputer) myRooms = await listRooms();
 			else if (host.kind === 'server') myRooms = await serverRooms();
 			if (me) loadElsewhere();
 		} catch (e) {
@@ -125,7 +127,44 @@
 			youtube.load();
 		}
 		if (computerRooms && host?.kind === 'server') stopComputerRooms = watchComputerRooms((rooms) => (nearby = rooms));
+		// Opened offline: straight into the room here (once per start of the window; back here, it stays).
+		if (onThisComputer && !sessionStorage.getItem(OFFLINE_ENTERED)) {
+			sessionStorage.setItem(OFFLINE_ENTERED, '1');
+			await playOffline();
+		}
 	});
+
+	const OFFLINE_ENTERED = 'ytmp.offlineEntered';
+
+	/** The room on this computer (the newest), or a new solo room. */
+	async function playOffline() {
+		await attempt(async () => {
+			const room = myRooms[0];
+			saved.displayName = name.trim() || saved.displayName || 'Me';
+			if (room) {
+				await goto(`/room/${room.code}`);
+				return;
+			}
+			const created = await createRoom('Offline', 'private', null, null, null);
+			saved.setOwnerToken(created.code, created.ownerToken);
+			await goto(`/room/${created.code}`);
+		});
+	}
+
+	let tryingServer = $state(false);
+
+	/** Back to your server, when it can be reached again. */
+	async function tryServer() {
+		tryingServer = true;
+		error = '';
+		try {
+			await desktopApp()?.openHome?.();
+		} catch (e) {
+			error = typeof e === 'string' ? e : e instanceof Error ? e.message : "Can't reach your server";
+		} finally {
+			tryingServer = false;
+		}
+	}
 
 	/**
 	 * The app was closed in a room: back into it, if that's set for its kind (Settings → App) and
@@ -687,6 +726,22 @@
 
 			{@render roomList('Your rooms on this phone')}
 			{@render elsewhereList()}
+		{:else if onThisComputer}
+			<!-- The desktop app offline: this computer's own page, with a solo room of its own. -->
+			<section class="flex flex-col gap-3 rounded-xl bg-surface p-5 ring-1 ring-line">
+				<h2 class="text-lg font-bold">Offline on this computer</h2>
+				<p class="text-sm text-muted">
+					Your server can't be reached. The songs saved on this computer still play here: the song cache (Local → Cached on this computer) and your music
+					folders. Search and new songs need the internet.
+				</p>
+				<button class="rounded-full bg-white px-4 py-3 font-medium text-black disabled:opacity-40" disabled={busy} onclick={playOffline}>
+					{myRooms.length ? 'Back to your room' : 'Play'}
+				</button>
+				<button class="text-sm text-muted underline disabled:opacity-40" disabled={tryingServer} onclick={tryServer}>
+					{tryingServer ? 'Trying your server…' : 'Try your server again'}
+				</button>
+			</section>
+			{@render roomList('Your rooms on this computer')}
 		{:else if host}
 			<div class="flex flex-col gap-6 {host.canCreateRooms ? 'lg:grid lg:grid-cols-2' : ''}">
 				<form class="flex flex-col gap-3 rounded-xl bg-surface p-5 ring-1 ring-line" onsubmit={join}>
@@ -776,7 +831,7 @@
 				{/each}
 			</section>
 		{/if}
-		{#if !nativeBridge && host && host.kind !== 'server' && desktopApp()?.openHome}
+		{#if !nativeBridge && host && host.kind === 'phone' && desktopApp()?.openHome}
 			<p class="text-center text-sm text-muted">
 				On {location.host} ·
 				<button class="underline" onclick={() => desktopApp()?.openHome?.()}>Back to your server</button>

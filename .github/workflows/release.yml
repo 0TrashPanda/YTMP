@@ -186,6 +186,13 @@ jobs:
       # Saved on main only, like the APK's.
       - uses: gradle/actions/setup-gradle@v5
 
+      # The web app, bundled for the host's own page (playing offline).
+      - name: Web app
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
       - name: This computer's host
         run: python desktop/scripts/bundle_host.py
 

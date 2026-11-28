@@ -255,6 +255,80 @@ app's *Nearby rooms* ([networking.md](../networking.md#lan-discovery)).
 - **Back**: the phone's start page shows *On <address> · Back to your server*
   (`YtmpDesktop.openHome`, `open_home`: the saved server, else the setup page).
 
+## Offline ✅
+
+When your server can't be reached, the window shows **this computer's own page** and plays in
+a solo room of the desktop host (built, tried headless against a host with the built web app;
+not yet in a released app).
+
+- **The page**: the web app bundled with the app (`desktop/scripts/bundle_host.py` copies
+  `frontend/build` to `resources/web`; the release builds it first), served by the desktop host
+  (`YTMP_HOST_WEB`, `ytmpModule(webApp = …)`) at `http://127.0.0.1:<port>`. The host takes the
+  same port each start when it's free (41771, `module.rs`), so what the page keeps in the
+  browser (per address and port) stays.
+- **Getting in**: the host answers only the app's key, or the window's cookie. The shell asks
+  the host for a one-time ticket (`POST /api/desktop/window-ticket`, with the key, a minute),
+  opens `/api/window/enter?ticket=…&to=/`, and the host sets `ytmp_window` (random each start,
+  HttpOnly, `SameSite=Strict`, so other sites' pages don't send it) and sends the window on.
+  The page's origin gets the app's commands like your server's (`allow_commands`).
+- **When**: `open_saved` (the start) opens it when the saved server doesn't answer; the setup
+  page has *Play offline* (`open_offline`), also `YtmpDesktop.openOffline`. `open_home` (*Try
+  your server again*) checks the server answers first, else the page hears why and stays.
+- **Rooms** (`DesktopHost.rooms`): solo rooms only (`localOnlyRoomManagement`, the window is
+  the only one let in), in memory. The start page on a `computer` host (`onThisComputer`) goes
+  straight into the newest room or a new one called *Offline* (once per window start), and
+  shows *Offline on this computer* with *Play* and *Try your server again*. Radio
+  (`RoomRadio`): YouTube Music's through the module when there's internet, else the songs here:
+  hints from the copy of your song graph (`GraphCopyStore.similar`), the library's own radio,
+  songs on the device (`cache.has`, local files). Plays count in the cache
+  (`onSongStarted`/`onPlayFinished`).
+- **Settings** (`frontend/src/lib/offline.ts`): on your server's pages the app's host keeps a
+  copy of what the browser keeps of your settings (`PUT /api/desktop/storage`,
+  `window-storage.json`, on start, on a change and every 30 s; not logins, rooms or a server's
+  pages: `NOT_COPIED`). The computer's page takes it once per window start (`GET`) and loads
+  again when that changed anything. Changes made offline stay on the computer's page.
+  *Settings → App* (title bar, updates, logs, change server) works there as on your server: it's
+  the app's own commands.
+- **Not yet**: party rooms offline; changes to settings offline going back to your account;
+  offline rooms kept after the app restarts.
+
+## Carrying on offline ✅
+
+A room on your server whose connection drops carries on on this computer and goes back
+(features: [platforms](../../features/platforms.md#desktop-app-)). Tried against a local
+server with a stand-in module (no audio): handed over, given back, refused when someone else
+used it, kept here while the server is down; the computer's banner in a browser. Not yet with
+real audio and a pulled network cable.
+
+- **When** (`frontend/src/lib/carryOn.svelte.ts`, `decide`, `CarryOnBanner.svelte` on the room
+  page, only in the desktop app on your server's pages): the connection gone for 15 s
+  (`GONE_MS`; it reconnects by itself before that) and the song ended (its time is up by the
+  room's clock, so a stuck YouTube stream counts too) → **move**; others online in the room, a
+  speaker or TV, *Play here* off or paused → **offer** (*Keep listening on this computer*, the
+  song where it was); otherwise wait.
+- **Moving**: the page's copy of the room at the end of the song (`cloneAt`: the next song
+  current, at 0) goes to the host (`POST /api/desktop/away`, `DesktopAway.takeIn`: the same
+  code, playing), with where it came from, when it left (the server's time), the participant
+  and the server room's owner token. The window opens it (`YtmpDesktop.openOffline(to)`,
+  `/room/<code>#owner=…&name=…&migrate=…`: owner rights and my role there).
+- **Here**: `NotOnDevice` (core) for songs neither cached nor local when they can't be looked
+  up: skipped without counting towards "no internet?" (which pauses after 3 in a row). The
+  queue marks them *not on this computer* while the browser is offline (`notHere`, the cache
+  library's songs). Plays are kept (`DesktopAway.played`) for your history.
+- **Going back**: the page asks every 15 s (`GET /api/desktop/away/<code>`: the host asks the
+  server's `/api/host`, at most every 10 s) and, with the server back, at the next song change
+  or while paused, `POST /api/desktop/away/<code>/return`: the host sends the room
+  (`Room.asClone`) to the server's `POST /api/rooms/<code>/take-back` (`RoomTakeBackRequest`,
+  your host token and the owner token). The server refuses (409) when anyone but you changed it
+  since you left, or is in it now (`Room.changedByOthers`: the last command of each
+  participant; a room that played on by itself doesn't count); else `Room.takeBack`: queue,
+  history, autoplay, the song and where in it, playing; roles and settings stay. Then the plays
+  go to `/api/auth/plays`, the window opens the room on the server (`openHome(to)`, which
+  checks it answers first) and the one here closes 30 s later. Refused: it stays here as your
+  own solo room, with *Open it* for the server's.
+
+## Songs from your phone ✅
+
 ## Songs from your phone ✅
 
 Copying a phone's songs into the computer's song cache over Wi-Fi, only between one account's

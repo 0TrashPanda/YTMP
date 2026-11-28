@@ -50,6 +50,7 @@
 	import { onSharedSong, sharedFromUrl } from '../../../lib/share.svelte';
 	import { addToQueue as addSongToQueue, playNext as playSongNext, playNow as playSongNow, quoted, startRadio as startSongRadio } from '../../../lib/songActions';
 	import CloneSheet from '../../../lib/components/CloneSheet.svelte';
+	import CarryOnBanner from '../../../lib/components/CarryOnBanner.svelte';
 	import { forgetHome, forgetLibrary, getHost, getRoom, getSong } from '../../../lib/api';
 	import type { HostInfo } from '../../../lib/protocol.gen';
 	import { createPlayer, pause, play, type RoomPlayer } from '../../../lib/player.svelte';
@@ -801,6 +802,7 @@
 							{/if}
 						</div>
 					{/if}
+					<CarryOnBanner {room} {player} {code} />
 					{#if moduleStatus.state === 'down'}
 						<!-- Until it answers again (asked every minute) or you switch it off. -->
 						<div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-raised px-4 py-1 text-center text-sm text-muted">

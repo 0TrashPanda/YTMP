@@ -208,6 +208,9 @@ class Room(
 
     /** The user wants music to play. It actually plays once the stream is resolved. */
     private var wantPlaying = false
+
+    /** When each participant last changed something (a command that worked), for [changedByOthers]. */
+    private val changedAt = HashMap<String, Long>()
     private val playback = PlaybackClock(clock)
     /**
      * A new song waits for the players to load it ([Command.PlayerReady], [outputReady]), so
@@ -556,7 +559,10 @@ class Room(
                         .fold({ it }, { e -> if (e is CancellationException) throw e else ErrorInfo(ErrorCode.INVALID, e.message ?: "error") })
                     // Who's here, their permissions or the settings may have changed what a vote needs.
                     updateSkipVotes()
-                    if (error == null) announce(member, message.command, before)
+                    if (error == null) {
+                        changedAt[member.id] = clock()
+                        announce(member, message.command, before)
+                    }
                     outbox.send(ServerMessage.Result(message.id, error))
                 }
                 is ClientMessage.Hello, is ClientMessage.Attach -> Unit
@@ -1365,6 +1371,55 @@ class Room(
     }
 
     /** A new room starts as a copy of another one ([clone]). Only before anyone can join. */
+    /**
+     * Whether anyone but you changed this room since [since] (a command that worked), or is in
+     * it now. You: participant [mine], or anyone logged in with [account]. A room that played on
+     * by itself (its song ended, autoplay) hasn't been changed by anyone.
+     */
+    suspend fun changedByOthers(since: Long, mine: String?, account: String?): Boolean = mutex.withLock {
+        fun isMe(id: String) = id == mine || (account != null && members[id]?.accountId == account)
+        changedAt.any { (id, at) -> at >= since && !isMe(id) } || members.values.any { it.online && !it.screen && !isMe(it.id) }
+    }
+
+    /**
+     * The room as it went on elsewhere while it couldn't be reached (the desktop app offline):
+     * its queue, what played, autoplay, the song and where in it, playing or not. Who's in it,
+     * the roles and the settings stay as they are here. Everyone in it gets the new state.
+     */
+    suspend fun takeBack(clone: RoomClone, playing: Boolean) = mutex.withLock {
+        queue.clear()
+        queue += clone.queue.take(MAX_CLONE_QUEUE)
+        history.clear()
+        history += clone.history.takeLast(SAVED_HISTORY)
+        autoplay.items.clear()
+        autoplay.items += clone.autoplay.take(MAX_CLONE_QUEUE)
+        autoplay.seed = clone.autoplaySeed
+        emitList(ItemList.QUEUE)
+        emitList(ItemList.HISTORY)
+        emitList(ItemList.AUTOPLAY)
+        wantPlaying = playing && clone.current != null
+        setCurrent(clone.current)
+        if (clone.current != null && clone.positionMs > 0) {
+            playback.set(clone.positionMs)
+            emitPlayback()
+        }
+    }
+
+    /** The room as it is now, as a clone (to take it back somewhere else), and whether it plays. */
+    suspend fun asClone(): Pair<RoomClone, Boolean> = mutex.withLock {
+        RoomClone(
+            queue = queue.toList(),
+            history = history.takeLast(SAVED_HISTORY),
+            current = current,
+            positionMs = position(),
+            autoplay = autoplay.items.toList(),
+            autoplaySeed = autoplay.seed,
+            roles = roles.all,
+            settings = settings,
+            migrants = emptyList(),
+        ) to wantPlaying
+    }
+
     internal fun startFrom(clone: RoomClone) {
         val cloneSettings = clone.settings
         if (clone.roles.isNotEmpty() && cloneSettings != null) {
@@ -1884,7 +1939,7 @@ class Room(
                         pausePlayback()
                         return@withLock null
                     }
-                    if (++failedInARow >= MAX_FAILED_IN_A_ROW) {
+                    if (e !is NotOnDevice && ++failedInARow >= MAX_FAILED_IN_A_ROW) {
                         // Probably no internet: don't skip through the whole queue, wait on this song.
                         failedInARow = 0
                         emit(Event.Notice("Couldn't load songs (no internet?). Paused: press play to try again."))

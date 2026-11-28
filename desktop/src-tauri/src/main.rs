@@ -129,6 +129,14 @@ fn same_path_at(url: &Url, landed: &Url) -> Url {
 
 /// Lets this server's pages use the app's commands, then opens it.
 fn open_server(app: &AppHandle, url: &Url) {
+    allow_commands(app, url);
+    if let Some(page) = app.get_webview("app") {
+        let _ = page.navigate(url.clone());
+    }
+}
+
+/// The pages of [url]'s origin (your server, or this computer's host) may use the app's commands.
+fn allow_commands(app: &AppHandle, url: &Url) {
     let origin = url.origin().ascii_serialization();
     let state = app.state::<State>();
     let mut allowed = state.allowed.lock().unwrap();
@@ -148,42 +156,81 @@ fn open_server(app: &AppHandle, url: &Url) {
             .permission("allow-show-title-bar")
             .permission("allow-quit-ready")
             .permission("allow-open-nearby-room")
-            .permission("allow-open-home");
+            .permission("allow-open-home")
+            .permission("allow-open-offline");
         if let Err(e) = app.add_capability(capability) {
             eprintln!("can't allow {origin}: {e}");
         }
     }
-    drop(allowed);
-    if let Some(page) = app.get_webview("app") {
-        let _ = page.navigate(url.clone());
+}
+
+/// *Offline*: the window on this computer's host's own page (the web app bundled with the app),
+/// where it plays in a solo room of its own when your server can't be reached. The host lets the
+/// window in with a ticket the app asks for with its key (desktop/host: `/api/window/enter`).
+/// A path on a page (`/room/ABCD#…`), not another site.
+fn page_path(to: Option<String>) -> String {
+    to.filter(|p| p.starts_with('/') && !p.starts_with("//") && !p.contains('\\')).unwrap_or_else(|| "/".into())
+}
+
+fn open_offline_page(app: &AppHandle, to: Option<String>) -> Result<(), String> {
+    let host = &app.state::<Sidecars>().host;
+    let (status, _, body) = host.forward("POST", "/api/desktop/window-ticket", None, None, &[]);
+    if status != 200 {
+        return Err(format!("This computer's host can't open its page ({status})"));
     }
+    let ticket = serde_json::from_slice::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| v.get("ticket").and_then(|t| t.as_str()).map(str::to_string))
+        .ok_or("This computer's host can't open its page")?;
+    let base = Url::parse(&format!("http://127.0.0.1:{}/", host.port)).map_err(|e| e.to_string())?;
+    allow_commands(app, &base);
+    let mut page = base.join("api/window/enter").map_err(|e| e.to_string())?;
+    page.query_pairs_mut().append_pair("ticket", &ticket).append_pair("to", &page_path(to));
+    if let Some(view) = app.get_webview("app") {
+        let _ = view.navigate(page);
+    }
+    Ok(())
+}
+
+/// *Play offline* (the setup page), and a room of your server carrying on here ([to]: its path
+/// on the computer's page) when your server can't be reached.
+#[tauri::command]
+async fn open_offline(app: AppHandle, to: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_offline_page(&app, to)).await.map_err(|e| e.to_string())?
 }
 
 #[derive(serde::Serialize)]
 struct SetupState {
     address: String,
     error: String,
+    /// The saved server didn't answer, so the window went to this computer's own page.
+    offline: bool,
 }
 
 /// The setup page asks on opening: opens the saved server when it answers, else says why.
 #[tauri::command]
 async fn open_saved(app: AppHandle, change: bool) -> SetupState {
     let saved = app.state::<State>().settings.lock().unwrap().server.clone();
-    let Some(saved) = saved else { return SetupState { address: String::new(), error: String::new() } };
+    let Some(saved) = saved else { return SetupState { address: String::new(), error: String::new(), offline: false } };
     if change {
-        return SetupState { address: saved, error: String::new() };
+        return SetupState { address: saved, error: String::new(), offline: false };
     }
     let url = match normalize(&saved) {
         Ok(url) => url,
-        Err(error) => return SetupState { address: saved, error },
+        Err(error) => return SetupState { address: saved, error, offline: false },
     };
     let checked = url.clone();
     match tauri::async_runtime::spawn_blocking(move || reachable(&checked)).await.unwrap_or(Ok(url)) {
         Ok(url) => {
             open_server(&app, &url);
-            SetupState { address: saved, error: String::new() }
+            SetupState { address: saved, error: String::new(), offline: false }
         }
-        Err(error) => SetupState { address: saved, error },
+        // Your server can't be reached (no network, say): this computer's own page, to play offline.
+        Err(error) => {
+            let host = app.clone();
+            let offline = tauri::async_runtime::spawn_blocking(move || open_offline_page(&host, None)).await.map(|r| r.is_ok()).unwrap_or(false);
+            SetupState { address: saved, error, offline }
+        }
     }
 }
 
@@ -252,14 +299,22 @@ async fn open_nearby_room(app: AppHandle, url: String, code: String) -> Result<(
     Ok(())
 }
 
-/// Back to your server from a phone's page (*Nearby rooms*), without asking for its address again.
+/// Back to your server from a phone's page (*Nearby rooms*) or this computer's own page
+/// (offline), without asking for its address again. When it can't be reached the page stays and
+/// hears why.
+/// [to]: a path there (a room going back to it).
 #[tauri::command]
-fn open_home(app: AppHandle, page: Webview) {
+async fn open_home(app: AppHandle, page: Webview, to: Option<String>) -> Result<(), String> {
     let saved = app.state::<State>().settings.lock().unwrap().server.clone();
     match saved.as_deref().map(normalize) {
-        Some(Ok(url)) => open_server(&app, &url),
+        Some(Ok(url)) => {
+            let url = tauri::async_runtime::spawn_blocking(move || reachable(&url)).await.map_err(|e| e.to_string())??;
+            let target = if to.is_some() { url.join(&page_path(to)).map_err(|e| e.to_string())? } else { url };
+            open_server(&app, &target);
+        }
         _ => change_server(page),
     }
+    Ok(())
 }
 
 /// The page's Media Session changed: on Windows the app shows it (media.rs); elsewhere the web view does that itself.
@@ -384,7 +439,8 @@ fn bridge_script(app: &AppHandle) -> String {
     moduleRequest: (path, method, body) => invoke('module_request', {{ path, method, body }}),
     changeServer: () => invoke('change_server'),
     openNearbyRoom: (url, code) => invoke('open_nearby_room', {{ url, code }}),
-    openHome: () => invoke('open_home'),
+    openHome: (to) => invoke('open_home', {{ to: to ?? null }}),
+    openOffline: (to) => invoke('open_offline', {{ to: to ?? null }}),
     updates: {updates},
     host: {host:?},
     device: Object.freeze({{ id: {device_id:?}, secret: {device_secret:?} }}),
@@ -426,6 +482,7 @@ fn main() {
             change_server,
             open_nearby_room,
             open_home,
+            open_offline,
             media_update,
             pick_folder,
             open_logs,

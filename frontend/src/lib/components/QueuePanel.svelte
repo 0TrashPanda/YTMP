@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { notHere } from '../carryOn.svelte';
 	import { playingMark } from '../playingMark';
 	import { scrollBehavior } from '../motion.svelte';
 	// "Up next": played songs, the current one, the queue and the autoplay queue as one list.
@@ -491,7 +492,7 @@
 	function subtitle(item: QueueItem, place: Place | 'current') {
 		if (place === 'autoplay') return artistNames(item.song);
 		const by = item.origin === 'autoplay' ? ' • autoplay' : ` • ${item.origin === 'radio' ? 'radio by' : 'added by'} ${item.addedByName}`;
-		return artistNames(item.song) + by + (item.result === 'skipped' ? ' • skipped' : '');
+		return artistNames(item.song) + by + (item.result === 'skipped' ? ' • skipped' : '') + (notHere(item.song) ? ' • not on this computer' : '');
 	}
 </script>
 

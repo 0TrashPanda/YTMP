@@ -8,6 +8,7 @@
 	import { nativeBridge } from '../lib/native';
 	import { checkOwnModule } from '../lib/ownModule.svelte';
 	import { loadComputer } from '../lib/computer.svelte';
+	import { keepSettingsCopy, onComputerPage, takeSettingsCopy } from '../lib/offline';
 	import { appLink, webLink } from '../lib/openInApp';
 	import { settings } from '../lib/settings.svelte';
 
@@ -31,6 +32,11 @@
 			.catch(() => (ready = true));
 	}
 
+	// The desktop app offline, on this computer's own page: your settings first (desktop/offline).
+	const seeding = onComputerPage();
+	let seeded = $state(!seeding);
+	if (seeding) void takeSettingsCopy().then((reloading) => (seeded = !reloading));
+
 	let { children } = $props();
 
 	// Installable and quick to open (src/service-worker.ts): in a browser on https, not in the app's own
@@ -43,6 +49,7 @@
 	if (!nativeBridge && !location.pathname.startsWith('/tv')) void checkOwnModule();
 	// The desktop app: its song cache and music (the player plays from them), and the server's requests for a song.
 	void loadComputer();
+	keepSettingsCopy();
 
 	// The host has a newer version of this page (the server was updated): reload to get it.
 	reloadOnUpdate();
@@ -91,7 +98,7 @@
 		<!-- A full page load: this page decides once, when it loads, whether to offer the app. -->
 		<a href={webLink()} data-sveltekit-reload class="w-full max-w-xs rounded-full bg-raised px-6 py-3 font-medium hover:bg-line">Continue in the browser</a>
 	</main>
-{:else if ready}
+{:else if ready && seeded}
 	{@render children()}
 {/if}
 

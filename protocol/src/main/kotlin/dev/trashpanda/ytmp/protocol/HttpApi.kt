@@ -20,6 +20,21 @@ data class CreateRoomRequest(
 /** What a chosen room code may be: 3 to 12 letters and digits (case doesn't matter). */
 val ROOM_CODE = Regex("[A-Z0-9]{3,12}")
 
+/**
+ * `POST /api/rooms/{code}/take-back` (the room's owner): the room as it went on elsewhere while
+ * this host couldn't be reached (the desktop app offline, docs/implementation/apps/desktop-app.md#carrying-on-offline-).
+ * Refused (409) when anyone else changed it since [since] (this host's time) or is in it now.
+ */
+@Serializable
+@SerialName("RoomTakeBackRequest")
+data class RoomTakeBackRequest(
+    val clone: RoomClone,
+    val playing: Boolean,
+    val since: Long,
+    /** Who you were in the room here (your changes don't count against it). */
+    val participantId: String? = null,
+)
+
 @Serializable
 @SerialName("CreateRoomResponse")
 data class CreateRoomResponse(

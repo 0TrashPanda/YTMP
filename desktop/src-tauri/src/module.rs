@@ -44,9 +44,12 @@ impl Sidecars {
     }
 }
 
+/// The port this computer's host would rather have (see [Module::new]).
+const HOST_PORT: u16 = 41771;
+
 pub struct Module {
     kind: Kind,
-    port: u16,
+    pub port: u16,
     key: String,
     ready: AtomicBool,
     stopping: AtomicBool,
@@ -63,7 +66,12 @@ pub struct Answer {
 
 impl Module {
     fn new(kind: Kind) -> Self {
-        let port = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).unwrap_or(8401);
+        // The host on the same port each start when it's free: its own page (offline) keeps what
+        // it saved in the window (the browser keeps that per address and port).
+        let preferred = if kind == Kind::Host { TcpListener::bind(("127.0.0.1", HOST_PORT)).ok().map(|_| HOST_PORT) } else { None };
+        let port = preferred
+            .or_else(|| TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).ok())
+            .unwrap_or(8401);
         let mut bytes = [0u8; 24];
         getrandom::fill(&mut bytes).expect("random key");
         let key = bytes.iter().map(|b| format!("{b:02x}")).collect();
@@ -186,6 +194,10 @@ impl Module {
             .env("YTMP_MODULE_KEY", &module.key)
             .env("YTMP_DEVICE", crate::device(app).0)
             .env_remove("JAVA_TOOL_OPTIONS");
+        // The web app bundled with the app: the host's own page, for playing offline.
+        if let Some(web) = web_app(app) {
+            command.env("YTMP_HOST_WEB", web);
+        }
         command
     }
 
@@ -317,6 +329,18 @@ fn piece(path: &str, range: &str) -> String {
 
 /// The bundled Java runtime and the host's libraries (desktop/scripts/bundle_host.py), or for
 /// development YTMP_DESKTOP_JAVA (else the `java` on PATH) and desktop/host/build/install.
+/// The web app bundled with the app (desktop/scripts/bundle_host.py), or for development the
+/// one built in frontend/build.
+fn web_app(app: &AppHandle) -> Option<PathBuf> {
+    let resources = app.path().resource_dir().map(|d| d.join("resources")).unwrap_or_default();
+    let bundled = resources.join("web");
+    if bundled.join("index.html").exists() {
+        return Some(bundled);
+    }
+    let built = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../frontend/build"));
+    built.join("index.html").exists().then_some(built)
+}
+
 fn host_runtime(app: &AppHandle) -> (PathBuf, PathBuf) {
     let resources = app.path().resource_dir().map(|d| d.join("resources")).unwrap_or_default();
     let java = resources.join(if cfg!(windows) { "java/bin/java.exe" } else { "java/bin/java" });
