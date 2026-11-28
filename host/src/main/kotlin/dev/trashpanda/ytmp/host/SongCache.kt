@@ -1184,10 +1184,11 @@ class SongCache(
      * The cached and downloaded songs as a library of the Local tab, to pick them without
      * search (and without internet). Its songs keep their own IDs ([LocalTrack.song]); the
      * folders *Downloaded* and *Cached* say which are which. [baseUrl]: the host's address.
+     * [id] and [name]: the phone's by default (the desktop app's host has its own).
      */
-    fun library(baseUrl: () -> String): LocalLibrary = object : LocalLibrary {
-        override val id = LIBRARY_ID
-        override val name = "Cached on this phone"
+    fun library(id: String = LIBRARY_ID, name: String = "Cached on this phone", baseUrl: () -> String): LocalLibrary = object : LocalLibrary {
+        override val id = id
+        override val name = name
         override val kind = LocalLibraryKind.CACHE
 
         private var built: Triple<Int, List<DownloadedSong>, List<LocalTrack>>? = null

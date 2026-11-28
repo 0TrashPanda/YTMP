@@ -605,6 +605,33 @@ def test_new_episodes_come_first_on_your_home_with_their_podcast():
     assert FakeAnonymous.lookups == lookups + 1  # only the one that failed is tried again
 
 
+class FakeHomeWithoutYourRows(FakeAccount):
+    def get_home(self, limit):
+        return [{"title": "Forgotten favorites", "contents": [{"videoId": "old", "title": "Old one", "artists": [], "thumbnails": []}]}]
+
+    def get_history(self):
+        track = lambda vid: {"videoId": vid, "title": vid, "artists": [], "thumbnails": [], "videoType": "MUSIC_VIDEO_TYPE_ATV"}
+        episode = {**track("ep"), "videoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"}
+        return [track("new"), episode, track("often"), track("often"), track("new"), track("often")]
+
+    def get_watch_playlist(self, videoId, radio, limit):
+        assert videoId == "new" and radio
+        return {"tracks": [{"videoId": v, "title": v, "artists": [], "length": "3:00", "thumbnails": []} for v in ("new", "often", "fresh")]}
+
+
+def test_listen_again_and_quick_picks_come_from_history_when_youtube_leaves_them_out():
+    ytm = core.YtmCore()
+    ytm._user = FakeHomeWithoutYourRows()
+    ytm.new_episodes = lambda: []
+    home = ytm.home(personal=True)
+    assert [s["title"] for s in home["sections"]] == ["Listen again", "Quick picks", "Forgotten favorites"]
+    ids = lambda s: [i["song"]["id"] for i in s["items"]]
+    # Most played first; no episodes.
+    assert ids(home["sections"][0]) == ["ytm:often", "ytm:new"]
+    # The newest song's radio, without what's in Listen again.
+    assert ids(home["sections"][1]) == ["ytm:fresh"]
+
+
 def test_subscribing_rates_the_podcasts_playlist():
     ytm = core.YtmCore()
     account = FakeAccount()

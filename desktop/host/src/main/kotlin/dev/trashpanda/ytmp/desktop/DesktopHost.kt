@@ -29,11 +29,14 @@ import dev.trashpanda.ytmp.host.LyricsLookup
 import dev.trashpanda.ytmp.host.RemoteSourceModule
 import dev.trashpanda.ytmp.host.SongCache
 import dev.trashpanda.ytmp.host.GenreLookup
+import dev.trashpanda.ytmp.host.GenreShare
+import dev.trashpanda.ytmp.host.GraphCopyStore
 import dev.trashpanda.ytmp.host.ytmpModule
 import dev.trashpanda.ytmp.protocol.ErrorCode
 import dev.trashpanda.ytmp.protocol.HostKind
 import dev.trashpanda.ytmp.protocol.OutputKind
 import dev.trashpanda.ytmp.protocol.ProtocolJson
+import dev.trashpanda.ytmp.protocol.GenreExchange
 import dev.trashpanda.ytmp.protocol.ScreenUnlinkRequest
 import dev.trashpanda.ytmp.protocol.Song
 import dev.trashpanda.ytmp.protocol.SongCachePlace
@@ -115,8 +118,23 @@ class DesktopHost(private val config: Config) {
     val library = ComputerLibrary(config.device, File(config.dir, "music-index.json"), config.windowBase.trimEnd('/'), scope)
     val local = LocalMusic()
     val cache = SongCache(File(config.dir, "song-cache"), settings.cacheBytes, lookup = ytm, audio = ytm, scope = scope, genreLookup = GenreLookup.online())
+    /** The song cache's songs in the Local tab, like "Cached on this phone" (it shows once there's a song in it). */
+    private val cacheLibrary = cache.library(id = "${library.id}-cache", name = "Cached on this computer") { config.windowBase.trimEnd('/') }
     /** Your YouTube Music sign-in (from your server account), for likes, history and playlists offline. */
     val youtube = DesktopYoutube(File(config.dir, "youtube.json"), ytm)
+
+    /** Your YTMP account on your server: the song graph's copy and the shared genres. */
+    val account = DesktopAccount(File(config.dir, "account.json"), http)
+
+    /** A copy of your song graph, like the phone's (Settings → Radio; on unless turned off). */
+    private val graphCopy = GraphCopyStore(
+        File(config.dir, "graph-copy.json"),
+        scope,
+        songs = { (if (settings.current.music) local.songs(library.id) else emptyList()) + cache.songs() },
+        fetch = { known -> account.graph(known) },
+        loadEnabled = { settings.current.graphCopy },
+        saveEnabled = { on -> settings.update { it.copy(graphCopy = on) } },
+    )
 
     /** Songs from your YouTube Music: recent likes, from its history, and from a Google Takeout export (Settings → Song cache). */
     private val prefill = CachePrefill(
@@ -236,6 +254,10 @@ class DesktopHost(private val config: Config) {
         keptPlaylists.set(settings.current.mostPlayedPlaylists)
         keptPlaylists.start()
         applyMusic()
+        local.add(cacheLibrary)
+        // Genres: your server's list first, shared with your other devices (like the phone).
+        cache.genreShare = GenreShare { found, wanted -> account.genres(GenreExchange(found, wanted)) }
+        graphCopy.start()
         scope.launch {
             nearby.notices.collect { text ->
                 synchronized(notices) {
@@ -282,6 +304,7 @@ class DesktopHost(private val config: Config) {
                 audio = local.audio(cache.audio(ytm)),
                 cache = cache,
                 local = local,
+                graphCopy = graphCopy,
             ),
             HostOptions(
                 kind = HostKind.COMPUTER,
@@ -436,6 +459,15 @@ class DesktopHost(private val config: Config) {
                 }
                 call.respond(YoutubeSigned(youtube.signedIn))
             }
+            // Your login on your server (a host token for its own address; none: logged out), for the
+            // song graph's copy and the genres your devices share.
+            put("/account") {
+                val link = call.receive<AccountLink>()
+                if (account.set(link.server, link.token, link.expiresAt)) {
+                    scope.launch { runCatching { graphCopy.refresh() } }
+                }
+                call.respond(HttpStatusCode.NoContent)
+            }
             // The server asked for one of this computer's songs, for another player in a room.
             post("/upload") {
                 val upload = call.receive<Upload>()
@@ -454,6 +486,7 @@ class DesktopHost(private val config: Config) {
             songs = if (s.music) library.tracks().size else 0,
             scanning = library.scanning,
             libraryId = library.id,
+            cacheLibraryId = cacheLibrary.id,
         )
     }
 
@@ -477,7 +510,7 @@ class DesktopHost(private val config: Config) {
     data class MusicFolderInfo(val path: String, val name: String)
 
     @Serializable
-    data class MusicStatus(val music: Boolean, val folders: List<MusicFolderInfo>, val songs: Int, val scanning: Boolean, val libraryId: String)
+    data class MusicStatus(val music: Boolean, val folders: List<MusicFolderInfo>, val songs: Int, val scanning: Boolean, val libraryId: String, val cacheLibraryId: String)
 
     @Serializable
     data class Upload(val songId: String, val url: String, val secret: String)
@@ -487,6 +520,9 @@ class DesktopHost(private val config: Config) {
 
     @Serializable
     data class YoutubeSign(val cookie: String? = null)
+
+    @Serializable
+    data class AccountLink(val server: String? = null, val token: String? = null, val expiresAt: Long = 0)
 
     @Serializable
     data class YoutubeSigned(val signedIn: Boolean)
@@ -558,6 +594,8 @@ class DesktopSettings(private val file: File) {
         val takeoutRules: List<TakeoutRule>? = null,
         /** How many of your most played playlists are kept offline (KeptPlaylists). */
         val mostPlayedPlaylists: Int = 0,
+        /** A copy of your song graph is kept here (GraphCopyStore). */
+        val graphCopy: Boolean = true,
     )
 
     @Volatile var current: Values = runCatching { json.decodeFromString<Values>(file.readText()) }.getOrDefault(Values())

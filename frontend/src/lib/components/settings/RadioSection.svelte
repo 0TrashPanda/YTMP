@@ -14,7 +14,15 @@
 	import CrawlSection from './CrawlSection.svelte';
 	import Toggle from './Toggle.svelte';
 
-	let { onToast, onThisPhone = false, onGraph }: { onToast: (text: string) => void; onThisPhone?: boolean; onGraph?: () => void } = $props();
+	let {
+		onToast,
+		onThisPhone = false,
+		onThisComputer = false,
+		onGraph
+	}: { onToast: (text: string) => void; onThisPhone?: boolean; onThisComputer?: boolean; onGraph?: () => void } = $props();
+	// The copy of the song graph is kept by the phone's host, or the desktop app's on this computer.
+	const copyHere = $derived(onThisPhone || onThisComputer);
+	const device = $derived(onThisComputer && !onThisPhone ? 'computer' : 'phone');
 
 	const r = $derived(radioDefaults());
 	// The choices are your saved defaults themselves: a change is saved, and defaults that
@@ -32,7 +40,7 @@
 	let refreshing = $state(false);
 	onMount(() => {
 		void listening.load();
-		if (onThisPhone) getGraphCopy().then((c) => (copy = c)).catch(() => {});
+		if (copyHere) getGraphCopy().then((c) => (copy = c)).catch(() => {});
 	});
 
 	async function copyOn(on: boolean) {
@@ -175,14 +183,19 @@
 	</button>
 </section>
 
-{#if onThisPhone && copy}
+{#if copyHere && copy}
 	<section class={card}>
-		<h3 class="font-bold">The song graph on this phone</h3>
-		<p class="text-xs text-muted">
-			A copy of your song graph, so radios still bring the songs you play together when your YTMP server can't be reached. Your music files and saved songs are found in it
-			by title, artist and length. Made again once a day.
-		</p>
-		<Toggle label="Keep a copy on this phone" hint="Off: it's deleted, and radios without your server use only your music files." checked={copy.enabled} onchange={copyOn} />
+		<h3 class="font-bold">The song graph on this {device}</h3>
+		{#if device === 'computer'}
+			<p class="text-xs text-muted">A copy of your song graph, kept on this computer with the songs here found in it. Made again once a day.</p>
+			<Toggle label="Keep a copy on this computer" hint="Off: it's deleted." checked={copy.enabled} onchange={copyOn} />
+		{:else}
+			<p class="text-xs text-muted">
+				A copy of your song graph, so radios still bring the songs you play together when your YTMP server can't be reached. Your music files and saved songs are found in it
+				by title, artist and length. Made again once a day.
+			</p>
+			<Toggle label="Keep a copy on this phone" hint="Off: it's deleted, and radios without your server use only your music files." checked={copy.enabled} onchange={copyOn} />
+		{/if}
 		{#if copy.enabled}
 			<p class="text-sm">
 				{#if copy.madeAt}

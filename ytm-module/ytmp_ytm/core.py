@@ -39,6 +39,10 @@ _ARTIST_SONGS = 20
 # parts (see _first_part_only), public ones load whole, up to this many songs.
 _PLAYLIST_SONGS = 1000
 _HOME_SECTIONS = 12
+# YTM's own names for these rows on Home; made from your history when YouTube leaves them out.
+_LISTEN_AGAIN = "Listen again"
+_QUICK_PICKS = "Quick picks"
+_FROM_HISTORY = 20
 _GENRES_KEPT_S = 24 * 3600
 _LIBRARY_ITEMS = 200
 _YTM_ORIGIN = "https://music.youtube.com"
@@ -605,10 +609,12 @@ class YtmCore:
         """
         ytm = self._signed_in() if personal else self._ytm
         sections = []
-        with ThreadPoolExecutor(1) as pool:
-            # At the same time: the new episodes take a lookup per podcast. Home itself is asked on
-            # this thread, so a Home page that can't be read is kept ([keep] records per thread).
+        with ThreadPoolExecutor(2) as pool:
+            # At the same time: the new episodes take a lookup per podcast, and your history is
+            # there for the rows YouTube leaves out. Home itself is asked on this thread, so a
+            # Home page that can't be read is kept ([keep] records per thread).
             episodes = pool.submit(self.new_episodes) if personal else None
+            history = pool.submit(lambda: ytm.get_history()) if personal else None
             home_sections = ytm.get_home(limit=_HOME_SECTIONS)
             if episodes:
                 # New episodes of your podcasts first, like YouTube Music shows them to podcast listeners.
@@ -617,11 +623,56 @@ class YtmCore:
                         sections.append({"title": "New episodes", "items": [{"kind": "song", "song": s, "video": False} for s in found]})
                 except Exception as e:
                     log.info("No new episodes on Home: %s", e)
+            played = []
+            if history:
+                try:
+                    played = history.result() or []
+                except Exception as e:
+                    log.info("No history for Home: %s", e)
+        titles = {s.get("title") for s in home_sections}
+        if played:
+            sections += self._from_history(played, ytm, listen_again=_LISTEN_AGAIN not in titles, quick_picks=_QUICK_PICKS not in titles)
         for s in home_sections:
             items = [item for c in s.get("contents") or [] if (item := parse.home_item(c))]
             if items:
                 sections.append({"title": s.get("title") or "", "strapline": s.get("strapline"), "items": items})
         return {"sections": sections}
+
+    def _from_history(self, played: list[dict], ytm: YTMusic, listen_again: bool, quick_picks: bool) -> list[dict]:
+        """Listen again and Quick picks made from your history, for when YouTube's Home leaves
+        them out (it does for some accounts): Listen again, the songs you played most lately;
+        Quick picks, the radio of the newest one without those."""
+        counts: dict[str, int] = {}
+        items: dict[str, dict] = {}
+        for t in played:
+            item = parse.home_item(t)
+            # Episodes have no radio and aren't music to pick from.
+            if not item or item["kind"] != "song" or "PODCAST" in str(t.get("videoType")):
+                continue
+            key = item["song"]["id"]
+            counts[key] = counts.get(key, 0) + 1
+            items.setdefault(key, item)
+        if not items:
+            return []
+        newest = list(items)
+        often = sorted(newest, key=lambda k: (-counts[k], newest.index(k)))[:_FROM_HISTORY]
+        out = []
+        if listen_again:
+            out.append({"title": _LISTEN_AGAIN, "items": [items[k] for k in often]})
+        if quick_picks:
+            try:
+                skip = set(often) if listen_again else set()
+                radio = ytm.get_watch_playlist(videoId=video_id(newest[0]), radio=True, limit=_FROM_HISTORY * 2)
+                picks = [
+                    {"kind": "song", "song": s, "video": t.get("videoType") not in (None, "MUSIC_VIDEO_TYPE_ATV")}
+                    for t in radio.get("tracks") or []
+                    if (s := parse.song_from_watch(t)) and s["id"] not in skip and s["id"] != newest[0]
+                ]
+                if picks:
+                    out.append({"title": _QUICK_PICKS, "items": picks[:_FROM_HISTORY]})
+            except Exception as e:
+                log.info("No Quick picks from history: %s", e)
+        return out
 
     def genres(self) -> dict:
         """YouTube Music's genres (Explore → Moods & genres): {genres: [{id, title}]}, the id for [genre].

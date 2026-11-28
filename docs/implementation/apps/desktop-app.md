@@ -168,6 +168,19 @@ the disk without another lookup.
   (`GET /api/account/youtube/cookie`) and passes it on (`PUT /api/desktop/youtube`, kept in
   `youtube.json`; `DesktopYoutube`), on start and when the settings open. The module reads with
   it (`/me/playlists/LM` for likes, `GET /me/history`, `/me/library`).
+- **Cached on this computer** (`SongCache.library` with its own id `dev-<device>-cache` and
+  name, always added to `LocalMusic`): the Local tab lists it once it has songs, like the
+  phone's *Cached on this phone* (`computerLibraries`; `/api/desktop/music` says its id,
+  `cacheLibraryId`). Its songs keep their own `ytm:` IDs, so they play from the cache
+  (`computerAudio`); its album and artist pages (`local:dev-<device>-cache:…`) go to the host
+  (`isMine`).
+- **Your server login** (`DesktopAccount`, `account.json`): the window passes a host token for
+  the server's own address (`PUT /api/desktop/account`, from your server's pages when logged
+  in, on each start; 30 days). With it the host keeps a copy of your song graph
+  (`GraphCopyStore`, `graph-copy.json`, *Settings → Radio → The song graph on this computer*,
+  `graphCopy` in `desktop.json`, on by default; `/api/graph-copy` goes to this host) and shares
+  the song cache's genres with your server's list (`/api/auth/genres`, `SongCache.genreShare`),
+  like the phone.
 - **IDs**: this computer's id and secret are made once and kept in the app's `settings.json`
   (`device_id`, `device_secret`). Songs `local:dev-<id>:s:<key>` (key: from the file's path),
   albums `…:a:…`, artists `…:r:…`. The web app sends the Local tab's library and album and

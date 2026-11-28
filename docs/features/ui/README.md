@@ -55,7 +55,10 @@ Like YTM:
   (songs in a grid of four rows that scrolls sideways; tap = add to queue), new releases,
   mixes and playlists (cards that scroll sideways and open their page). A row with songs and
   albums or artists mixed shows them all as cards, in YouTube Music's order (a song's card
-  plays it like a tap). A row's small line above its title shows too, like *Similar to* over an
+  plays it like a tap). With your YouTube Music, *Listen again* and *Quick picks* are there
+  even when YouTube Music leaves them out (it does for some accounts): made from your YouTube
+  Music history (the songs you played most lately; the radio of the newest one).
+  A row's small line above its title shows too, like *Similar to* over an
   artist's name. Without a linked
   YouTube account these are YTM's general suggestions for the host's country; with one,
   your own (see [accounts](../accounts/accounts.md#linked-youtube-account)).

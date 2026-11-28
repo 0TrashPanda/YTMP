@@ -902,7 +902,7 @@
 	{:else if id === 'artist'}
 		<ArtistSection />
 	{:else if id === 'radio'}
-		<RadioSection {onToast} {onThisPhone} {onGraph} />
+		<RadioSection {onToast} {onThisPhone} onThisComputer={!!desktop?.host} {onGraph} />
 	{:else if id === 'menu'}
 		<SongMenuSection />
 	{:else if id === 'gestures'}

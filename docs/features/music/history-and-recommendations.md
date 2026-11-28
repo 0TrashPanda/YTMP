@@ -143,6 +143,8 @@ radios use the copy: *Song graph* and *On this device* still bring the songs you
   length, so a file you never played still gets the songs that go with it.
 - *Settings → Radio → The song graph on this phone*: switch it off (the copy is deleted), see
   how big it is and when it was made, *Refresh now*.
+- The desktop app keeps one too (*The song graph on this computer*, on by default), with the
+  songs of its song cache and music folders found in it.
 
 ### Importing from YouTube Music (Google Takeout)
 

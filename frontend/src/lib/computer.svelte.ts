@@ -10,6 +10,8 @@ import { ApiRequestError } from './api';
 
 export interface ComputerStatus {
 	libraryId: string;
+	/** The song cache's songs as a library ("Cached on this computer"); missing from an older app's host. */
+	cacheLibraryId?: string;
 	cacheMb: number;
 	cacheSongs: number;
 	cacheBytes: number;
@@ -25,6 +27,7 @@ interface MusicStatus {
 	songs: number;
 	scanning: boolean;
 	libraryId: string;
+	cacheLibraryId?: string;
 }
 
 /** Songs longer than this (mixes, whole concerts) aren't kept, like on the phone. */
@@ -62,6 +65,7 @@ async function ask<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
 function combine(music: MusicStatus, cache: SongCacheStatus): ComputerStatus {
 	return {
 		libraryId: music.libraryId,
+		cacheLibraryId: music.cacheLibraryId,
 		cacheMb: Math.round(cache.maxBytes / MB),
 		cacheSongs: cache.songs,
 		cacheBytes: cache.bytes,
@@ -79,6 +83,7 @@ export async function loadComputer(): Promise<ComputerStatus | null> {
 		computer.status = combine(music, cache);
 		watchForRequests();
 		void passYoutube();
+		void passAccount();
 	} catch {
 		// The host is starting: the settings ask again.
 	}
@@ -100,6 +105,22 @@ async function passYoutube(): Promise<void> {
 		cookie = null;
 	}
 	await ask('/api/desktop/youtube', 'PUT', { cookie }).catch(() => {});
+}
+
+/**
+ * Your login on your server to this computer's host (a host token for the server's own address),
+ * for its copy of your song graph and the genres your devices share (like the phone). Only from
+ * your server's own pages (a phone's page has no login there); a token lasts 30 days and a new
+ * one comes each start.
+ */
+async function passAccount(): Promise<void> {
+	if (!session.current?.sessionToken) return;
+	try {
+		const { token, expiresAt } = await authServer.hostToken(location.origin);
+		await ask('/api/desktop/account', 'PUT', { server: location.origin, token, expiresAt });
+	} catch {
+		// The server or an older host: asked again next time.
+	}
 }
 
 export async function changeComputer(changes: { cacheMb?: number; music?: boolean; folders?: string[] }): Promise<void> {
@@ -132,26 +153,32 @@ export async function removeComputerFolder(path: string): Promise<void> {
 
 const musicOn = () => !!computer.status?.music && (computer.status.folders.length ?? 0) > 0;
 
-/** The Local tab's library of this computer's music, when it's on. */
-export async function computerLibrary(): Promise<LocalLibrarySummary | null> {
-	if (!onComputer()) return null;
+/**
+ * The Local tab's libraries on this computer: its music (when that's on) and the song cache's
+ * songs ("Cached on this computer"), each once it has songs.
+ */
+export async function computerLibraries(): Promise<LocalLibrarySummary[]> {
+	if (!onComputer()) return [];
 	if (!computer.status) await loadComputer();
-	if (!musicOn()) return null;
+	const status = computer.status;
+	if (!status) return [];
+	const wanted = [musicOn() ? status.libraryId : null, status.cacheLibraryId].filter((id): id is string => !!id);
+	if (!wanted.length) return [];
 	try {
 		const { libraries } = await ask<LocalLibraries>('/api/local');
-		return libraries.find((l) => l.id === computer.status?.libraryId) ?? null;
+		return wanted.flatMap((id) => libraries.filter((l) => l.id === id && l.songCount > 0));
 	} catch {
-		return null;
+		return [];
 	}
 }
 
-export const isComputerLibrary = (id: string) => !!computer.status && id === computer.status.libraryId;
+export const isComputerLibrary = (id: string) => !!computer.status && (id === computer.status.libraryId || id === computer.status.cacheLibraryId);
 export const computerLibraryPage = (id: string) => ask<LocalLibraryPage>(`/api/local/${encodeURIComponent(id)}`);
 
-/** A song, album or artist of this computer's music (not another computer's). */
+/** A song, album or artist of this computer's music or its cached songs (not another computer's). */
 export function isMine(id: string | null | undefined): boolean {
 	const device = desktopApp()?.device?.id;
-	return !!device && !!id && id.startsWith(`local:dev-${device}:`);
+	return !!device && !!id && (id.startsWith(`local:dev-${device}:`) || id.startsWith(`local:dev-${device}-cache:`));
 }
 
 export const computerAlbum = (id: string) => ask<AlbumPage>(`/api/albums/${encodeURIComponent(id)}`);
