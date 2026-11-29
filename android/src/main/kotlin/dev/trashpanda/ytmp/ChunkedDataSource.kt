@@ -93,8 +93,14 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
                 if (pieceLeft == 0L) return C.RESULT_END_OF_INPUT
             }
             val count = readPiece(buffer, offset, minOf(length.toLong(), pieceLeft).toInt())
-            // A piece that ends early is the end of the file.
-            if (count == C.RESULT_END_OF_INPUT) return C.RESULT_END_OF_INPUT
+            if (count == C.RESULT_END_OF_INPUT) {
+                // Cut short before the file's known end: the connection broke (Wi-Fi went away,
+                // say), so loading goes on from here once there's a network again. Taken as the
+                // end of the file, the player had a broken song.
+                if (end != UNSET && position < end) throw CutShort(position, end)
+                // A piece that ends early, the size unknown: the end of the file.
+                return C.RESULT_END_OF_INPUT
+            }
             position += count
             pieceLeft -= count
             return count
@@ -115,6 +121,9 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
             if (end == UNSET && opened != UNSET && opened < length) end = position + opened
         }
     }
+
+    /** A piece ended at [at], before the file's end at [end]: a broken connection ([Loading] tries again). */
+    class CutShort(at: Long, end: Long) : java.net.SocketException("The connection ended at byte $at of $end")
 
     companion object {
         /** Like the audio proxies: 1 MB, about a minute of music. */

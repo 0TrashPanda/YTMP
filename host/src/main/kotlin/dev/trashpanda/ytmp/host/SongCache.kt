@@ -624,6 +624,23 @@ class SongCache(
     }
 
     /**
+     * [song] comes next on the phone's own player, which has all of the song before it loaded:
+     * fetched whole now, while the network is awake anyway, so it starts at once from the phone
+     * and the radio needn't wake up for it again (docs/implementation/sources/song-cache.md#filling-it).
+     * Not held back by the Wi-Fi rule of background fetches: it plays next either way. Only when
+     * the cache keeps it after this coming play (the keep setting). True when it's here now.
+     */
+    suspend fun fetchNext(song: Song): Boolean {
+        if (!wanted(song)) return false
+        val keepsAfterPlay = synchronized(lock) {
+            keepPlays <= 1 || (plays[song.id]?.count { it >= clock() - keepDays * DAY_MS } ?: 0) + 1 >= keepPlays
+        }
+        if (!keepsAfterPlay) return false
+        know(song)
+        return fetch(song)
+    }
+
+    /**
      * There's room for another song nobody played here yet (liked songs, say): with a song of
      * the usual size it stays under 90 % of its size, so it doesn't push others out.
      */

@@ -178,6 +178,8 @@ class YtmCore:
         self._bot_check = _BotCheck()
         self._streams: dict[str, StreamInfo] = {}
         self._lock = threading.Lock()
+        # A lock per song being looked up: see stream().
+        self._resolving: dict[str, threading.Lock] = {}
         self._ydls = _YdlPool()
         # (when, answer) of genres(): kept for a day.
         self._genres: tuple[float, dict] | None = None
@@ -729,11 +731,28 @@ class YtmCore:
         (YouTube sometimes revokes them early).
         """
         vid = video_id(song_id)
-        with self._lock:
-            cached = None if fresh else self._streams.get(vid)
-        if cached and cached.expires_at - _EXPIRY_MARGIN_S > time.time():
+        if not fresh and (cached := self._cached_stream(vid)):
             return cached
+        # The same song asked for twice at once (the room warming up its next song while the
+        # phone fetches it into its song cache): one lookup, the other waits for its answer.
+        with self._lock:
+            resolving = self._resolving.setdefault(vid, threading.Lock())
+        with resolving:
+            try:
+                if not fresh and (cached := self._cached_stream(vid)):
+                    return cached
+                return self._resolve(vid, fresh)
+            finally:
+                with self._lock:
+                    if self._resolving.get(vid) is resolving:
+                        del self._resolving[vid]
 
+    def _cached_stream(self, vid: str) -> StreamInfo | None:
+        with self._lock:
+            cached = self._streams.get(vid)
+        return cached if cached and cached.expires_at - _EXPIRY_MARGIN_S > time.time() else None
+
+    def _resolve(self, vid: str, fresh: bool) -> StreamInfo:
         self._bot_check.check()
         steps = _YdlLog(vid)
         opts = dict(self._ydl_opts, logger=steps)

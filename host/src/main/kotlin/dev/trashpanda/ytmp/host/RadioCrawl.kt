@@ -80,6 +80,14 @@ class RadioCrawl(
     @Volatile private var until: Long? = null
     @Volatile private var lastAt: Long? = null
     @Volatile private var counts = 0 to 0
+
+    /**
+     * It has radios to learn right now (or is finding out whether it has): false while it's off,
+     * held, paused after YouTube said no, or done with every song. A phone's background run
+     * ([RadioCrawlSettings.overnight]) ends early when it's false.
+     */
+    @Volatile var busy = false
+        private set
     /** Songs just played here, to learn next ([played]). */
     private val started = LinkedHashSet<String>()
 
@@ -146,14 +154,17 @@ class RadioCrawl(
         while (true) {
             val s = settings
             if (!s.enabled) {
+                busy = false
                 waiting = null
                 sleep(null)
                 continue
             }
             if (hold() != null) {
+                busy = false
                 sleep(HOLD_RECHECK_MS)
                 continue
             }
+            busy = true
             // Each song once, in the order given (music here first, then likes, then the history, most played first).
             val all = runCatching { songs(s) }.getOrDefault(emptyList()).distinct()
             // Songs just played here go first, the latest first.
@@ -167,6 +178,7 @@ class RadioCrawl(
             counts = (all.size - todo.size) to all.size
             val seed = playingTodo.firstOrNull() ?: todo.firstOrNull()
             if (seed == null) {
+                busy = false
                 waiting = null
                 sleep(IDLE_RECHECK_MS)
                 continue
@@ -182,6 +194,7 @@ class RadioCrawl(
                     log.info("The radio crawl couldn't keep a radio: {}", e.message)
                     waiting = e.message ?: "Couldn't keep it"
                     until = clock() + FAILED_PAUSE_MS
+                    busy = false
                     sleepUntil(until!!)
                     until = null
                     continue
@@ -199,6 +212,7 @@ class RadioCrawl(
                 waiting = if (blocked) "YouTube asked to confirm this isn't a bot" else "YouTube Music didn't answer: ${e.message}"
                 val pause = if (blocked) BLOCKED_PAUSE_MS else FAILED_PAUSE_MS
                 until = clock() + pause
+                busy = false
                 sleepUntil(until!!)
                 until = null
             }

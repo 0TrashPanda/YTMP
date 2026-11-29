@@ -52,7 +52,10 @@ The Android app needs **Android 11 or newer**.
   yt-dlp (the part that talks to YouTube) within a day, without an app update, and goes back
   to its own if the new one doesn't work.
 - **Logs**: the app keeps a log of the last 7 days (at most 20 MB, deleted by itself);
-  **Send logs** in the settings shares it, to report a problem. ✅
+  **Send logs** in the settings shares it, to report a problem. ✅ It also notes everything
+  you could hear as a stutter (what happened, when, on which network) and sums up each song,
+  so a stutter on the road can be looked at afterwards
+  ([the stutter log](../implementation/outputs/playback-health.md#the-stutter-log)). ✅
 
 ## Desktop app ✅
 

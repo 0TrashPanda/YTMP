@@ -193,8 +193,10 @@ of **song connections**:
   skipped in its first 30 seconds doesn't. Without an account, one every 1½ minutes by default, each song again after
   3 months; it stops for hours when YouTube asks whether it's a bot. On the phone it learns
   while the app is open or playing, and with **Also overnight** in the background too while
-  the phone charges on Wi-Fi (Android wakes the app for 9 of every 15 minutes or so: about
-  20–25 radios an hour, a few hundred a night).
+  the phone charges on Wi-Fi and you don't use it (Android wakes the app for up to 9 of every
+  15 minutes or so: about 20–25 radios an hour, a few hundred a night). Once every radio is
+  learned it stops at once, and checks less and less often (at most every 4 hours) until
+  there's something new.
 
 ### The graph view
 

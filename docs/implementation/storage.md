@@ -307,9 +307,11 @@ Before them all come the songs that just played here (`playing`, default on;
 podcast or a song skipped within 30 s) whose radio is older than `refreshDays`. Its waits (the pace, the pauses)
 go by the wall clock, so time the phone spent asleep counts. **Overnight** (`overnight` in its
 settings and `RadioCrawlStatus`, null on the server): `android/.../CrawlJob.kt` is a periodic
-JobScheduler job (every 15 minutes, while charging on an unmetered network, kept over a
-restart) that wakes the app and keeps it awake 9 minutes, `RadioCrawl.nudge()` at the start;
-the crawl goes on at its pace meanwhile.
+JobScheduler job (every 15 minutes, while charging and idle on an unmetered network, kept over a
+restart) that wakes the app and keeps it awake up to 9 minutes, `RadioCrawl.nudge()` at the start;
+the crawl goes on at its pace meanwhile. It ends early once `RadioCrawl.busy` and
+`PlaylistConverter.busy` are both false, and after runs with nothing to do it comes less often
+(15 min, 30 min, … at most 4 h): [playback health](outputs/playback-health.md#the-background-crawl).
 
 ### Song matching
 

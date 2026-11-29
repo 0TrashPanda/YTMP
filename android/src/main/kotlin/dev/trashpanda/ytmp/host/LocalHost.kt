@@ -256,6 +256,9 @@ class LocalHost(private val context: Context) {
         converter.nudge()
     }
 
+    /** The crawl or the playlist imports have work right now: a background run goes on while so. */
+    fun crawlBusy(): Boolean = crawl.busy || converter.busy
+
     /** Which of the phone's music is a YouTube Music song (Settings → Playback → Song cache). */
     private val matcher: LocalMatcher = LocalMatcher(
         cache, { phoneLibrary.tracks() },

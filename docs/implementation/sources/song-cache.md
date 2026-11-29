@@ -64,11 +64,22 @@ is worth an extra download and which songs stay.
     to the cache (`CacheSink` → `SongCache.Copy`), in pieces at whatever place they are
     (seeks, a restart at the beginning). Once the pieces cover the whole file it's kept. When
     the player moves on to another song with pieces missing, they're dropped, and the song is
-    fetched whole in the background if it's worth it.
+    fetched whole in the background if it's worth it. The player loads a song whole at its
+    start ([loading](../outputs/playback-health.md#loading)), so it's kept right away; the song
+    that plays goes on from its stream all the same (loading it again from the new file was
+    heard as a stutter).
 - **Extra downloads, from the 2nd play in 30 days**: when a room starts a song that was played
   before in the last 30 days and isn't cached, the host fetches it in the background 30 s later
   (it may come in for free meanwhile, or be skipped), like a [download](downloads.md)
   (`AudioFiles`), one at a time. One-off radio and autoplay songs cost no extra YouTube traffic.
+- **The next song** ✅ (the phone, `SongCache.fetchNext`): once the phone's player has the
+  song that plays loaded whole, the room's next song (the queue's first, else autoplay's) is
+  fetched whole now, while the network is awake anyway, so it starts at once from the phone,
+  without the room's host looking it up, and the radio sleeps until the song after. It's
+  marked as fetched ahead (`know`, so its first play still says *Your module*). Not held back
+  by *Wi-Fi only* for background fetches (it plays next either way), but only when the keep
+  setting keeps it after this coming play; the size limit trims as usual, and an unplayed
+  song goes first.
 - A song that is already cached isn't fetched again. A fetch that fails leaves nothing behind
   (written to `….part`, renamed when complete).
 - The phone caches in rooms it hosts **and** in rooms on a server it listens to: there the

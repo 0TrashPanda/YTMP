@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 
 class ChunkedDataSourceTest {
     /** A file served like YouTube does: each request gets at most the range it asked for. */
-    private class Server(val file: ByteArray, val sendsSize: Boolean = true) {
+    private class Server(val file: ByteArray, val sendsSize: Boolean = true, val cutAt: Int? = null) {
         val requests = mutableListOf<LongRange>()
         private var piece: ByteArray = ByteArray(0)
         private var at = 0
@@ -21,7 +21,7 @@ class ChunkedDataSourceTest {
                 piece.size.toLong()
             },
             readPiece = { buffer, offset, length ->
-                if (at == piece.size) C.RESULT_END_OF_INPUT
+                if (at == piece.size || cutAt != null && requests.last().first + at >= cutAt) C.RESULT_END_OF_INPUT
                 else minOf(length, piece.size - at).also { piece.copyInto(buffer, offset, at, at + it); at += it }
             },
             closePiece = {},
@@ -48,6 +48,20 @@ class ChunkedDataSourceTest {
         assertEquals(350, server.pieces.open(0, C.LENGTH_UNSET.toLong()))
         assertContentEquals(file, readAll(server.pieces))
         assertEquals(listOf(0L until 100, 100L until 200, 200L until 300, 300L until 350), server.requests)
+    }
+
+    @Test
+    fun `a piece cut short before the end is a broken connection, not the end of the song`() {
+        val server = Server(file, cutAt = 150)
+        server.pieces.open(0, C.LENGTH_UNSET.toLong())
+        val failure = kotlin.runCatching { readAll(server.pieces) }.exceptionOrNull()
+        kotlin.test.assertIs<ChunkedDataSource.CutShort>(failure)
+        kotlin.test.assertTrue(Loading.isConnectionTrouble(failure))
+        // Tried again from there (what the player does): the rest comes as usual.
+        server.pieces.close()
+        val rest = Server(file)
+        rest.pieces.open(150, C.LENGTH_UNSET.toLong())
+        assertContentEquals(file.copyOfRange(150, 350), readAll(rest.pieces))
     }
 
     @Test

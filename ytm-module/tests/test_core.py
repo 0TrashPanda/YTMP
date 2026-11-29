@@ -46,6 +46,7 @@ def _bare_core() -> core.YtmCore:
     ytm = core.YtmCore.__new__(core.YtmCore)
     ytm._lock = core.threading.Lock()
     ytm._streams = {}
+    ytm._resolving = {}
     ytm._ydl_opts = {"extractor_args": {"youtube": core._PLAYER_SKIP}}
     ytm._pot_url = None
     ytm._bot_check = core._BotCheck()
@@ -80,6 +81,32 @@ def test_fresh_stream_skips_the_cache(monkeypatch):
     assert ytm.stream("ytm:abc").url == "https://old"
     assert ytm.stream("ytm:abc", fresh=True).url == "https://new?expire=9999999999"
     assert ytm.stream("ytm:abc").url == "https://new?expire=9999999999"
+
+
+def test_the_same_song_asked_twice_at_once_is_looked_up_once(monkeypatch):
+    # The room warms up its next song while the phone fetches it into its song cache.
+    calls = []
+    started = core.threading.Event()
+
+    class SlowYdl(FakeYdl):
+        def extract_info(self, url, download):
+            calls.append(url)
+            started.set()
+            core.time.sleep(0.2)
+            return super().extract_info(url, download)
+
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", SlowYdl)
+    monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999")
+    ytm = _bare_core()
+    answers = []
+    first = core.threading.Thread(target=lambda: answers.append(ytm.stream("ytm:abc").url))
+    first.start()
+    started.wait(5)
+    answers.append(ytm.stream("ytm:abc").url)
+    first.join(5)
+    assert answers == ["https://new?expire=9999999999"] * 2
+    assert len(calls) == 1
+    assert ytm._resolving == {}
 
 
 def test_yt_dlp_is_kept_between_lookups(monkeypatch):

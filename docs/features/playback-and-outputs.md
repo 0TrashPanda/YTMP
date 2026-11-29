@@ -267,6 +267,17 @@ room waits there (the progress bar stops and shows *buffering…*) and goes on f
 when the data is back: nothing is skipped. With several outputs on, they keep playing and the
 slow one catches up, as before.
 
+**On the phone** ✅ ([how](../implementation/outputs/playback-health.md)):
+
+- A song loads **in one go** when it starts, and then the phone's radio can sleep: on mobile
+  data that saves a lot of battery. A podcast episode loads 10 minutes at a time, so a long
+  one you skip doesn't use up your data.
+- The **next song** comes onto the phone while one plays (in the song cache), so it starts at
+  once, also in a room on the phone, without waiting for YouTube.
+- When the phone switches between **Wi-Fi and mobile data**, or loses the network for a
+  while, the song plays on from what it has and loading goes on where it stopped.
+- A song that was just kept in the song cache plays on as it is, without a hiccup.
+
 ## Skip silence in podcasts ✅
 
 *Settings → Playback → Skip silence* (the app, off by default) skips the quiet

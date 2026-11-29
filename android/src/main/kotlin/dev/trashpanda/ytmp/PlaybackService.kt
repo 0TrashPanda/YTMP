@@ -89,6 +89,8 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var exo: ExoPlayer
     private lateinit var session: MediaSession
+    /** What could be heard as a stutter, in the app's log files. */
+    private lateinit var health: PlayerHealth
 
     private val sync = SyncCorrection()
     private var settledAt = 0L
@@ -229,11 +231,14 @@ class PlaybackService : MediaSessionService() {
             .setAudioAttributes(MUSIC, /* handleAudioFocus = */ true) // Until the page says otherwise: see [setMixing].
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // A song loads in one go, so the radio can sleep, and goes on through network switches ([Loading]).
+            .setLoadControl(Loading.control())
             // YouTube's links in pieces: asked for in one go, YouTube sends them too slowly. What
             // it reads goes into the song cache too.
-            .setMediaSourceFactory(DefaultMediaSourceFactory(cachingSources()))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cachingSources()).setLoadErrorHandlingPolicy(Loading.errors))
             .build()
         exo.addListener(listener)
+        health = PlayerHealth(this, exo).also { it.start() }
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ytmp:playback").apply { setReferenceCounted(false) }
         @Suppress("DEPRECATION") // What ExoPlayer itself uses; the replacement only works with the screen on.
         wifiLock = getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "ytmp:playback").apply { setReferenceCounted(false) }
@@ -288,6 +293,8 @@ class PlaybackService : MediaSessionService() {
                 apply(it)
                 // A song added (or autoplay's next) after this one loaded: looked up now, not when it starts.
                 if (source == Source.OWN && loadedItemId != null) lookUpNext()
+                // A song added (or a new next one) once this one is all loaded: fetched now too.
+                if (allLoaded()) fetchNext()
                 publishSession()
             }
         }
@@ -388,6 +395,7 @@ class PlaybackService : MediaSessionService() {
         PlaybackHub.session.value = null
         contentResolver.unregisterContentObserver(volumeObserver)
         holdLocks(false)
+        health.stop()
         follower.close()
         scope.cancel()
         session.release()
@@ -482,8 +490,16 @@ class PlaybackService : MediaSessionService() {
             clockOffset = null
         }
         val item = target?.item
-        val from = if (target != null && item != null) sourceFor(target, item) else Source.DIRECT
-        val url = target?.let { if (item != null) urlFor(it, item, from) else null }
+        val chosen = if (target != null && item != null) sourceFor(target, item) else Source.DIRECT
+        val link = target?.let { if (item != null) urlFor(it, item, chosen) else null }
+        // The song that plays here goes on from what it loaded (see [keepsLoaded]).
+        val keep = item != null && keepsLoaded(
+            sameSong = item.itemId == loadedItemId && loadedUrl != null,
+            playerWorks = exo.playbackState != Player.STATE_IDLE && exo.playerError == null,
+            loadedFromPhone = source == Source.SAVED, nowFromPhone = chosen == Source.SAVED, hasLink = link != null,
+        )
+        val from = if (keep) source else chosen
+        val url = if (keep) loadedUrl else link
         if (target == null || !target.enabled || item == null || url == null) {
             exo.playWhenReady = false
             // Stopped by a pause that Play undoes: the song stays on the lock screen.
@@ -495,6 +511,9 @@ class PlaybackService : MediaSessionService() {
             if (item.itemId != loadedItemId) {
                 leaveSong()
                 startSong(target, item)
+                health.songStarted(item.songId, from.label)
+            } else if (exo.isPlaying) {
+                health.reloaded("now ${from.label}")
             }
             loadedItemId = item.itemId
             loadedUrl = url
@@ -692,6 +711,30 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** All of the song that plays here is loaded. */
+    private fun allLoaded() = loadedItemId != null && !exo.isLoading && exo.duration > 0 && exo.bufferedPosition >= exo.duration
+
+    /** The next song [fetchNext] asked the song cache for. */
+    private var fetchedNext: String? = null
+
+    /**
+     * The song that plays here is all loaded: the room's next song goes into the song cache now
+     * ([SongCache.fetchNext]), so it plays from the phone without a lookup or a wait, and the
+     * network is used in one go rather than again in a few minutes. Not episodes (never cached).
+     */
+    private fun fetchNext() {
+        val target = current?.takeIf { it.enabled } ?: return
+        val state = lastFollowed?.takeIf { it.link == target.room }?.state ?: return
+        val next = (state.queue.firstOrNull() ?: state.autoplay.firstOrNull())?.song ?: return
+        if (next.id == fetchedNext || next.id == target.item?.songId || !cache.wanted(next)) return
+        fetchedNext = next.id
+        Log.i(TAG, "fetching the next song ${next.id} \"${next.title}\" now, with this one loaded")
+        scope.launch(Dispatchers.IO) {
+            val here = runCatching { cache.fetchNext(next) }.getOrDefault(false)
+            Log.d(TAG, if (here) "the next song ${next.id} is on the phone" else "the next song ${next.id} wasn't fetched")
+        }
+    }
+
     /** Looks the next song up ahead of time, so it starts without waiting. */
     private fun lookUpNext() {
         val state = lastFollowed?.state ?: return
@@ -790,11 +833,13 @@ class PlaybackService : MediaSessionService() {
         val fix = sync.onDrift(drift, expected, ownSpeed, target.alone)
         if (fix.seekTo != null) {
             Log.d(TAG, "drift $drift ms -> seek (lead ${sync.seekLeadMs} ms)")
+            health.jumped("$drift ms out of step with the room")
             exo.playbackParameters = PlaybackParameters(fix.speed * target.speed)
             exo.seekTo(fix.seekTo)
             settledAt = SystemClock.elapsedRealtime() + SyncCorrection.SETTLE_MS
         } else if (fix.speed != ownSpeed) {
             Log.d(TAG, "drift $drift ms -> speed ${fix.speed} (room ${target.speed})")
+            health.speedChanged(fix.speed)
             exo.playbackParameters = PlaybackParameters(fix.speed * target.speed)
         }
     }
@@ -860,6 +905,7 @@ class PlaybackService : MediaSessionService() {
         PlaybackHub.audioSource(null, null)
         if (loadedItemId == null) return
         leaveSong()
+        health.songEnded()
         loadedItemId = null
         loadedUrl = null
         exo.stop()
@@ -928,6 +974,11 @@ class PlaybackService : MediaSessionService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) PlaybackHub.status("playing")
+        }
+
+        override fun onIsLoadingChanged(isLoading: Boolean) {
+            // All of this song is in: the next one comes now, while the radio is awake anyway.
+            if (!isLoading && allLoaded()) fetchNext()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -1311,6 +1362,16 @@ class PlaybackService : MediaSessionService() {
         private const val END_MARGIN_MS = 5_000L
     }
 }
+
+/**
+ * Whether the song that plays here goes on from what it loaded, rather than loading again: not
+ * from the song cache once it was kept there as it played (that reload was heard as a gap and a
+ * jump, in every song played for the first time), and not stopped when its link is about to
+ * expire ([hasLink] false while it's looked up again). A new song, or one that didn't play
+ * ([playerWorks] false), takes its source anew.
+ */
+internal fun keepsLoaded(sameSong: Boolean, playerWorks: Boolean, loadedFromPhone: Boolean, nowFromPhone: Boolean, hasLink: Boolean): Boolean =
+    sameSong && playerWorks && (!hasLink || nowFromPhone && !loadedFromPhone)
 
 /** Android's audio mode ([AudioManager.getMode]) during a call: ringing, a phone call or an internet call (WhatsApp, Meet…). */
 internal fun isCallMode(mode: Int) = mode != AudioManager.MODE_NORMAL

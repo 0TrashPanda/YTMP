@@ -209,6 +209,37 @@ class SongCacheTest {
     }
 
     @Test
+    fun `the next song is fetched whole ahead of its first play, also before its 2nd play, but not an episode`() = runBlocking {
+        val youtube = FakeYoutube()
+        val cache = cache(youtube)
+        val next = song("n")
+        assertTrue(cache.fetchNext(next))
+        assertTrue(cache.has(next.id))
+        // It wasn't here before it came up next: its first play still says so.
+        assertFalse(cache.hadBefore(next.id))
+        assertEquals(listOf("ytm:n"), youtube.downloads)
+        // Here already: not again.
+        assertFalse(cache.fetchNext(next))
+        val episode = song("e").copy(podcast = PodcastRef("p1", "A podcast"))
+        assertFalse(cache.fetchNext(episode))
+        assertEquals(listOf("ytm:n"), youtube.downloads)
+    }
+
+    @Test
+    fun `the next song is only fetched when the keep setting keeps it after this play`() = runBlocking {
+        val youtube = FakeYoutube()
+        val cache = cache(youtube)
+        cache.setKeepRule(plays = 2, days = 30)
+        val next = song("n")
+        assertFalse(cache.fetchNext(next))
+        cache.started(next)
+        cache.finished(next, counts = true)
+        // Its 2nd play is the coming one: kept after it, so fetched now.
+        assertTrue(cache.fetchNext(next))
+        assertEquals(listOf("ytm:n"), youtube.downloads)
+    }
+
+    @Test
     fun `a song kept without its length gets it from YouTube once`() = runBlocking {
         // A listing left out the length of an hour-long DJ set: played from the cache without
         // one, the room had nothing to end it by (and seeks went back to 0 s).

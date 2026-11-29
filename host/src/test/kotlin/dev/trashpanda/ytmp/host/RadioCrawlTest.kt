@@ -10,7 +10,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RadioCrawlTest {
     /** The wall clock: on a phone it goes on while the coroutines' timers stand still (asleep). */
@@ -53,6 +55,40 @@ class RadioCrawlTest {
         advanceTimeBy(90_001)
         runCurrent()
         assertEquals(3, fetched.size)
+    }
+
+    @Test
+    fun `busy while radios are left to learn, not once every song is learned, so a background run can end early`() = runTest {
+        val crawl = crawl()
+        assertFalse(crawl.busy)
+        crawl.start()
+        runCurrent()
+        assertTrue(crawl.busy)
+        // The pace goes by twice: all three learned, nothing left to do.
+        repeat(3) {
+            wall += 90_000
+            advanceTimeBy(90_001)
+            runCurrent()
+        }
+        assertEquals(listOf("ytm:a", "ytm:b", "ytm:c"), fetched)
+        assertFalse(crawl.busy)
+    }
+
+    @Test
+    fun `not busy while YouTube said no`() = runTest {
+        val crawl = RadioCrawl(
+            backgroundScope,
+            songs = { listOf("ytm:a") },
+            lastFetched = { emptyMap() },
+            fetch = { throw IllegalStateException("Sign in to confirm you're not a bot") },
+            learned = { _, _ -> },
+            load = { settings },
+            save = { settings = it },
+            clock = { wall },
+        )
+        crawl.start()
+        runCurrent()
+        assertFalse(crawl.busy)
     }
 
     @Test

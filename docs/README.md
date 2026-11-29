@@ -106,6 +106,7 @@ Questions that are still open are collected in [`open-questions.md`](open-questi
 | Page | Topic |
 |------|-------|
 | [Playback sync](implementation/outputs/playback-sync.md) | Client playback, stream URLs, clock sync |
+| [Playback health](implementation/outputs/playback-health.md) | The phone's player: loading in one go, network switches, the next song, the stutter log |
 | [Chromecast](implementation/outputs/chromecast.md) | Chromecast output module |
 | [Sonos](implementation/outputs/sonos.md) | Sonos output module |
 | [YouTube TV](implementation/outputs/youtube-tv.md) | TVs with only the YouTube app (DIAL + Lounge API) |

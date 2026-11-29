@@ -100,6 +100,10 @@ class PlaylistConverter(
         worker = scope.launch { run() }
     }
 
+    /** It has songs to look up or lists to write right now; false while idle or paused (see [RadioCrawl.busy]). */
+    @Volatile var busy = false
+        private set
+
     /** Looks again now (the app woke up; a phone's waits went by the wall clock). */
     fun nudge() {
         wake.trySend(Unit)
@@ -367,6 +371,7 @@ class PlaylistConverter(
         while (true) {
             val wait = until?.let { it - clock() }
             if (wait != null && wait > 0) {
+                busy = false
                 withTimeoutOrNull(wait) { wake.receive() }
                 continue
             }
@@ -375,6 +380,7 @@ class PlaylistConverter(
                 waiting = null
             }
             val work = lock.withLock { next() }
+            busy = work != null
             try {
                 when (work) {
                     null -> {
