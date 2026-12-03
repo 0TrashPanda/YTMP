@@ -2,6 +2,7 @@
 	// Desktop: YTM's left side. The logo, Home, Library and Local, and (wide screens) your playlists.
 	// Narrower screens get YTM's mini version: icons with small labels. Phones use the bottom bar.
 	// A search field above your playlists finds one by name.
+	import { libraryChanges } from '../libraryChanges.svelte';
 	import { getLibrary } from '../api';
 	import { fuzzyFind } from '../format';
 	import type { SearchItemPlaylist } from '../protocol.gen';
@@ -27,6 +28,7 @@
 	let playlists = $state<SearchItemPlaylist[]>([]);
 	$effect(() => {
 		void youtube.version;
+		void libraryChanges.count;
 		if (!youtube.account) {
 			playlists = [];
 			return;

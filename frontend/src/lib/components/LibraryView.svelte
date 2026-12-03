@@ -4,6 +4,7 @@
 	// tab setting on, the search bar at the top searches your library; off, the search field
 	// here filters it by name (and author), as you type. With a YTMP account, History opens your
 	// listening history; Import brings playlists from Spotify.
+	import { libraryChanges } from '../libraryChanges.svelte';
 	import { getLibrary, lastSeen } from '../api';
 	import { itemCard, type PageHandlers } from '../cards';
 	import { fuzzyFind } from '../format';
@@ -48,6 +49,7 @@
 
 	$effect(() => {
 		void youtube.version;
+		void libraryChanges.count;
 		if (!youtube.account) return;
 		library = lastSeen('me:library');
 		error = null;

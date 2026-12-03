@@ -69,6 +69,7 @@ import type {
 
 import { identity } from './account';
 import { askOwnModule, desktopApp, moduleUsable, ModuleError } from './ownModule.svelte';
+import { libraryChanged, playlistDeleted, withoutDeleted } from './libraryChanges.svelte';
 import { settings } from './settings.svelte';
 import { read, saved, write } from './storage';
 
@@ -537,7 +538,8 @@ function kept(key: Last): Kept | null {
 
 /** The [key] page as it was last loaded here (null: never, or since signing out). */
 export function lastSeen<T extends HomePage>(key: Last): T | null {
-	return (kept(key)?.page as T | undefined) ?? null;
+	const page = (kept(key)?.page as T | undefined) ?? null;
+	return page && key === 'me:library' ? withoutDeleted(page) : page;
 }
 
 /** The kept [key] page while it's new enough (and not [forced]); else [load]s a new one and keeps that. */
@@ -557,6 +559,7 @@ export function forgetLibrary(): void {
 	cache.delete('me:library');
 	cache.delete('me:playlist:LM');
 	refreshLibrary = true;
+	libraryChanged();
 }
 
 /**
@@ -626,7 +629,8 @@ export function getLocalLibrary(id: string): Promise<LocalLibraryPage> {
 
 export function getLibrary(): Promise<HomePage> {
 	const forced = refreshLibrary;
-	return cached('me:library', () => sinceLast('me:library', forced, () => request<HomePage>('/api/me/library').finally(() => (refreshLibrary = false))));
+	// YouTube Music can still list a playlist you just deleted: it stays away here.
+	return cached('me:library', () => sinceLast('me:library', forced, () => request<HomePage>('/api/me/library').finally(() => (refreshLibrary = false)))).then((page) => withoutDeleted(page));
 }
 
 /** Your thumbs on a song in YouTube Music: up (liked), down (disliked), or neither. */
@@ -677,6 +681,7 @@ export async function renamePlaylist(playlistId: string, title: string): Promise
 export async function deletePlaylist(playlistId: string): Promise<void> {
 	await request<null>(`/api/me/playlists/${encodeURIComponent(playlistId)}`, { method: 'DELETE' });
 	cache.delete(`me:playlist:${playlistId}`);
+	playlistDeleted(playlistId);
 	forgetLibrary();
 }
 

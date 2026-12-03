@@ -114,7 +114,9 @@ every browser where you're logged in. Only you see them.
   show it dimmed).
 - **Your own playlists** (opened from your Library): remove songs (song menu → *Remove from
   this playlist*), drag them to another place, **rename** and **delete** the playlist (the ⋮
-  next to its name). In Liked music, *Remove from Liked music* takes the like away.
+  next to its name). A deleted playlist leaves the Library and the sidebar right away, also
+  while YouTube Music still lists it for a while. In Liked music, *Remove from Liked music*
+  takes the like away.
 
 ### Your YouTube Music in rooms on other hosts ✅
 
