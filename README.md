@@ -51,6 +51,7 @@ Music, without Premium, and not tied to a single music service.
 - More sources: YouTube, other music folders, Plex / Jellyfin
 - Recaps from your listening history ("you listened 12 hours with Sam")
 - Importing playlists from other exports (Google Takeout) and accounts, and into YTMP playlists
+- Your Spotify listening history from the same export ([plan](docs/features/music/importing-playlists.md#listening-history-from-the-spotify-export-planned))
 - YTMP playlists, an Explore page
 
 More ideas: [future ideas](docs/features/future-ideas.md).

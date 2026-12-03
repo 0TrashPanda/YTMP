@@ -168,6 +168,12 @@ history; the zip, or the watch history in it).
   in one), or you played one 2 or 3 songs after the other at least twice. A jump from metal to lo-fi rarely is; songs that really go together soon are,
   especially once radios are being learned. A link that happened twice or more counts fully. *Remove* takes an import out of the history (and the graph) again.
 
+### Importing from Spotify (planned)
+
+Not built yet: the Spotify export's listening history, ticked in the playlist import's *What
+to import*, joins the history the same way; see
+[Importing playlists](importing-playlists.md#listening-history-from-the-spotify-export-planned).
+
 ### Learning from YouTube Music
 
 Most use of YTMP is: search for a song or artist with the YTM module, play it, or start
