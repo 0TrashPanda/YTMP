@@ -489,6 +489,34 @@ class ApplicationTest {
     }
 
     @Test
+    fun `importing playlists, an export bigger than a proxy takes at once comes in parts`() = testApplication {
+        val converter = PlaylistConverter(kotlin.io.path.createTempDirectory().toFile(), search, { null }, CoroutineScope(SupervisorJob()))
+        setupPhone(personal = Owner(YoutubeAccount("Me", null, null)), converter = converter)
+        val client = jsonClient()
+        val rows = (1..12_000).joinToString(",") { """{"track":{"trackName":"Song $it","artistName":"Artist $it","albumName":"Album $it","trackUri":"spotify:track:$it"},"addedDate":"2026-10-29"}""" }
+        val export = """{"playlists":[{"name":"Big","items":[$rows]}]}""".toByteArray()
+        assertTrue(export.size > 1024 * 1024)
+        val part = 512 * 1024
+        for ((i, start) in (export.indices step part).withIndex()) {
+            val sent = client.post("/api/me/convert/read/part?upload=abcdef123456&part=$i") {
+                contentType(ContentType.Application.OctetStream)
+                setBody(export.copyOfRange(start, minOf(start + part, export.size)))
+            }
+            assertEquals(HttpStatusCode.NoContent, sent.status)
+        }
+        val preview = client.post("/api/me/convert/read?reader=spotify-export&upload=abcdef123456").body<ConvertPreview>()
+        assertEquals(listOf("Big" to 12_000), preview.lists.map { it.name to it.count })
+        // Read once: it's gone after that.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/me/convert/read?upload=abcdef123456").status)
+        // A part that's too big, a part without a first one, an upload ID that isn't one.
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/me/convert/read/part?upload=abcdef123456&part=0") { setBody(ByteArray(1024 * 1024 + 1)) }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/me/convert/read/part?upload=zzzzzz999999&part=1") { setBody(ByteArray(10)) }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/me/convert/read/part?upload=..%2Fx&part=0") { setBody(ByteArray(10)) }.status)
+        // A friend on the Wi-Fi can't send one.
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/me/convert/read/part?upload=abcdef123456&part=0") { header("X-Remote", "1"); setBody(ByteArray(10)) }.status)
+    }
+
+    @Test
     fun `search goes to the sources`() = testApplication {
         setup()
         val all = jsonClient().get("/api/search?q=daft").body<SearchPage>()

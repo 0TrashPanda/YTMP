@@ -165,6 +165,7 @@ allows these paths, `AccountService.verifyYoutubeToken`).
 | Method | Path | What |
 |---|---|---|
 | POST | `/api/me/convert/read?reader=spotify-export` (or `spotify-link`, with the link as the body) | The file as the body → `ConvertPreview` (`readId`, the lists with name, kind, count; skipped rows) |
+| POST | `/api/me/convert/read/part?upload=<id>&part=<n>`, then `/api/me/convert/read?reader=…&upload=<id>` without a body | The file in parts of at most 1 MB (the page sends 512 KB; a reverse proxy like nginx takes 1 MB at once by default), put together in `uploads/` and read once; uploads left over go after an hour |
 | POST | `/api/me/convert/jobs` | `ConvertStartRequest { readId, lists: [{ index, target }], settings }` → `ConvertJob` |
 | GET | `/api/me/convert/jobs` | `ConvertJobList`, newest first |
 | GET | `/api/me/convert/jobs/{id}` | `ConvertJob`: status, waiting and until when, time left, counts, lists |

@@ -712,10 +712,31 @@ export async function createPlaylist(title: string, songIds: string[]): Promise<
 
 // --- importing playlists (docs/features/music/importing-playlists.md), on the host with your YouTube Music ---
 
-/** What's in an export (a Spotify data export: the zip, or a JSON from it). */
-export function readImport(file: File, reader = 'spotify-export'): Promise<ConvertPreview> {
-	return request(`/api/me/convert/read?reader=${encodeURIComponent(reader)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+/**
+ * What's in an export (a Spotify data export: the zip, or a JSON from it). Sent in parts of
+ * 512 KB: a reverse proxy in front of a server often takes at most 1 MB at once.
+ */
+export async function readImport(file: File, reader = 'spotify-export'): Promise<ConvertPreview> {
+	const upload = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => (b % 36).toString(36)).join('');
+	const parts = Math.max(1, Math.ceil(file.size / IMPORT_PART));
+	for (let i = 0; i < parts; i++) {
+		try {
+			await request<null>(`/api/me/convert/read/part?upload=${upload}&part=${i}`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/octet-stream' },
+				body: file.slice(i * IMPORT_PART, (i + 1) * IMPORT_PART)
+			});
+		} catch (e) {
+			// A host from before parts: the whole file at once, as it used to be.
+			if (i === 0 && e instanceof ApiRequestError && (e.status === 404 || e.status === 405)) {
+				return request(`/api/me/convert/read?reader=${encodeURIComponent(reader)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+			}
+			throw e;
+		}
+	}
+	return request(`/api/me/convert/read?reader=${encodeURIComponent(reader)}&upload=${upload}`, { method: 'POST' });
 }
+const IMPORT_PART = 512 * 1024;
 
 /** What's in a public Spotify playlist or album, by its link. */
 export function readImportLink(url: string): Promise<ConvertPreview> {

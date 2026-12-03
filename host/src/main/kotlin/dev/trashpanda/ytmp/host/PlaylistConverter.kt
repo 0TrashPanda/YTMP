@@ -131,6 +131,48 @@ class PlaylistConverter(
         return ConvertPreview(id, read.reader, read.lists.mapIndexed { i, l -> ConvertListPreview(i, l.name, l.kind, l.items.size, l.truncated) }, read.skipped)
     }
 
+    /**
+     * Part [part] (from 0) of a file sent in parts as [upload], before [readUpload] reads it: a
+     * reverse proxy in front of a server often takes at most 1 MB at once (nginx's usual limit).
+     */
+    suspend fun readPart(owner: String, upload: String, part: Int, input: InputStream) {
+        if (part < 0) throw ConvertException("Which part?")
+        val bytes = withContext(Dispatchers.IO) { input.readNBytes(MAX_PART + 1) }
+        if (bytes.size > MAX_PART) throw ConvertException("A part is at most ${MAX_PART / 1024} KB")
+        val file = uploadFile(owner, upload)
+        withContext(Dispatchers.IO) {
+            if (part == 0) {
+                // Uploads that were never read go after an hour.
+                val now = clock()
+                file.parentFile.listFiles()?.filter { now - it.lastModified() > READ_KEPT_MS }?.forEach { it.delete() }
+                file.parentFile.mkdirs()
+                file.delete()
+            } else if (!file.isFile) {
+                throw ConvertException("The upload broke off: pick the file again")
+            }
+            if (file.length() + bytes.size > MAX_UPLOAD) throw ConvertException("That file is too big to import")
+            file.appendBytes(bytes)
+        }
+    }
+
+    /** Reads what was sent in parts as [upload] (see [readPart]), like [read]. */
+    suspend fun readUpload(owner: String, reader: String, upload: String): ConvertPreview {
+        val file = uploadFile(owner, upload)
+        if (!withContext(Dispatchers.IO) { file.isFile }) throw ConvertException("Nothing was uploaded: pick the file again")
+        try {
+            return file.inputStream().buffered().use { read(owner, reader, it) }
+        } finally {
+            withContext(Dispatchers.IO) { file.delete() }
+        }
+    }
+
+    /** Where [upload] of [owner] is put together: its name doesn't say whose it is. */
+    private fun uploadFile(owner: String, upload: String): File {
+        if (!UPLOAD_ID.matches(upload)) throw ConvertException("Which upload?")
+        val whose = java.security.MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+        return File(File(dir, UPLOADS), "$whose-$upload.part")
+    }
+
     /** Starts an import of the lists [request] picks from a read; songs found before are matched at once. */
     suspend fun start(owner: String, request: ConvertStartRequest): ConvertJob = lock.withLock {
         val pending = reads[request.readId]?.takeIf { it.owner == owner }
@@ -784,6 +826,12 @@ class PlaylistConverter(
         private const val READ_KEPT_MS = 3_600_000L
         private const val MAX_READS = 20
         private const val MAX_LINK = 2_000
+        /** One part of an upload ([readPart]); the page sends 512 KB. */
+        private const val MAX_PART = 1024 * 1024
+        /** A whole upload: a Spotify export's zip (its streaming history makes it big). */
+        private const val MAX_UPLOAD = 300L * 1024 * 1024
+        private const val UPLOADS = "uploads"
+        private val UPLOAD_ID = Regex("[a-z0-9]{8,40}")
         /** Songs added to a playlist at once. */
         const val PART = 50
         private const val PER_STEP_LIKES = 4

@@ -24,10 +24,17 @@ import io.ktor.server.routing.route
  */
 internal fun Route.convertRoutes(host: HostContext) {
     route("/convert") {
-        // The file as the body: what's in it.
+        // The file as the body: what's in it. Or, sent in parts first (?upload=<id>&part=<n>, from
+        // 0, to /read/part), without a body and ?upload=<id>.
+        post("/read/part") {
+            val upload = call.request.queryParameters["upload"].orEmpty()
+            val part = call.request.queryParameters["part"]?.toIntOrNull() ?: -1
+            converting(host) { owner -> readPart(owner, upload, part, call.receiveStream()) }
+        }
         post("/read") {
             val reader = call.request.queryParameters["reader"] ?: SpotifyExport.READER
-            converting(host) { owner -> read(owner, reader, call.receiveStream()) }
+            val upload = call.request.queryParameters["upload"]
+            converting(host) { owner -> if (upload != null) readUpload(owner, reader, upload) else read(owner, reader, call.receiveStream()) }
         }
         get("/jobs") { converting(host) { owner -> ConvertJobList(jobs(owner)) } }
         post("/jobs") {
