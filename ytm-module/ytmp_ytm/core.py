@@ -251,8 +251,8 @@ class YtmCore:
             playlists = pool.submit(user.get_library_playlists, limit=_LIBRARY_ITEMS)
             podcasts = pool.submit(user.get_library_podcasts, limit=_LIBRARY_ITEMS)
             sections = [
-                {"title": "Playlists", "items": [item for p in playlists.result() if (item := parse.library_playlist(p))]},
-                {"title": "Podcasts", "items": [item for p in podcasts.result() if (item := parse.library_podcast(p))]},
+                {"title": "Playlists", "items": parse.once([item for p in playlists.result() if (item := parse.library_playlist(p))], parse.item_key)},
+                {"title": "Podcasts", "items": parse.once([item for p in podcasts.result() if (item := parse.library_podcast(p))], parse.item_key)},
             ]
         return {"sections": sections}
 
@@ -275,7 +275,7 @@ class YtmCore:
             raise NotFound(f"Unknown search type: {type}")
         results = ytm.search(query, filter=SEARCH_TYPES[type], limit=limit)
         # ytmusicapi treats limit as a minimum, so cut the list ourselves.
-        items = [item for r in results if (item := parse.search_item(r))][:limit]
+        items = parse.once([item for r in results if (item := parse.search_item(r))], parse.item_key)[:limit]
         return {"sections": [{"title": parse.SECTION_TITLES[type], "type": type, "items": items}]}
 
     def suggestions(self, query: str, personal: bool = False) -> list[str]:
@@ -298,7 +298,7 @@ class YtmCore:
             playlist = ytm.get_watch_playlist(videoId=video_id(seed_id), radio=True, limit=limit)
         except Exception as e:  # ytmusicapi raises plain exceptions for unknown IDs
             raise NotFound(str(e)) from e
-        return [song for t in playlist.get("tracks") or [] if (song := parse.song_from_watch(t))][:limit]
+        return parse.once([song for t in playlist.get("tracks") or [] if (song := parse.song_from_watch(t))])[:limit]
 
     def song(self, song_id: str) -> dict:
         """One song (or episode) by its ID, for a link to it: what it is, by whom, how long."""
@@ -335,15 +335,15 @@ class YtmCore:
         songs_section = a.get("songs") or {}
         # The top songs on the page (5, like YTM shows them). All their songs are a playlist
         # (songsPlaylistId): the page loads it when it needs more, so it opens a request sooner.
-        songs = [s for t in songs_section.get("results") or [] if (s := parse.song_from_search(t))]
+        songs = parse.once([s for t in songs_section.get("results") or [] if (s := parse.song_from_search(t))])
         return {
             "id": artist_id,
             "name": a.get("name") or "",
             "thumbnails": parse.thumbnails(a.get("thumbnails") or []),
             "description": a.get("description"),
             "songs": songs[:_ARTIST_SONGS],
-            "albums": [parse.album_summary(x, "Album") for x in (a.get("albums") or {}).get("results") or [] if x.get("browseId")],
-            "singles": [parse.album_summary(x, "Single") for x in (a.get("singles") or {}).get("results") or [] if x.get("browseId")],
+            "albums": parse.once([parse.album_summary(x, "Album") for x in (a.get("albums") or {}).get("results") or [] if x.get("browseId")]),
+            "singles": parse.once([parse.album_summary(x, "Single") for x in (a.get("singles") or {}).get("results") or [] if x.get("browseId")]),
             "songsPlaylistId": (songs_section.get("browseId") or "").removeprefix("VL") or None,
         }
 
@@ -449,11 +449,11 @@ class YtmCore:
             "author": (author.get("name") if isinstance(author, dict) else author) or None,
             "description": p.get("description"),
             "thumbnails": parse.thumbnails(p.get("thumbnails") or []),
-            "episodes": [
+            "episodes": parse.once([
                 {"song": song, "date": parse.episode_date(e.get("date")), "description": e.get("description")}
                 for e in p.get("episodes") or []
                 if (song := parse.episode_song(e, ref))
-            ],
+            ], lambda e: e["song"]["id"]),
             "saved": bool(p.get("saved")) if personal else None,
         }
 
@@ -464,7 +464,15 @@ class YtmCore:
 
     def new_episodes(self, limit: int = _NEW_EPISODES) -> list[dict]:
         """The newest episodes of the podcasts in the account's library (YouTube Music's New episodes), as songs."""
-        episodes = (self._signed_in().get_episodes_playlist("RDPN").get("episodes") or [])[:limit]
+        user = self._signed_in()
+        try:
+            found = user.get_episodes_playlist("RDPN")
+        except KeyError:
+            # Without new episodes YouTube sends a page with no contents (and no header) at all.
+            if "contents" not in user._send_request("browse", {"browseId": "VLRDPN"}):
+                return []
+            raise
+        episodes = parse.once([e for e in found.get("episodes") or [] if e.get("videoId")], lambda e: e["videoId"])[:limit]
         # That list doesn't say which podcast an episode is from; the episode's own page does.
         with ThreadPoolExecutor(4) as pool:
             podcasts = list(pool.map(self._podcast_of, [e.get("videoId") for e in episodes]))
@@ -641,7 +649,7 @@ class YtmCore:
         if played:
             sections += self._from_history(played, ytm, listen_again=_LISTEN_AGAIN not in titles, quick_picks=_QUICK_PICKS not in titles)
         for s in home_sections:
-            items = [item for c in s.get("contents") or [] if (item := parse.home_item(c))]
+            items = parse.once([item for c in s.get("contents") or [] if (item := parse.home_item(c))], parse.item_key)
             if items:
                 sections.append({"title": s.get("title") or "", "strapline": s.get("strapline"), "items": items})
         return {"sections": sections}
@@ -677,7 +685,7 @@ class YtmCore:
                     if (s := parse.song_from_watch(t)) and s["id"] not in skip and s["id"] != newest[0]
                 ]
                 if picks:
-                    out.append({"title": _QUICK_PICKS, "items": picks[:_FROM_HISTORY]})
+                    out.append({"title": _QUICK_PICKS, "items": parse.once(picks, parse.item_key)[:_FROM_HISTORY]})
             except Exception as e:
                 log.info("No Quick picks from history: %s", e)
         return out
@@ -698,7 +706,7 @@ class YtmCore:
             for c in items or []:
                 if isinstance(c, dict) and c.get("params") and c.get("title"):
                     found.append({"id": c["params"], "title": c["title"]})
-        answer = {"genres": found}
+        answer = {"genres": parse.once(found)}
         with self._lock:
             self._genres = (time.time(), answer)
         return answer
@@ -723,7 +731,7 @@ class YtmCore:
                 log.info("genre %s: a row: %s", genre_id, e)
                 continue
             for s in parsed:
-                items = [item for c in s.get("contents") or [] if (item := parse.home_item(c))]
+                items = parse.once([item for c in s.get("contents") or [] if (item := parse.home_item(c))], parse.item_key)
                 if items:
                     sections.append({"title": s.get("title") or "", "items": items})
         if not sections:

@@ -35,6 +35,33 @@ ALL_LIMITS = {
 _YTM_AUTHOR = "YouTube Music"
 
 
+def item_key(item: dict) -> tuple:
+    """What tells a SearchItem from the others in a list: its kind and ID."""
+    if item.get("kind") == "song":
+        return ("song", item["song"]["id"])
+    if item.get("kind") == "album":
+        return ("album", item["album"]["id"])
+    return (item.get("kind"), item.get("id"))
+
+
+def once(items: list, key=lambda x: x["id"]) -> list:
+    """[items] with each one once, the first time it's there.
+
+    YouTube Music often lists something twice (a playlist in your library, an album in search,
+    a card on Home, the song a radio starts with), and a list in the app showing something twice
+    by its ID stops the page. Playlists, albums and your history are left as they are: a song can
+    be in those twice.
+    """
+    seen = set()
+    out = []
+    for item in items:
+        k = key(item)
+        if k not in seen:
+            seen.add(k)
+            out.append(item)
+    return out
+
+
 def song_from_search(r: dict) -> dict | None:
     vid = r.get("videoId")
     if not vid:
@@ -200,7 +227,7 @@ def sections_from_all(results: list[dict], songs: list[dict], videos: list[dict]
         else:
             by_type.pop(t, None)
     for t, items in by_type.items():  # dicts keep insertion order: the order YTM gave
-        sections.append({"title": SECTION_TITLES[t], "type": t, "items": items[:ALL_LIMITS[t]]})
+        sections.append({"title": SECTION_TITLES[t], "type": t, "items": once(items, item_key)[:ALL_LIMITS[t]]})
     return sections
 
 

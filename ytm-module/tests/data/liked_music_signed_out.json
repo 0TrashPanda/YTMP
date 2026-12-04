@@ -1,0 +1,134 @@
+{
+ "responseContext": {
+  "serviceTrackingParams": [
+   {
+    "service": "GFEEDBACK",
+    "params": [
+     {
+      "key": "browse_id",
+      "value": "VLLM"
+     },
+     {
+      "key": "browse_id_prefix",
+      "value": ""
+     },
+     {
+      "key": "logged_in",
+      "value": "0"
+     }
+    ]
+   },
+   {
+    "service": "CSI",
+    "params": [
+     {
+      "key": "c",
+      "value": "WEB_REMIX"
+     },
+     {
+      "key": "cver",
+      "value": "1.20261129.01.00"
+     },
+     {
+      "key": "yt_li",
+      "value": "0"
+     },
+     {
+      "key": "GetBrowsePlaylistDetailPage_rid",
+      "value": "0x652d006ac5d3b845"
+     }
+    ]
+   },
+   {
+    "service": "ECATCHER",
+    "params": [
+     {
+      "key": "client.version",
+      "value": "1.20000101"
+     },
+     {
+      "key": "client.name",
+      "value": "WEB_REMIX"
+     }
+    ]
+   }
+  ],
+  "responseId": "IhMIms2d2aCtmAMVjTzxBR2Fih3c"
+ },
+ "contents": {
+  "singleColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "selected": true,
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "itemSectionRenderer": {
+           "contents": [
+            {
+             "messageRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Looking for what you\u2019ve liked?"
+                }
+               ]
+              },
+              "icon": {
+               "iconType": "LIKE"
+              },
+              "trackingParams": "CAQQljsYACITCJrNndmgrZgDFY088QUdhYod3A==",
+              "button": {
+               "buttonRenderer": {
+                "style": "STYLE_DEFAULT",
+                "isDisabled": false,
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Sign in"
+                  }
+                 ]
+                },
+                "navigationEndpoint": {
+                 "clickTrackingParams": "CAUQ8FsiEwiazZ3ZoK2YAxWNPPEFHYWKHdzKAQTRmjqN",
+                 "signInEndpoint": {
+                  "hack": true
+                 }
+                },
+                "trackingParams": "CAUQ8FsiEwiazZ3ZoK2YAxWNPPEFHYWKHdw="
+               }
+              },
+              "subtext": {
+               "messageSubtextRenderer": {
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Sign in to listen to your liked tracks"
+                  }
+                 ]
+                }
+               }
+              },
+              "style": {
+               "value": "RENDER_STYLE_VERTICAL_CENTERED"
+              }
+             }
+            }
+           ],
+           "trackingParams": "CAMQuy8YACITCJrNndmgrZgDFY088QUdhYod3A=="
+          }
+         }
+        ],
+        "trackingParams": "CAIQui8iEwiazZ3ZoK2YAxWNPPEFHYWKHdw="
+       }
+      },
+      "trackingParams": "CAEQ8JMBGAAiEwiazZ3ZoK2YAxWNPPEFHYWKHdw="
+     }
+    }
+   ]
+  }
+ },
+ "trackingParams": "CAAQhGciEwiazZ3ZoK2YAxWNPPEFHYWKHdzKAQTRmjqN"
+}

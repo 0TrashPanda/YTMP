@@ -289,7 +289,21 @@ YouTube's answers to the last few requests of each call, and when a call fails b
 didn't look as expected (a `KeyError`, `IndexError`, … anywhere in the cause) or only read with
 a fallback, writes them to `page-<time>-<what>-<id>.json` (the newest 10; requests and answers,
 never the request headers, so no cookies). Turn one into a test like
-`tests/test_core.py::test_artist_page_with_another_header` (the page in `tests/data/`).
+`tests/test_core.py::test_artist_page_with_another_header` (the page in `tests/data/`), or
+the ones at the end of `tests/test_messy_ytm.py`.
+
+## Messy answers
+
+YouTube Music's answers are messier than ytmusicapi's examples. It lists a playlist, album, card
+or episode twice, leaves out the ID of a song that's no longer available, sends a card
+ytmusicapi doesn't know as `None`, leaves out artists, album, length or thumbnails, gives the
+same field as a string one time and a dict the next, and sometimes sends a page without the
+header ytmusicapi expects. `tests/test_messy_ytm.py` runs every page of the module on a fake
+YouTube Music with all of that at once. It checks that each page is well formed, a page
+ytmusicapi can't read is *not found*, and every list the app shows has each thing once
+(`parse.once`). A list in the app that shows something twice by its ID stops the whole page.
+Playlists, albums and your history keep their repeats, because a song can really be in those
+twice. Add a new oddity to that fake when YouTube shows it.
 
 - **Phone:** in the app's `files/logs/pages`; *Settings → App → Send logs* adds them after the
   logs. A debug build: `adb shell run-as dev.trashpanda.ytmp.debug ls files/logs/pages`.
