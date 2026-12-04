@@ -43,6 +43,9 @@ _HOME_SECTIONS = 12
 _LISTEN_AGAIN = "Listen again"
 _QUICK_PICKS = "Quick picks"
 _FROM_HISTORY = 20
+# Listen again made from your history: the songs played at least this often in this many days.
+_LISTEN_AGAIN_PLAYS = 2
+_LISTEN_AGAIN_DAYS = 30
 _GENRES_KEPT_S = 24 * 3600
 _LIBRARY_ITEMS = 200
 _YTM_ORIGIN = "https://music.youtube.com"
@@ -656,24 +659,29 @@ class YtmCore:
 
     def _from_history(self, played: list[dict], ytm: YTMusic, listen_again: bool, quick_picks: bool) -> list[dict]:
         """Listen again and Quick picks made from your history, for when YouTube's Home leaves
-        them out (it does for some accounts): Listen again, the songs you played most lately;
-        Quick picks, the radio of the newest one without those."""
+        them out (it does for some accounts): Listen again, the songs you played more than once
+        lately (most played first); Quick picks, the radio of the newest one without those."""
         counts: dict[str, int] = {}
         items: dict[str, dict] = {}
+        today = time.localtime()
         for t in played:
             item = parse.home_item(t)
             # Episodes have no radio and aren't music to pick from.
             if not item or item["kind"] != "song" or "PODCAST" in str(t.get("videoType")):
                 continue
             key = item["song"]["id"]
-            counts[key] = counts.get(key, 0) + 1
             items.setdefault(key, item)
+            # A play counts when it was lately (or when the history doesn't say when, in another language).
+            days = parse.days_ago(t.get("played"), today)
+            if days is None or days <= _LISTEN_AGAIN_DAYS:
+                counts[key] = counts.get(key, 0) + 1
         if not items:
             return []
         newest = list(items)
-        often = sorted(newest, key=lambda k: (-counts[k], newest.index(k)))[:_FROM_HISTORY]
+        again = [k for k in newest if counts.get(k, 0) >= _LISTEN_AGAIN_PLAYS]
+        often = sorted(again, key=lambda k: (-counts[k], newest.index(k)))[:_FROM_HISTORY]
         out = []
-        if listen_again:
+        if listen_again and often:
             out.append({"title": _LISTEN_AGAIN, "items": [items[k] for k in often]})
         if quick_picks:
             try:

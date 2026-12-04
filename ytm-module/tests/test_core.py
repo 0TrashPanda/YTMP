@@ -639,13 +639,14 @@ class FakeHomeWithoutYourRows(FakeAccount):
         return [{"title": "Forgotten favorites", "contents": [{"videoId": "old", "title": "Old one", "artists": [], "thumbnails": []}]}]
 
     def get_history(self):
-        track = lambda vid: {"videoId": vid, "title": vid, "artists": [], "thumbnails": [], "videoType": "MUSIC_VIDEO_TYPE_ATV"}
+        track = lambda vid, played="Today": {"videoId": vid, "title": vid, "artists": [], "thumbnails": [], "videoType": "MUSIC_VIDEO_TYPE_ATV", "played": played}
         episode = {**track("ep"), "videoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"}
-        return [track("new"), episode, track("often"), track("often"), track("new"), track("often")]
+        return [track("new"), episode, episode, track("once"), track("often", "Yesterday"), track("often"), track("new", "Last week"), track("often", None),
+                track("long ago", "March 2024"), track("long ago", "March 2024"), track("long ago", "March 2024")]
 
     def get_watch_playlist(self, videoId, radio, limit):
         assert videoId == "new" and radio
-        return {"tracks": [{"videoId": v, "title": v, "artists": [], "length": "3:00", "thumbnails": []} for v in ("new", "often", "fresh")]}
+        return {"tracks": [{"videoId": v, "title": v, "artists": [], "length": "3:00", "thumbnails": []} for v in ("new", "often", "once", "fresh")]}
 
 
 def test_listen_again_and_quick_picks_come_from_history_when_youtube_leaves_them_out():
@@ -655,10 +656,19 @@ def test_listen_again_and_quick_picks_come_from_history_when_youtube_leaves_them
     home = ytm.home(personal=True)
     assert [s["title"] for s in home["sections"]] == ["Listen again", "Quick picks", "Forgotten favorites"]
     ids = lambda s: [i["song"]["id"] for i in s["items"]]
-    # Most played first; no episodes.
+    # Only songs played more than once lately, most played first; no episodes, not a song played
+    # once, nor one played often long ago.
     assert ids(home["sections"][0]) == ["ytm:often", "ytm:new"]
     # The newest song's radio, without what's in Listen again.
-    assert ids(home["sections"][1]) == ["ytm:fresh"]
+    assert ids(home["sections"][1]) == ["ytm:once", "ytm:fresh"]
+
+
+def test_no_listen_again_without_songs_played_more_than_once_lately():
+    ytm = core.YtmCore()
+    account = ytm._user = FakeHomeWithoutYourRows()
+    account.get_history = lambda: [{"videoId": v, "title": v, "artists": [], "thumbnails": [], "played": "Today"} for v in ("new", "once")]
+    ytm.new_episodes = lambda: []
+    assert [s["title"] for s in ytm.home(personal=True)["sections"]] == ["Quick picks", "Forgotten favorites"]
 
 
 def test_subscribing_rates_the_podcasts_playlist():

@@ -57,7 +57,8 @@ Like YTM:
   albums or artists mixed shows them all as cards, in YouTube Music's order (a song's card
   plays it like a tap). With your YouTube Music, *Listen again* and *Quick picks* are there
   even when YouTube Music leaves them out (it does for some accounts): made from your YouTube
-  Music history (the songs you played most lately; the radio of the newest one).
+  Music history: *Listen again* has the songs you played at least twice in the last 30 days,
+  most played first (none: no row); *Quick picks* is the radio of the song you played last.
   A row's small line above its title shows too, like *Similar to* over an
   artist's name. Without a linked
   YouTube account these are YTM's general suggestions for the host's country; with one,
