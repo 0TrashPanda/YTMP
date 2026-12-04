@@ -686,8 +686,10 @@ export async function deletePlaylist(playlistId: string): Promise<void> {
 }
 
 /** Your own playlists, to save songs to. */
+/** Your own playlists, each once: YouTube Music can list one twice (and a list showing it twice crashes the page). */
 export async function getMyPlaylists(): Promise<PlaylistSummary[]> {
-	return (await request<MyPlaylists>('/api/me/playlists')).playlists;
+	const all = (await request<MyPlaylists>('/api/me/playlists')).playlists;
+	return all.filter((p, i) => all.findIndex((q) => q.id === p.id) === i);
 }
 
 export async function saveToPlaylist(playlistId: string, songIds: string[]): Promise<void> {

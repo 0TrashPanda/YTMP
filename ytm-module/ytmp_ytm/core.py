@@ -584,12 +584,18 @@ class YtmCore:
         return out
 
     def own_playlists(self) -> list[dict]:
-        """The signed-in account's own playlists (the ones songs can be saved to): {id, title, thumbnails}."""
-        return [
-            {"id": p["playlistId"], "title": p.get("title") or "", "thumbnails": parse.thumbnails(p.get("thumbnails") or [])}
-            for p in self._signed_in().get_library_playlists(limit=_LIBRARY_ITEMS)
-            if p.get("owned") and p.get("playlistId") not in ("LM", "SE")
-        ]
+        """The signed-in account's own playlists (the ones songs can be saved to): {id, title, thumbnails}.
+
+        YouTube Music can list a playlist twice (its pages overlap): each is in here once.
+        """
+        out, seen = [], set()
+        for p in self._signed_in().get_library_playlists(limit=_LIBRARY_ITEMS):
+            pid = p.get("playlistId")
+            if not p.get("owned") or not pid or pid in ("LM", "SE") or pid in seen:
+                continue
+            seen.add(pid)
+            out.append({"id": pid, "title": p.get("title") or "", "thumbnails": parse.thumbnails(p.get("thumbnails") or [])})
+        return out
 
     def add_to_playlist(self, playlist_id: str, song_ids: list[str]) -> None:
         result = self._signed_in().add_playlist_items(playlist_id, [video_id(s) for s in song_ids])

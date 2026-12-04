@@ -396,8 +396,10 @@ class _FakeUser:
         self.rated.append((vid, rating))
 
     def get_library_playlists(self, limit):
+        # YouTube Music can list a playlist twice; one without an ID is left out.
         return [{"playlistId": "LM", "title": "Liked music", "owned": False}, {"playlistId": "PLmine", "title": "Mine", "owned": True},
-                {"playlistId": "PLtheirs", "title": "Theirs", "owned": False}]
+                {"playlistId": "PLtheirs", "title": "Theirs", "owned": False}, {"playlistId": "PLmine", "title": "Mine", "owned": True},
+                {"title": "No ID", "owned": True}]
 
     def add_playlist_items(self, playlist_id, video_ids):
         return {"status": "STATUS_SUCCEEDED"} if video_ids != ["dupe"] else {"actions": ["confirmDialog: duplicate"]}
