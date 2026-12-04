@@ -35,12 +35,14 @@
 		.then((p) => (playlists = p))
 		.catch((e) => (error = e instanceof Error ? e.message : "Couldn't load your playlists"));
 
-	// The sheet closes right away; saving says so when it takes a moment.
+	// The sheet closes right away; saving says so when it takes a moment. What's saved is taken
+	// first: whoever opened the sheet forgets the songs when it closes.
 	async function save(playlist: PlaylistSummary) {
+		const saving = ids;
 		busy = true;
 		onClose();
 		try {
-			await whileBusy(`Saving to ${playlist.title}…`, saveToPlaylist(playlist.id, ids));
+			await whileBusy(`Saving to ${playlist.title}…`, saveToPlaylist(playlist.id, saving));
 			settings.lastPlaylist.set({ id: playlist.id, title: playlist.title });
 			onToast(`Saved to ${playlist.title}`);
 		} catch (e) {
@@ -54,10 +56,11 @@
 		event.preventDefault();
 		const named = name.trim();
 		if (!named) return;
+		const saving = ids;
 		busy = true;
 		onClose();
 		try {
-			const made = await whileBusy(`Making the playlist ${named}…`, createPlaylist(named, ids));
+			const made = await whileBusy(`Making the playlist ${named}…`, createPlaylist(named, saving));
 			settings.lastPlaylist.set({ id: made, title: named });
 			onToast(`Saved to ${named}`);
 		} catch (e) {
