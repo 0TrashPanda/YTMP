@@ -66,6 +66,7 @@ Questions that are still open are collected in [`open-questions.md`](open-questi
 |------|-------|
 | [Architecture](implementation/architecture.md) | Overall architecture, tech stack, deployment shapes, where things are in the code |
 | [Dev setup](implementation/dev-setup.md) | Running it locally, repo layout, tooling, conventions, releases |
+| [Debugging](implementation/debugging.md) | Fixing a bug and every other one like it: cause, tests, the report, lessons |
 | [Auth](implementation/auth.md) | Auth servers, verifying accounts across servers, friends, settings |
 | [Storage](implementation/storage.md) | Database (SQLite/PostgreSQL), song graph storage, radio generation |
 | [Room sync](implementation/room-sync.md) | Room sync: hub on the server, copies, epochs, moving |

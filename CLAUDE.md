@@ -61,6 +61,8 @@ what's planned is marked there.
 - The owner's own phone runs real release builds: never install a debug build over it (it
   would need an uninstall and lose its data). For tests on it, the owner builds a signed APK
   themselves (the key's password stays with them).
+- Fixing a bug: follow `docs/implementation/debugging.md` (reproduce, cause, the same mistake
+  elsewhere, the report), and add to its *Lessons* when a bug teaches something new.
 - Asked to make something work in YTMP: build it, or say plainly that it isn't possible and
   why. No menus of workarounds unless asked.
 - Make things feel like YouTube Music (mobile first); podcasts matter too.
