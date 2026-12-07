@@ -126,8 +126,12 @@ def _activate_in_new_python(folder: Path) -> dict:
         "import json, sys\n"
         "from ytmp_ytm import update\n"
         f"used = update.activate({str(folder)!r})\n"
-        "import yt_dlp\n"
-        "print(json.dumps({'used': used, 'version': yt_dlp.version.__version__, 'file': yt_dlp.__file__,"
+        "import yt_dlp, requests\n"
+        "try:\n"
+        "    requests.Request('GET', 'https://music.youtube.com/browse?x=%2f').prepare(); urls = 'ok'\n"
+        "except Exception as e:\n"
+        "    urls = f'{type(e).__name__}: {e}'\n"
+        "print(json.dumps({'used': used, 'urls': urls, 'version': yt_dlp.version.__version__, 'file': yt_dlp.__file__,"
         " 'describe': update.describe(), 'notes': [m for _, m in update.take_notes()]}))\n"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=True)
@@ -225,6 +229,8 @@ def test_one_the_module_cannot_use_falls_back_too(pypi, folder, real_yt_dlp_file
     assert started["used"] is None and started["version"] == BUNDLED
     assert not started["file"].startswith(str(folder))
     assert _state(folder)["bad"] == [NEWER]
+    # yt-dlp loaded twice must not leave urllib3 broken (its patch on top of its own patch).
+    assert started["urls"] == "ok"
 
 
 def test_a_newer_bundled_yt_dlp_wins(folder, real_yt_dlp_files):

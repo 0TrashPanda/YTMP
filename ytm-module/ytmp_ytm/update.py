@@ -90,6 +90,12 @@ def activate(folder: str | os.PathLike) -> str | None:
         shutil.rmtree(path, ignore_errors=True)
         return None
 
+    # yt-dlp patches urllib3 when it loads (it wraps `_PERCENT_RE`). Loaded a second time (the
+    # bundled one, below) it would wrap its own wrapper, which has no `sub`: every lookup then
+    # fails with "'Urllib3PercentREOverride' object has no attribute 'sub'". So it's put back.
+    import urllib3.util.url
+    percent_re = getattr(urllib3.util.url, "_PERCENT_RE", None)
+
     sys.path.insert(0, str(path))
     importlib.invalidate_caches()
     try:
@@ -105,6 +111,8 @@ def activate(folder: str | os.PathLike) -> str | None:
         for name in [n for n in sys.modules if n.split(".")[0] in ("yt_dlp", "yt_dlp_ejs")
                      or (n.startswith("ytmp_ytm.") and n != __name__)]:
             del sys.modules[name]
+        if percent_re is not None:
+            urllib3.util.url._PERCENT_RE = percent_re
         importlib.invalidate_caches()
         _note(logging.WARNING, f"the downloaded yt-dlp {ready} doesn't load ({type(e).__name__}: {e}); using the bundled {_bundled}")
         _mark_bad(state, ready)
