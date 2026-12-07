@@ -151,14 +151,17 @@ imports yt-dlp; `ytmp-ytm` then also starts the checks).
   checked against PyPI's sha256 (and no file outside its folder), unpacked into
   `<folder>/yt-dlp/<version>/`. yt-dlp pins its `yt-dlp-ejs` (the challenge scripts, major and
   minor version must match); when that's another version than the bundled one, its wheel goes
-  into the same folder. `<folder>/yt-dlp.json` keeps what's ready, what failed, what worked and
+  into the same folder. Before it's marked ready it's imported in a Python of its own (the same
+  imports as at the start, below): one that fails there is never used. `<folder>/yt-dlp.json` keeps what's ready, what failed, what worked and
   when PyPI was last asked. A failed check (no network) tries again in an hour.
 - **Loading** (`update.activate`): at the next start the ready version goes first on
   `sys.path`, before the bundled one. A running yt-dlp isn't swapped: the module's PO token
   and JavaScript providers are registered with it, and lookups in flight use it.
 - **Falling back:** to the bundled yt-dlp, and that version is never downloaded or tried again,
   when it doesn't import (yt-dlp itself, its YouTube extractor and the module's code that uses
-  yt-dlp's internals: `core`, `jsc`) — then right away, in the same start — or when its first
+  yt-dlp's internals: `core`, `jsc`) — then right away, in the same start, which loads yt-dlp a
+  second time in that process: what yt-dlp and `core` patch in other libraries when they load
+  (urllib3's `_PERCENT_RE`, ytmusicapi's `parse_mixed_content`) must survive that — or when its first
   3 stream lookups all fail (not counting YouTube's bot check) — then from the next start. One
   that worked once is trusted from then on: a later failure is YouTube's doing. A bundled
   yt-dlp that's newer than the download (an app update) wins, and the download is removed.

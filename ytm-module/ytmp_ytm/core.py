@@ -969,7 +969,11 @@ def _with_straplines(rows: list) -> list:
     return out
 
 
+# This file can load twice in one process (update.py falls back to the bundled yt-dlp): take
+# ytmusicapi's own function, not the wrapper from the first time.
 _parse_mixed_content = ytmusicapi.mixins.browsing.parse_mixed_content
+_parse_mixed_content = getattr(_parse_mixed_content, "_ytmp_original", _parse_mixed_content)
+_with_straplines._ytmp_original = _parse_mixed_content
 ytmusicapi.mixins.browsing.parse_mixed_content = _with_straplines
 
 

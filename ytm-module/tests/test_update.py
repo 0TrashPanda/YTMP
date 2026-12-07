@@ -108,8 +108,12 @@ def pypi():
 
 
 @pytest.fixture
-def folder(tmp_path):
+def folder(tmp_path, monkeypatch, request):
     update._reset_for_tests()
+    # The try in a new Python at download time is skipped, unless a test asks for it: most tests
+    # use wheels that don't load, to see what the start does with them.
+    if "try_first" not in request.keywords:
+        monkeypatch.setattr(update, "_try_in_new_python", lambda path: None)
     # In these tests yt-dlp is already imported: activate only sets the folder.
     update.activate(tmp_path)
     yield tmp_path
@@ -231,6 +235,36 @@ def test_one_the_module_cannot_use_falls_back_too(pypi, folder, real_yt_dlp_file
     assert _state(folder)["bad"] == [NEWER]
     # yt-dlp loaded twice must not leave urllib3 broken (its patch on top of its own patch).
     assert started["urls"] == "ok"
+
+
+@pytest.mark.try_first
+def test_one_that_does_not_load_is_refused_when_downloaded(pypi, folder):
+    pypi.release("yt-dlp", NEWER, _broken(NEWER))
+    assert update.check(pypi.url) is None
+    state = _state(folder)
+    assert state["bad"] == [NEWER] and not state.get("ready")
+    assert not (folder / "yt-dlp" / NEWER).exists()
+
+
+@pytest.mark.try_first
+def test_one_that_loads_is_ready_when_downloaded(pypi, folder, real_yt_dlp_files):
+    pypi.release("yt-dlp", NEWER, _working(NEWER, real_yt_dlp_files))
+    assert update.check(pypi.url) == NEWER
+    assert _state(folder)["ready"] == NEWER
+
+
+def test_loading_the_module_twice_wraps_ytmusicapi_once():
+    import importlib
+
+    import ytmusicapi
+
+    from ytmp_ytm import core
+
+    first = ytmusicapi.mixins.browsing.parse_mixed_content
+    importlib.reload(core)
+    again = ytmusicapi.mixins.browsing.parse_mixed_content
+    assert again is not first
+    assert again._ytmp_original is first._ytmp_original
 
 
 def test_a_newer_bundled_yt_dlp_wins(folder, real_yt_dlp_files):

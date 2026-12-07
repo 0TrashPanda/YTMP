@@ -7,7 +7,8 @@ they were built with. Given a folder of its own, the module:
 - checks PyPI about once a day (`start`) for a yt-dlp newer than the one in use, downloads its
   wheel (pure Python), checks it against PyPI's sha256 and unpacks it in that folder. When the
   new yt-dlp needs another version of yt-dlp-ejs (its JavaScript, pinned exactly), that one
-  comes along in the same folder;
+  comes along in the same folder, and tries it in a Python of its own: one that doesn't load
+  there is never used;
 - loads it at the next start (`activate`, before anything imports yt-dlp), in front of the
   bundled one. A running yt-dlp isn't swapped: the PO token and JavaScript providers are
   registered with it, and lookups in flight use it.
@@ -33,6 +34,7 @@ import logging
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -228,6 +230,15 @@ def check(index: str = PYPI) -> str | None:
     finally:
         shutil.rmtree(unpacked, ignore_errors=True)
 
+    # Tried in a Python of its own first: one that doesn't load is never put in the app's path,
+    # so the start doesn't have to fall back (and load yt-dlp twice in one process).
+    problem = _try_in_new_python(target)
+    if problem:
+        log.warning("the downloaded yt-dlp %s doesn't load (%s): staying with %s", latest, problem, running)
+        with _lock:
+            _mark_bad(_load(), latest)
+        return None
+
     with _lock:
         state = _load()
         state["ready"] = latest
@@ -238,6 +249,32 @@ def check(index: str = PYPI) -> str | None:
             shutil.rmtree(old, ignore_errors=True)
     log.info("yt-dlp %s downloaded (in use: %s): it's used from the next start", latest, running)
     return latest
+
+
+def _try_in_new_python(path: Path) -> str | None:
+    """Imports what `activate` imports, with [path] in front, in a new Python. None when that
+    worked, else what went wrong."""
+    code = (
+        "import sys, importlib\n"
+        f"sys.path.insert(0, {str(path)!r})\n"
+        f"for name in {_SMOKE_IMPORTS!r}:\n"
+        "    importlib.import_module(name)\n"
+        "print(sys.modules['yt_dlp'].version.__version__)\n"
+    )
+    # Without the update folder: the new Python's `import ytmp_ytm` would activate one itself.
+    env = {k: v for k, v in os.environ.items() if k != "YTMP_YTM_UPDATE_DIR"}
+    try:
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                             timeout=120, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"{type(e).__name__}: {e}"
+    if out.returncode != 0:
+        lines = out.stderr.strip().splitlines()
+        return lines[-1] if lines else f"exit code {out.returncode}"
+    found = out.stdout.strip().splitlines()[-1:] or [""]
+    if found[0] != path.name:
+        return f"it says it is {found[0]}"
+    return None
 
 
 def _wheel(release: dict) -> tuple[str, str]:
