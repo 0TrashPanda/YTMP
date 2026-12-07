@@ -48,7 +48,16 @@ what's planned is marked there.
   images on ghcr.io (`docker.yml`). Servers update themselves nightly (Watchtower).
 - The app's update dialog shows the release notes: replace GitHub's generated notes with short
   plain ones (`gh release edit --notes-file`), keeping an *Install* section at the end.
-- New features that change behaviour bump the minor version; fixes the patch version.
+- Version numbers (0.x until the owner says 1.0): the size of the change doesn't count.
+  - **Minor** (`0.61.0`): something new worth announcing, a feature people would want to hear
+    about (genres in rooms, offline desktop rooms, Spotify import).
+  - **Patch** (`0.61.1`): fixes, and small tweaks: a new setting, layout polish, a moved
+    button, a small extra on an existing screen.
+  - A release with both takes the higher one. A protocol change an older app can't follow
+    bumps `PROTOCOL_VERSION` and says so in the notes; otherwise protocol changes stay additive
+    (servers update nightly, phones later).
+  - Notes in sections *New*, *Changed*, *Fixed* (leave out empty ones), then *Install*.
+  - The Android version code is `major*1000000 + minor*1000 + patch`: minor and patch stay below 1000.
 - Before picking the number, look at what's already out: other sessions release too.
   `git fetch --tags && gh release list --limit 3`, then count up from the newest, and write
   the notes from `git log <newest tag>..main` (only what that release didn't have).

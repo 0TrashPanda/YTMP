@@ -18,10 +18,11 @@ android {
         minSdk = 30
         targetSdk = 36
         versionName = versionNameFromEnv ?: "0.1.0"
-        // 1.2.3 -> 10203, so every release counts higher than the one before.
+        // 1.2.3 -> 1002003, so every release counts higher than the one before (up to 999 minors
+        // and patches; the old 1.2.3 -> 10203 had 0.100.0 equal to 1.0.0).
         versionCode = versionName!!.split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
             .let { (it + listOf(0, 0, 0)).take(3) }
-            .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
+            .let { (major, minor, patch) -> major * 1_000_000 + minor * 1000 + patch }
             .coerceAtLeast(1)
         // The port of the phone's own host (LocalHost.PORT).
         buildConfigField("int", "HOST_PORT", "8765")

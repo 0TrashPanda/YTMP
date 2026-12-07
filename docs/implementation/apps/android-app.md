@@ -265,7 +265,8 @@ build on one phone. The web app asks the app for its own pages' address
 `Updates.kt`: at app start (once per process, not in debug builds: they're signed with
 another key) the app asks the GitHub API for the releases (pre-releases included: every 0.x
 is one) and compares the newest one with an APK to its own version code (`1.2.3` →
-`10203`, as in `android/build.gradle.kts`). A newer one is offered in a dialog with the
+`1002003`, as in `android/build.gradle.kts`; up to 999 minors and patches, and higher than
+every code of the old `10203` kind up to 0.60.2). A newer one is offered in a dialog with the
 release notes (without their Install part); *Skip this version* is remembered. Update
 downloads the APK into the cache (`updates/`) with a progress dialog and opens Android's
 installer through the FileProvider (`REQUEST_INSTALL_PACKAGES`; Android asks once to allow

@@ -7,10 +7,15 @@ import kotlin.test.assertTrue
 class UpdatesTest {
     @Test
     fun `version codes count like the build's`() {
-        assertEquals(502, Updates.versionCode("0.5.2"))
-        assertEquals(502, Updates.versionCode("v0.5.2"))
-        assertEquals(10000, Updates.versionCode("1.0"))
+        assertEquals(5002, Updates.versionCode("0.5.2"))
+        assertEquals(5002, Updates.versionCode("v0.5.2"))
+        assertEquals(1_000_000, Updates.versionCode("1.0"))
         assertTrue(Updates.versionCode("0.10.0") > Updates.versionCode("0.9.9"))
+        assertTrue(Updates.versionCode("0.100.0") > Updates.versionCode("0.99.999"))
+        assertTrue(Updates.versionCode("1.0.0") > Updates.versionCode("0.999.999"))
+        // The first release with these codes counts higher than the last with the old ones
+        // (0.60.2 was 6002), so installed apps still update.
+        assertTrue(Updates.versionCode("0.60.3") > 6002)
         // Test builds of the workflow never count as newer.
         assertEquals(0, Updates.versionCode("0.0.0-test.12"))
     }

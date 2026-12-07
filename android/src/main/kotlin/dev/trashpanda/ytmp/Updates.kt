@@ -40,10 +40,10 @@ object Updates {
     /** Debug builds are signed with another key: a release can't update them. */
     fun isDebugBuild(context: Context) = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
-    /** Like android/build.gradle.kts: 1.2.3 -> 10203. */
+    /** Like android/build.gradle.kts: 1.2.3 -> 1002003. */
     fun versionCode(version: String): Long =
         (version.removePrefix("v").split('.').map { it.takeWhile(Char::isDigit).toLongOrNull() ?: 0 } + listOf(0L, 0L, 0L))
-            .take(3).let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
+            .take(3).let { (major, minor, patch) -> major * 1_000_000 + minor * 1000 + patch }
 
     /** The newest release with an APK (pre-releases count: every 0.x release is one). */
     suspend fun latest(): Release? = withContext(Dispatchers.IO) {
