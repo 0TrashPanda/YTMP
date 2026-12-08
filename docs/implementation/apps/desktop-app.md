@@ -482,6 +482,17 @@ The app shows it in the system's media controls itself, on both systems
   was needs a Linux run; the app's own player takes WebKitGTK out of it either way, as on
   Windows.
   Without a session bus (no desktop) the controls do nothing and the app goes on.
+- **While the room plays on speakers near this computer** (and not here; still to be checked
+  on both systems): the page sets the Media Session itself, with no audio of its own
+  (`frontend/src/lib/speakerMediaSession.ts`, started by the room page in the desktop app
+  only), like the phone app's speaker session (`PlaybackService.showSpeakers`). What the host
+  plays comes from the speakers' notices look every 5 s (`watchComputerSpeakerNotices`, and at
+  once when *Play on* switches one here); when it's this room with a speaker and the room has
+  a song, it shows the song, Playing/Paused and the position, and Play, Pause, Next, Previous
+  and seeking are room commands (as the player's media keys: Next and Previous ask first on
+  screen; Pause asks on screen and in the background only goes ahead when it stops nobody
+  else). While *Play here* is on the player has the Media Session, and this stays out of its
+  way. Browsers don't start it: there the page sets the Media Session only while it plays.
 
 ## Packaging, updates and releases
 

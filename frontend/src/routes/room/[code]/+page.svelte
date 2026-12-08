@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { watchComputerSpeakerNotices } from '../../../lib/computerSpeakers';
+	import { hasComputerSpeakers, watchComputerSpeakerNotices } from '../../../lib/computerSpeakers';
+	import type { NearbyState } from '../../../lib/native';
+	import { SpeakerMediaSession } from '../../../lib/speakerMediaSession';
 	import { scrollBehavior } from '../../../lib/motion.svelte';
 	import { positionNow } from '../../../lib/sync';
 	import { page } from '$app/state';
@@ -514,6 +516,23 @@
 		}
 	}
 
+	// The desktop app: the system's media controls show the room while it plays on speakers
+	// near this computer and not here (speakerMediaSession.ts).
+	let computerNear = $state.raw<NearbyState | null>(null);
+	let speakerMedia = $state.raw<SpeakerMediaSession | null>(null);
+	$effect(() => {
+		const r = room;
+		if (!r || !hasComputerSpeakers()) return;
+		const media = new SpeakerMediaSession(r, () => player?.enabled ?? false);
+		speakerMedia = media;
+		return () => {
+			media.stop();
+			if (speakerMedia === media) speakerMedia = null;
+		};
+	});
+	// Again on every change of the room, its speakers and listening here.
+	$effect(() => speakerMedia?.speakers(computerNear));
+
 	// A changed setting (e.g. what unplugging headphones does) goes to the app's player.
 	const onSettings = () => {
 		remotePlay = settings.remotePlay.value;
@@ -524,7 +543,7 @@
 		const onNearbyNotice = (text: string) => toast(text);
 		if (nativeBridge) window.__ytmpNative = { ...window.__ytmpNative, onBack, onNearbyNotice };
 		// In the desktop app: speakers near this computer (computerSpeakers.ts).
-		const stopSpeakerNotices = watchComputerSpeakerNotices(onNearbyNotice);
+		const stopSpeakerNotices = watchComputerSpeakerNotices(onNearbyNotice, (near) => (computerNear = near));
 		window.addEventListener('ytmp:settings', onSettings);
 		// A song another phone shared with this one (held against it, or Share → YTMP): its song screen.
 		const stopShared = onSharedSong((songId) => (sheet = { kind: 'shared', songId }));

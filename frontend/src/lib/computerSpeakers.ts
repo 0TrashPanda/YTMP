@@ -41,11 +41,18 @@ export async function computerSpeakers(): Promise<NearbyState | null> {
 
 /** Plays the room on [deviceId] from this computer; the new state. */
 export async function playOnComputerSpeaker(deviceId: string, room: { hostUrl: string; code: string; guestToken: string }): Promise<NearbyState> {
-	return asState(await ask('/api/desktop/nearby/play', { deviceId, ...room }));
+	return told(asState(await ask('/api/desktop/nearby/play', { deviceId, ...room })));
 }
 
 export async function stopComputerSpeaker(deviceId: string): Promise<NearbyState> {
-	return asState(await ask('/api/desktop/nearby/stop', { deviceId }));
+	return told(asState(await ask('/api/desktop/nearby/stop', { deviceId })));
+}
+
+/** A speaker switched here: the watchers hear it now, not at their next look. */
+const CHANGED = 'ytmp:computer-speakers';
+function told(state: NearbyState): NearbyState {
+	window.dispatchEvent(new CustomEvent<NearbyState>(CHANGED, { detail: state }));
+	return state;
 }
 
 /** Shows a room's party screen ([url]: this page's `/tv#cast=CODE.TOKEN`) on the TV [deviceId]; the new state. */
@@ -69,17 +76,22 @@ export async function setComputerTvVolume(deviceId: string, volume: number): Pro
 
 /**
  * Shows the speakers' problems (another app took one, one went off the network) with [show],
- * looking every few seconds, until the returned function is called. Only new ones.
+ * looking every few seconds, until the returned function is called. Only new ones. [onState]
+ * hears what plays on them on every look (and when a speaker is switched here).
  */
-export function watchComputerSpeakerNotices(show: (text: string) => void): () => void {
+export function watchComputerSpeakerNotices(show: (text: string) => void, onState?: (state: NearbyState) => void): () => void {
 	if (!hasComputerSpeakers()) return () => {};
 	let last: number | null = null;
 	let stopped = false;
+	const changed = (event: Event) => onState?.((event as CustomEvent<NearbyState>).detail);
+	window.addEventListener(CHANGED, changed);
 	async function look() {
 		try {
 			const answer = await ask(`/api/desktop/nearby?after=${last ?? Number.MAX_SAFE_INTEGER}`);
+			if (stopped) return;
 			if (last !== null) for (const notice of answer.notices) show(notice.text);
 			last = answer.lastNotice;
+			onState?.(asState(answer));
 		} catch {
 			// The host restarts with the app's watcher; next time.
 		}
@@ -89,6 +101,7 @@ export function watchComputerSpeakerNotices(show: (text: string) => void): () =>
 	return () => {
 		stopped = true;
 		clearInterval(timer);
+		window.removeEventListener(CHANGED, changed);
 	};
 }
 

@@ -73,9 +73,11 @@ server, like in a browser; **everything YouTube** happens on your own computer:
   the server (one confirm), like the Android app. It stays on your computer.
 - **Media keys and the system's media controls** (Windows' media overlay, the Linux
   desktop's media widget) show the song as YTMP and play, pause and skip, also when the
-  window is in the background, while the song plays on the computer. On Linux they didn't up
-  to 0.60.2 (no song, buttons did nothing); the app now has its own, still to be checked
-  there.
+  window is in the background, while the song plays on the computer, and also while the room
+  plays on speakers near the computer (*Play on → Near this computer*) and not on it, like the
+  phone app while casting (Pause asks first in a party; from the background it doesn't pause
+  the others). On Linux they didn't up to 0.60.2 (no song, buttons did nothing); the app now
+  has its own, still to be checked there.
 - **Your music files and a song cache** on the computer, both off by default, see
   [sources](music/sources.md#local-music-): they play from your own disk.
 - **Opens the room you were in** when it starts (*Settings → App*), like the Android app.
