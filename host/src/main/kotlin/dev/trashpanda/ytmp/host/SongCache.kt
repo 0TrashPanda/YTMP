@@ -147,6 +147,8 @@ class SongCache(
     private val localMatches = HashMap<String, LocalMatch>()
     /** Songs' genres by song ID ([genre]); "": looked up, none found. */
     private val genres = LinkedHashMap<String, String>()
+    /** Songs YouTube won't give ([gaveUp]): when, and what it said. */
+    private val unfetchable = HashMap<String, GaveUp>()
     private val genreSignal = Channel<Unit>(Channel.CONFLATED)
     /** Songs whose genre a room list wants ([genreSoon]): looked up before the cached ones. */
     private val wantedGenres = LinkedHashMap<String, Song>()
@@ -390,7 +392,7 @@ class SongCache(
         override suspend fun resolveStream(songId: String) = resolve(songId).url
 
         override suspend fun resolve(songId: String): ResolvedStream {
-            val length = savedLength(songId) ?: return lookup.resolve(songId)
+            val length = savedLength(songId) ?: return lookup.resolve(songId).also { forgive(songId) }
             if (length > 0) return ResolvedStream(audioPath(songId), length)
             // Kept without its length (some listings leave it out): the room needs it to end
             // the song, so ask YouTube once, remember it, and play the kept file all the same.
@@ -593,6 +595,27 @@ class SongCache(
         }
     }
 
+    /**
+     * YouTube said lately that it won't give [songId] for good (age-restricted, sign-in needed,
+     * unavailable, private: [lastsLong]): the background jobs (plays, kept playlists, your
+     * YouTube Music, Takeout) leave it for [GIVE_UP_MS], or until it plays here after all.
+     * Kept in the index, so an app start doesn't try them all again.
+     */
+    fun gaveUp(songId: String): Boolean = synchronized(lock) { gaveUpLocked(songId, clock()) }
+
+    private fun gaveUpLocked(songId: String, now: Long) = unfetchable[songId]?.let { now - it.at < GIVE_UP_MS } ?: false
+
+    /** YouTube won't give [songId] ([why]): see [gaveUp]. */
+    fun giveUp(songId: String, why: String) {
+        synchronized(lock) { unfetchable[songId] = GaveUp(clock(), why.take(MAX_WHY_LENGTH)) }
+        saveSoon()
+    }
+
+    /** YouTube gives [songId] after all (it played, or was fetched): tried again like any other. */
+    fun forgive(songId: String) {
+        if (synchronized(lock) { unfetchable.remove(songId) } != null) saveSoon()
+    }
+
     /** [song] may be kept and isn't here, coming in, or downloaded. */
     fun wanted(song: Song): Boolean =
         takes(song) && !has(song.id) && !fills.containsKey(song.id) && !copies.containsKey(song.id) && downloads?.find(song.id) == null
@@ -600,11 +623,13 @@ class SongCache(
     /**
      * Fetches [song] whole and keeps it, now (the caller waited for [fetchGate]); false when it
      * isn't wanted any more or the fetch failed. One at a time with the background fetches.
+     * A song YouTube won't give ([gaveUp]) isn't tried, unless someone [asked] for it.
      */
-    suspend fun fetch(song: Song): Boolean = fetching.withLock {
+    suspend fun fetch(song: Song, asked: Boolean = false): Boolean = fetching.withLock {
         val audio = audio ?: return@withLock false
         // It may have come in for free meanwhile.
         if (!wanted(song)) return@withLock false
+        if (!asked && gaveUp(song.id)) return@withLock false
         synchronized(lock) { known[song.id] = song }
         val temp = File(dir, key(song.id) + ".part")
         val started = System.nanoTime()
@@ -612,13 +637,19 @@ class SongCache(
             val type = audio.download(song.id, temp)
             log.info("Song cache: fetched {} \"{}\" ({} KB in {} ms)", song.id, song.title, temp.length() / 1024, (System.nanoTime() - started) / 1_000_000)
             commit(song, temp, type)
+            forgive(song.id)
             true
         } catch (e: CancellationException) {
             temp.delete()
             throw e
         } catch (e: Exception) {
             temp.delete()
-            log.info("Song cache: couldn't fetch {}: {}", song.id, e.message)
+            if (lastsLong(e)) {
+                log.info("Song cache: couldn't fetch {}: {}; not tried again for {} days", song.id, e.message, GIVE_UP_MS / DAY_MS)
+                giveUp(song.id, e.message.orEmpty())
+            } else {
+                log.info("Song cache: couldn't fetch {}: {}", song.id, e.message)
+            }
             false
         }
     }
@@ -1271,7 +1302,11 @@ class SongCache(
         val downloads: List<Song> = emptyList(),
         val local: Map<String, LocalMatch> = emptyMap(),
         val genres: Map<String, String> = emptyMap(),
+        val unfetchable: Map<String, GaveUp> = emptyMap(),
     )
+
+    @Serializable
+    internal data class GaveUp(val at: Long, val why: String)
 
     /** Reads the index; files without a row (a fetch cut short, say) go. */
     private fun load() {
@@ -1291,6 +1326,7 @@ class SongCache(
             for (song in index.downloads) downloadedSongs[song.id] = song
             localMatches.putAll(index.local)
             genres.putAll(index.genres)
+            for ((id, gave) in index.unfetchable) if (now - gave.at < GIVE_UP_MS) unfetchable[id] = gave
         }
         val files = synchronized(lock) { entries.values.map { it.file }.toSet() }
         val covers = synchronized(lock) { (entries.keys + downloadedSongs.keys).map { key(it) + ".jpg" }.toSet() }
@@ -1319,7 +1355,7 @@ class SongCache(
 
     private fun writeIndex() {
         val index = synchronized(lock) {
-            Index(entries.values.toList(), plays.mapValues { it.value.toList() }, downloadedSongs.values.toList(), HashMap(localMatches), LinkedHashMap(genres))
+            Index(entries.values.toList(), plays.mapValues { it.value.toList() }, downloadedSongs.values.toList(), HashMap(localMatches), LinkedHashMap(genres), HashMap(unfetchable))
         }
         val file = File(dir, INDEX)
         val temp = File(dir, "$INDEX.part")
@@ -1388,6 +1424,32 @@ class SongCache(
         private const val GENRE_BATCH = 100
         /** What was looked up here goes to the server's list after this many (or when there's nothing left). */
         private const val SHARE_EVERY = 20
+
+        /** A song YouTube won't give ([gaveUp]) is left this long, then tried again. */
+        const val GIVE_UP_MS = 30L * 24 * 3600 * 1000
+        private const val MAX_WHY_LENGTH = 200
+
+        /**
+         * YouTube said the song itself can't be had, for a long time: age-restricted, sign-in
+         * needed, unavailable or removed, private, members-only, not in this country, not on
+         * YouTube Music. Not its bot check ([SourceBlockedException]), "try again later", no
+         * internet, or anything it didn't say plainly: those are tried again as usual.
+         */
+        fun lastsLong(e: Throwable): Boolean {
+            if (e is SourceBlockedException || e is IOException) return false
+            val message = e.message?.lowercase() ?: return false
+            if (TRY_AGAIN.any { it in message }) return false
+            return LASTS_LONG.any { it in message }
+        }
+
+        private val TRY_AGAIN = listOf("not a bot", "try again later", "rate limit", "rate-limit", "too many requests")
+        private val LASTS_LONG = listOf(
+            "confirm your age", "age-restricted", "inappropriate for some users",
+            "please sign in", "video unavailable", "video is unavailable", "video is not available",
+            "this video is private", "private video", "has been removed", "has been terminated",
+            "no longer available", "members-only", "join this channel", "not available in your country",
+            "doesn't have that song",
+        )
 
         /** The host's audio route for a song, as rooms hand it out for cached songs. */
         fun audioPath(songId: String) = "/api/audio/" + URLEncoder.encode(songId, "UTF-8")

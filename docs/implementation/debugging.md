@@ -140,6 +140,17 @@ What earlier bugs taught, so they aren't learned twice.
   Patches that wrap what's there must keep the original, so running them twice is harmless
   (`core.py`'s ytmusicapi patch now does). Tests for fallbacks check that real work still
   succeeds afterwards.
+- **Giving up on something, but only in memory** (Dec 2026, 0.60.x). The song cache's
+  background jobs fetched songs YouTube will never give (age-restricted, *Please sign in*,
+  *Video unavailable*) again every round, for a week: `SongCache.fetch` only logged the failure,
+  and the one place that remembered failures (`CachePrefill.unkeepable`) forgot at every app
+  start, which on a phone is often. Its Takeout lookups of gone songs started over at each start
+  the same way. Three such songs in a row in a kept playlist also ended its round as if there were
+  no internet.
+  *Lessons:* a failure that lasts (YouTube said so about the song) is remembered where the
+  rest of the state is saved, with when and why, and given up on for a while, not forever.
+  Tell lasting failures from passing ones (bot check, no internet) by what the source said, and
+  keep "N failures in a row means we're offline" counters from counting the lasting kind.
 
 ## Sources
 

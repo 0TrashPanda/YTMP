@@ -203,7 +203,8 @@ class KeptPlaylists(
         for (playlist in wanted) {
             if (playlist.tooLong) continue
             for (song in playlist.songs) {
-                if (!cache.wanted(song)) continue
+                // YouTube won't give it (age-restricted, gone): left for a while (SongCache.gaveUp).
+                if (!cache.wanted(song) || cache.gaveUp(song.id)) continue
                 if (!roomFor(song)) {
                     waiting = "full"
                     full = playlist.title
@@ -218,7 +219,7 @@ class KeptPlaylists(
                 if (cache.fetch(song)) {
                     fetched++
                     failed = 0
-                } else if (cache.wanted(song) && ++failed >= MAX_FAILED) {
+                } else if (cache.wanted(song) && !cache.gaveUp(song.id) && ++failed >= MAX_FAILED) {
                     // Several in a row: no internet, or YouTube's bot check. Later.
                     throw IllegalStateException("Couldn't download songs from YouTube")
                 }

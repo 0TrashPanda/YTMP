@@ -29,7 +29,8 @@ class KeptPlaylistsTest {
     private val dir = createTempDirectory("song-cache").toFile().apply { deleteOnExit() }
     private val file = createTempDirectory("playlists").toFile().resolve("offline-playlists.json")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val now = 1_760_000_000_000L
+    @Volatile
+    private var now = 1_760_000_000_000L
 
     @AfterTest
     fun stop() = scope.cancel()
@@ -38,15 +39,24 @@ class KeptPlaylistsTest {
 
     private class FakeYoutube(private val size: Int = 50_000) : StreamResolver, AudioFiles {
         val downloads = CopyOnWriteArrayList<String>()
+        /** Every download asked for, also the ones that failed. */
+        val tries = CopyOnWriteArrayList<String>()
+        /** Songs YouTube answers with an error, as it words it. */
+        val refuse = java.util.concurrent.ConcurrentHashMap<String, Exception>()
         @Volatile
         var offline = false
 
         override suspend fun resolveStream(songId: String) = resolve(songId).url
 
-        override suspend fun resolve(songId: String) = ResolvedStream("https://youtube.example/$songId", null)
+        override suspend fun resolve(songId: String): ResolvedStream {
+            refuse[songId]?.let { throw it }
+            return ResolvedStream("https://youtube.example/$songId", null)
+        }
 
         override suspend fun download(songId: String, to: File, started: (type: String, size: Long?) -> Unit): String {
+            tries += songId
             if (offline) throw java.io.IOException("No internet")
+            refuse[songId]?.let { throw it }
             downloads += songId
             to.writeBytes(ByteArray(size) { i -> if (i in 4..7) "ftyp"[i - 4].code.toByte() else i.toByte() })
             return SongFiles.MP4
@@ -263,5 +273,112 @@ class KeptPlaylistsTest {
         playlists.round()
         assertTrue(account.reads.size > reads)
         assertEquals(listOf("PL1"), playlists.complete().map { it.id })
+    }
+
+    // The phone's logs: the same age-restricted song tried 9 times in a week, every round.
+    @Test
+    fun `songs YouTube won't give aren't tried again every round, also after a restart`() = runBlocking {
+        val youtube = FakeYoutube()
+        val cache = cache(youtube)
+        val account = FakeAccount()
+        // As yt-dlp words it (the module's message, or the phone's own Python's).
+        youtube.refuse["ytm:age"] = SourceException("Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.")
+        youtube.refuse["ytm:signin"] = SourceException("Please sign in. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication.")
+        youtube.refuse["ytm:gone"] = RemoteSourceModule.ModuleException("unavailable", "Video unavailable. This video is not available")
+        account.playlists["PL1"] = mutableListOf(song("a"), song("age"), song("signin"), song("gone"), song("b"))
+        val playlists = kept(cache, account)
+        playlists.keep("PL1", true)
+        // Three in a row that YouTube won't give don't stop the playlist (they aren't "no internet").
+        playlists.round()
+        assertEquals(listOf("ytm:a", "ytm:age", "ytm:signin", "ytm:gone", "ytm:b"), youtube.tries.toList())
+        assertTrue(cache.has("ytm:a") && cache.has("ytm:b"))
+
+        // The next round leaves them.
+        playlists.round()
+        assertEquals(5, youtube.tries.size)
+
+        // So does the app after a restart.
+        cache.saveNow()
+        val cache2 = cache(youtube)
+        val again = kept(cache2, account)
+        again.round()
+        assertEquals(5, youtube.tries.size)
+        assertTrue(cache2.gaveUp("ytm:age"))
+
+        // A month on they're tried again (the owner may have signed in, the song may be back).
+        now += SongCache.GIVE_UP_MS
+        youtube.refuse.remove("ytm:gone")
+        again.round()
+        assertEquals(listOf("ytm:age", "ytm:signin", "ytm:gone"), youtube.tries.drop(5))
+        assertTrue(cache2.has("ytm:gone"))
+        assertFalse(cache2.gaveUp("ytm:gone"))
+    }
+
+    @Test
+    fun `no internet and YouTube's bot check are tried again next round`() = runBlocking {
+        val youtube = FakeYoutube()
+        val cache = cache(youtube)
+        val account = FakeAccount()
+        youtube.refuse["ytm:bot"] = SourceBlockedException("Sign in to confirm you're not a bot. This helps protect our community.")
+        youtube.refuse["ytm:net"] = java.io.IOException("Connection reset by peer")
+        youtube.refuse["ytm:odd"] = SourceException("Failed to extract any player response; please report this issue")
+        account.playlists["PL1"] = mutableListOf(song("bot"), song("net"), song("odd"))
+        val playlists = kept(cache, account)
+        playlists.keep("PL1", true)
+        // Three in a row: no internet, or the bot check: the round stops (later, as before).
+        assertFailsWith<IllegalStateException> { playlists.round() }
+        assertEquals(listOf("ytm:bot", "ytm:net", "ytm:odd"), youtube.tries.toList())
+        assertFalse(cache.gaveUp("ytm:bot") || cache.gaveUp("ytm:net") || cache.gaveUp("ytm:odd"))
+
+        cache.saveNow()
+        val again = kept(cache(youtube), account)
+        youtube.refuse.clear()
+        again.round()
+        assertEquals(listOf("ytm:bot", "ytm:net", "ytm:odd"), youtube.tries.drop(3))
+    }
+
+    @Test
+    fun `a song YouTube wouldn't give is tried again once it plays`() = runBlocking {
+        val youtube = FakeYoutube()
+        val cache = cache(youtube)
+        youtube.refuse["ytm:age"] = SourceException("Sign in to confirm your age. This video may be inappropriate for some users.")
+        assertFalse(cache.fetch(song("age")))
+        assertTrue(cache.gaveUp("ytm:age"))
+        assertFalse(cache.fetch(song("age")))
+        assertEquals(1, youtube.tries.size)
+        // Asked for (Download's *keep offline*): tried all the same.
+        assertFalse(cache.fetch(song("age"), asked = true))
+        assertEquals(2, youtube.tries.size)
+
+        // Signed in now: a room plays it (its stream is looked up through the cache).
+        youtube.refuse.clear()
+        cache.streams.resolve("ytm:age")
+        assertFalse(cache.gaveUp("ytm:age"))
+        assertTrue(cache.fetch(song("age")))
+    }
+
+    @Test
+    fun `what lasts long is told from what doesn't`() {
+        val lasts = listOf(
+            "Sign in to confirm your age. This video may be inappropriate for some users.",
+            "Please sign in. This helps protect our community. Use --cookies-from-browser",
+            "Video unavailable. This video is not available",
+            "Video unavailable. This video is private",
+            "This video has been removed by the uploader",
+            "YouTube Music doesn't have that song",
+            "Join this channel to get access to members-only content like this video",
+        )
+        val passes = listOf(
+            "Sign in to confirm you\u2019re not a bot. This helps protect our community.",
+            "Sign in to confirm you're not a bot",
+            "Video unavailable. This content isn't available, try again later.",
+            "Failed to extract any player response; please report this issue",
+            "No content returned by the server.",
+            "YouTube answered 403",
+        )
+        for (m in lasts) assertTrue(SongCache.lastsLong(SourceException(m)), m)
+        for (m in passes) assertFalse(SongCache.lastsLong(SourceException(m)), m)
+        assertFalse(SongCache.lastsLong(SourceBlockedException("Video unavailable")))
+        assertFalse(SongCache.lastsLong(java.io.IOException("Video unavailable")))
     }
 }

@@ -129,7 +129,7 @@ fun Route.songCacheRoutes(path: String, cache: SongCache?, settings: CacheSettin
         val song = call.receive<Song>()
         val cache = cache ?: throw ApiException(HttpStatusCode.NotFound, ErrorCode.NOT_FOUND, "No song cache here")
         if (!cache.takes(song)) throw ApiException(HttpStatusCode.BadRequest, ErrorCode.INVALID, "This song can't be kept offline")
-        val kept = withContext(Dispatchers.IO) { cache.fetch(song) }
+        val kept = withContext(Dispatchers.IO) { cache.fetch(song, asked = true) }
         if (!kept) throw ApiException(HttpStatusCode.BadRequest, ErrorCode.INVALID, "Couldn't keep it offline (not enough room?)")
         // Counted as played a few times now, so trimming the cache keeps it like the songs played most.
         val now = System.currentTimeMillis()

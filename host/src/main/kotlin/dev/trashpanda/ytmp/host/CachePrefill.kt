@@ -82,8 +82,8 @@ class CachePrefill(
     @Volatile
     private var answered: String? = null
 
-    /** Of the songs the Takeout settings pick: how many YouTube doesn't have any more (skipped). */
-    val takeoutGone: Int get() = if (takeout == null || gone.isEmpty()) 0 else takeout.pick(takeoutRules, clock()).count { it.song().id in gone }
+    /** Of the songs the Takeout settings pick: how many YouTube doesn't have any more, or won't give (skipped). */
+    val takeoutGone: Int get() = if (takeout == null) 0 else takeout.pick(takeoutRules, clock()).count { it.song().id.let { id -> id in gone || cache.gaveUp(id) } }
 
     /** Looking and fetching right now (between two songs too). */
     @Volatile
@@ -107,7 +107,7 @@ class CachePrefill(
 
     private fun takeoutPicks(rules: List<TakeoutRule> = takeoutRules): List<Song> =
         if (takeout == null) emptyList()
-        else takeout.pick(rules, clock()).map { it.song() }.filter { cache.takes(it) && it.id !in unkeepable }
+        else takeout.pick(rules, clock()).map { it.song() }.filter { cache.takes(it) && it.id !in unkeepable && !cache.gaveUp(it.id) }
 
     /** The imported Takeout history, or null. */
     fun takeoutSummary() = takeout?.summary()
@@ -224,7 +224,8 @@ class CachePrefill(
         // A song YouTube has: one it answered for, or else one already here.
         answered = answered ?: wanted.values.firstOrNull { cache.has(it.id) }?.id
         for (picked in wanted.values) {
-            if (!cache.wanted(picked) || picked.id in unkeepable) continue
+            // Also songs YouTube said it won't give, lately (SongCache.gaveUp): kept across app starts.
+            if (!cache.wanted(picked) || picked.id in unkeepable || cache.gaveUp(picked.id)) continue
             if (!cache.hasRoom()) {
                 waiting = "full"
                 break
@@ -248,11 +249,14 @@ class CachePrefill(
                     unkeepable += picked.id
                     gone += picked.id
                     failed += picked.id
+                    // It said so plainly: remembered past an app start too.
+                    if (SongCache.lastsLong(e)) cache.giveUp(picked.id, e.message.orEmpty())
                     if (failed.size >= MAX_FAILED_LOOKUPS) {
                         // Several in a row: YouTube itself failing (a bot check, no internet), or just more gone songs?
                         if (!youtubeAnswers()) {
                             unkeepable -= failed.toSet()
                             gone -= failed.toSet()
+                            failed.forEach(cache::forgive)
                             throw e
                         }
                         failed.clear()
