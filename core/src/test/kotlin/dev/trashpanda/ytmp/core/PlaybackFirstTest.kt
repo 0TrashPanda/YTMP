@@ -3,6 +3,7 @@ package dev.trashpanda.ytmp.core
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -26,5 +27,36 @@ class PlaybackFirstTest {
         launch { delay(100); gate.other { at = testScheduler.currentTime } }
         testScheduler.advanceUntilIdle()
         assertEquals(1_100L, at)
+    }
+
+    @Test
+    fun `a song cache fill in the background doesn't hold up other work`() = runTest {
+        // Seen on a phone: the like button waited up to 8 s while the cache looked up songs nobody played.
+        val gate = PlaybackFirst()
+        var at = -1L
+        launch { withContext(BackgroundWork) { gate.stream { delay(10_000) } } }
+        launch { delay(100); gate.other { at = testScheduler.currentTime } }
+        testScheduler.advanceUntilIdle()
+        assertEquals(100L, at)
+    }
+
+    @Test
+    fun `a song cache fill waits for the song that has to play`() = runTest {
+        val gate = PlaybackFirst()
+        val done = mutableListOf<String>()
+        launch { gate.stream { delay(2_000); done += "playing" } }
+        launch { delay(100); withContext(BackgroundWork) { gate.stream { done += "cache" } } }
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("playing", "cache"), done)
+    }
+
+    @Test
+    fun `a stream lookup outside background work still goes first`() = runTest {
+        val gate = PlaybackFirst()
+        val done = mutableListOf<String>()
+        launch { gate.stream { delay(2_000); done += "stream" } }
+        launch { delay(100); gate.other { done += "lyrics" } }
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("stream", "lyrics"), done)
     }
 }

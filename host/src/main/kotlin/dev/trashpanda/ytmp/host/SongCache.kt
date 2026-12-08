@@ -1,5 +1,6 @@
 package dev.trashpanda.ytmp.host
 
+import dev.trashpanda.ytmp.core.BackgroundWork
 import dev.trashpanda.ytmp.core.FinishedPlay
 import dev.trashpanda.ytmp.core.ResolvedStream
 import dev.trashpanda.ytmp.core.RoomManager
@@ -609,7 +610,8 @@ class SongCache(
         val temp = File(dir, key(song.id) + ".part")
         val started = System.nanoTime()
         try {
-            val type = audio.download(song.id, temp)
+            // Nobody waits to hear it: its lookup mustn't hold up the like button, lyrics or a page.
+            val type = withContext(BackgroundWork) { audio.download(song.id, temp) }
             log.info("Song cache: fetched {} \"{}\" ({} KB in {} ms)", song.id, song.title, temp.length() / 1024, (System.nanoTime() - started) / 1_000_000)
             commit(song, temp, type)
             true

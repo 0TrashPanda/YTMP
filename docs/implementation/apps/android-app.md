@@ -78,7 +78,11 @@
   0.4 s, a search takes ~1.5 s, resolving a stream ~1.5 s.
   Python does one thing at a time, so **a stream lookup goes first** (`PlaybackFirst`): while
   one runs, everything else on Python (the radio, lyrics, pages, searches) waits for it, up
-  to 8 s, so a song that has to start isn't slowed down by them.
+  to 8 s, so a song that has to start isn't slowed down by them. Not the song cache's own
+  lookups: what it fetches in the background (`SongCache.fetch`: kept playlists, prefill, the
+  next song) runs in `BackgroundWork`, so its lookups wait like other work and hold nothing
+  up. Up to 0.60.2 they went first too: a third of the phone's like-button lookups took 3–9 s
+  while the cache was filling.
 - **yt-dlp updates itself** on the phone, so a YouTube change doesn't have to wait for an app
   release: `OnDeviceYtm` gives the module `noBackupFilesDir/ytm-module/` (not in backups)
   before anything imports yt-dlp; once a day it looks for a newer one on PyPI and uses it from

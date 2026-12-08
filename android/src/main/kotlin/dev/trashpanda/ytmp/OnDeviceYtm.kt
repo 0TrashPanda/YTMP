@@ -275,12 +275,15 @@ class OnDeviceYtm(context: Context, language: String = "en", location: String = 
 
     override suspend fun resolve(songId: String): ResolvedStream = stream(songId).let { ResolvedStream(it.url, it.durationMs) }
 
-    suspend fun stream(songId: String, fresh: Boolean = false): Stream = python(playback = true) {
-        botGuard
-        val info = core.callAttr("stream", songId, fresh)
-        val headers = info["http_headers"]!!.asMap().entries.associate { (k, v) -> k.toString() to v.toString() }
-        // Python's None arrives as null.
-        Stream(info["url"].toString(), headers, info["duration_ms"]?.toLong())
+    /** The song's audio address; first in line, unless it's for [BackgroundWork] (the song cache). */
+    suspend fun stream(songId: String, fresh: Boolean = false): Stream = playbackFirst.stream {
+        runPython {
+            botGuard
+            val info = core.callAttr("stream", songId, fresh)
+            val headers = info["http_headers"]!!.asMap().entries.associate { (k, v) -> k.toString() to v.toString() }
+            // Python's None arrives as null.
+            Stream(info["url"].toString(), headers, info["duration_ms"]?.toLong())
+        }
     }
 
     /**
@@ -290,11 +293,10 @@ class OnDeviceYtm(context: Context, language: String = "en", location: String = 
     private val playbackFirst = PlaybackFirst()
 
     /**
-     * Runs Python off the main thread, and turns Python errors into [SourceException]s.
-     * [playback]: a stream lookup, which goes before the rest.
+     * Runs Python off the main thread, after the stream lookup that's running (see [stream]), and
+     * turns Python errors into [SourceException]s.
      */
-    private suspend fun <T> python(playback: Boolean = false, block: () -> T): T =
-        if (playback) playbackFirst.playback { runPython(block) } else playbackFirst.other { runPython(block) }
+    private suspend fun <T> python(block: () -> T): T = playbackFirst.other { runPython(block) }
 
     private suspend fun <T> runPython(block: () -> T): T = withContext(Dispatchers.IO) {
         try {

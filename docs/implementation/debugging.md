@@ -141,6 +141,13 @@ What earlier bugs taught, so they aren't learned twice.
   (`core.py`'s ytmusicapi patch now does). Tests for fallbacks check that real work still
   succeeds afterwards.
 
+- **A priority given by what a call is, not by who waits for it** (Dec 2026, 0.60.2). On the
+  phone a stream lookup went before all other Python work, so a song that has to start
+  isn't slowed down. The song cache's background fetches are stream lookups too, so while
+  the cache filled, the like button, lyrics and Home waited up to 8 s each (35% of like
+  lookups over 3 s in a week of logs). *Lessons:* decide priority by whether someone is
+  waiting (`BackgroundWork` marks work nobody waits for), at the place the work starts.
+
 ## Sources
 
 - Trail of Bits, [variant analysis](https://new.trailofbits.com/skills/variant-analysis/):
