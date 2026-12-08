@@ -12,7 +12,7 @@ describe('speakersPlaying', () => {
 	});
 
 	it('counts the speakers this computer or phone plays the room on itself', () => {
-		// The desktop app playing on a Sonos near it: the bar said "Not playing here".
+		// The desktop app playing on a Sonos near it: the icon stayed unlit, the full player said "Not playing here".
 		expect(speakersPlaying(state([{ name: 'Kitchen', active: false }]), me(['Badkamer']))).toEqual(['Badkamer']);
 		expect(speakersPlaying(state([{ name: 'Kitchen', active: true }]), me(['Badkamer', 'Kitchen']))).toEqual(['Kitchen', 'Badkamer']);
 	});

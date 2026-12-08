@@ -16,8 +16,8 @@ Like YTM:
   **Play on** (cast icon) and the song menu (⋮). Below the controls it says where the
   music plays ("Playing on this device and Kitchen", or *Not playing here. Tap to
   listen*); speakers this phone or computer plays the room on itself (*Near this phone*,
-  *Near this computer*) count too. On a computer, while the room plays but not on this device (nor on a speaker or TV),
-  the player bar says **Not playing here** next to a highlighted **Play here**; while it plays
+  *Near this computer*) count too. On a computer, while the room plays but not on this device (also when speakers or TVs play it:
+  *here* is this device), the player bar says **Not playing here** next to a highlighted **Play here**; while it plays
   on speakers or TVs, the bar's Play on icon is lit, with their names next to it on a wide screen. *Settings → Solo
   rooms → "Playing on" in the player* hides both in solo rooms. **Swipe down**, the ˅ or the phone's **Back** closes it.
 - **The song's genre** ✅ ("Pop", from Apple or Deezer: [genres](../../implementation/sources/genres.md)):

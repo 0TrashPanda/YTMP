@@ -1,6 +1,6 @@
-// Where the room plays, as this device shows it: the full player's "Playing on …" line, the
-// player bar's Play on button (lit, with the speakers' names on a computer) and its "Not playing
-// here" (docs/features/ui/player.md).
+// Where the room plays, as this device shows it: the full player's "Playing on …" line and the
+// player bar's Play on button (lit, with the speakers' names on a computer). Not "Not playing
+// here": that's about this device alone (docs/features/ui/player.md).
 import type { Participant, RoomState } from './protocol.gen';
 
 /**

@@ -87,10 +87,10 @@
 	// Buffering only while the room plays: paused (a restored room), the player may still be looking the song up.
 	const status = $derived(loading ? ' • loading…' : player.buffering && playing ? ' • buffering…' : '');
 	/**
-	 * Desktop: the room plays but not on this device, nor on a speaker or TV it chose: says so next
-	 * to Play here (the phone's player says "Not playing here"). Settings → Solo rooms can hide it.
+	 * Desktop: the room plays but not on this device ("here" is this device, also while speakers or
+	 * TVs play it): says so next to Play here. Settings → Solo rooms can hide it.
 	 */
-	const silentHere = $derived(!!current && playing && !player.enabled && activeOutputs === 0 && shows(room, 'playingOn'));
+	const silentHere = $derived(!!current && playing && !player.enabled && shows(room, 'playingOn'));
 
 	// Phones: swipe the mini player up to open the full player (a tap opens it too). Down
 	// clears the room when Settings → Playback says so (Undo puts it back), like YTM's mini player.

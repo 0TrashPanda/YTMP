@@ -147,9 +147,10 @@ What earlier bugs taught, so they aren't learned twice.
   computer's host) goes through `settle()` (`frontend/src/lib/settle.ts`), which shows the
   real state once it's done. The `Switch` in Settings draws itself from its value and doesn't
   have this problem.
-- **"Not playing here" while it played on a speaker near the computer** (Dec 2026). The
-  player bar and the full player only counted the room's own speakers, not those this device
-  plays the room on itself (its participant's `speakers`). *Lessons:* where the music plays
+- **"Not playing here. Tap to listen" while it played on a speaker near the phone or computer**
+  (Dec 2026). The full player's line and the lit Play on icon only counted the room's own
+  speakers, not those this device plays the room on itself (its participant's `speakers`).
+  (The bar's *Not playing here* is about this device alone, so speakers don't hide it.) *Lessons:* where the music plays
   comes from one place (`frontend/src/lib/playingOn.ts`).
 
 ## Sources
