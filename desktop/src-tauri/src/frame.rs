@@ -24,8 +24,12 @@ pub const BAR: f64 = 32.0;
 #[cfg(windows)]
 pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling --autoplay-policy=no-user-gesture-required";
 
-/// The window has been shown (once the page loaded, or after a while anyway).
-static SHOWN: AtomicBool = AtomicBool::new(false);
+/// The window: [HIDDEN] until its page has loaded (or a while has passed anyway), then
+/// [SHOWN]; [HELD] while a new version found at the start installs behind the splash window.
+static WINDOW: AtomicU8 = AtomicU8::new(HIDDEN);
+const HIDDEN: u8 = 0;
+const SHOWN: u8 = 1;
+const HELD: u8 = 2;
 /// Closing: the page has been told, the app ends.
 static QUITTING: AtomicBool = AtomicBool::new(false);
 /// What the title bar last heard: 0 not yet, 1 normal, 2 maximized.
@@ -67,7 +71,11 @@ pub fn open(app: &AppHandle, bridge: &str) -> tauri::Result<Window> {
             let origin = payload.url().origin().ascii_serialization();
             if payload.event() == PageLoadEvent::Finished {
                 crate::logs::step(webview.app_handle(), &format!("page loaded: {origin}"));
-                show(webview.app_handle());
+                // The setup page shows the window itself when it stays (`open_saved`): mostly it
+                // goes on to your server's page right away, and the window shows that one.
+                if !is_setup_page(payload.url()) {
+                    show(webview.app_handle());
+                }
             } else {
                 crate::logs::step(webview.app_handle(), &format!("page loading: {origin}"));
             }
@@ -110,9 +118,14 @@ pub fn open(app: &AppHandle, bridge: &str) -> tauri::Result<Window> {
     Ok(window)
 }
 
+/// The setup page (desktop/setup/index.html), not a page of a server.
+fn is_setup_page(url: &tauri::Url) -> bool {
+    url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
+}
+
 /// The page has loaded: the window shows and the splash window goes.
-fn show(app: &AppHandle) {
-    if SHOWN.swap(true, Ordering::SeqCst) {
+pub fn show(app: &AppHandle) {
+    if WINDOW.compare_exchange(HIDDEN, SHOWN, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return;
     }
     crate::logs::step(app, "window shown");
@@ -212,7 +225,32 @@ pub fn update_gone(app: &AppHandle) {
 
 /// The window has been shown (the page loaded, or a while passed).
 pub fn shown() -> bool {
-    SHOWN.load(Ordering::SeqCst)
+    WINDOW.load(Ordering::SeqCst) == SHOWN
+}
+
+/// A new version found at the start, before the window has shown: the window stays hidden
+/// while it installs. False when the window is already showing.
+pub fn hold() -> bool {
+    WINDOW.compare_exchange(HIDDEN, HELD, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+}
+
+/// The held window's page stops (after `before_quit`), so it doesn't play behind the splash window.
+pub fn stop_page(app: &AppHandle) {
+    if let Some(page) = app.get_webview("app") {
+        let _ = page.navigate(tauri::Url::parse("about:blank").unwrap());
+    }
+}
+
+/// The update didn't download after all: the page opens again (your server's, through the setup
+/// page), and the window shows once it has loaded.
+pub fn release(app: &AppHandle) {
+    if WINDOW.compare_exchange(HELD, HIDDEN, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        return;
+    }
+    let setup = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
+    if let Some(page) = app.get_webview("app") {
+        let _ = page.navigate(tauri::Url::parse(setup).unwrap());
+    }
 }
 
 /// The app is closing ([for_update]: to install a new version): the page stops playing the room

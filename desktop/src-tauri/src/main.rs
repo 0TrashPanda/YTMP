@@ -82,6 +82,26 @@ pub(crate) struct State {
     allowed: Mutex<HashSet<String>>,
     /// Phones' origins opened from *Nearby rooms*: a smaller capability each, and no host.
     nearby: Mutex<HashSet<String>>,
+    /// Whether the saved server answers, asked as the app starts (next to the update check and
+    /// the window opening), for the setup page's first `open_saved`.
+    first_check: Mutex<Option<std::sync::mpsc::Receiver<Result<Url, String>>>>,
+}
+
+/// How long the start waits for your server before it opens the offline page (a server that's
+/// off is refused at once, or after 2 s on Windows; one that doesn't answer at all takes this).
+const START_CHECK: Duration = Duration::from_secs(3);
+/// How long *Connect* and going back to your server wait for it.
+const CHECK: Duration = Duration::from_secs(8);
+
+/// Asks whether the saved server answers, in a thread of its own: `open_saved` takes the answer.
+fn check_saved_server(app: &AppHandle) {
+    let saved = app.state::<State>().settings.lock().unwrap().server.clone();
+    let Some(Ok(url)) = saved.as_deref().map(normalize) else { return };
+    let (tx, rx) = std::sync::mpsc::channel();
+    *app.state::<State>().first_check.lock().unwrap() = Some(rx);
+    std::thread::spawn(move || {
+        let _ = tx.send(reachable(&url, START_CHECK));
+    });
 }
 
 fn settings_file(app: &AppHandle) -> PathBuf {
@@ -110,9 +130,9 @@ fn normalize(input: &str) -> Result<Url, String> {
 /// The server answers (any page, even an error page, means it's there). Answers its address
 /// after redirects: a server behind Caddy sends http:// to https://, and the page that ends up
 /// there is the one that needs the app's commands.
-fn reachable(url: &Url) -> Result<Url, String> {
+fn reachable(url: &Url, timeout: Duration) -> Result<Url, String> {
     let host = url.host_str().unwrap_or_default().to_string();
-    let landed = match ureq::get(url.as_str()).timeout(Duration::from_secs(8)).call() {
+    let landed = match ureq::get(url.as_str()).timeout(timeout).call() {
         Ok(response) | Err(ureq::Error::Status(_, response)) => response.get_url().to_string(),
         Err(_) => return Err(format!("Can't reach {host}. Is the address right, and is the server on?")),
     };
@@ -208,31 +228,55 @@ struct SetupState {
     offline: bool,
 }
 
-/// The setup page asks on opening: opens the saved server when it answers, else says why.
+/// The setup page asks on opening: opens the saved server when it answers, else says why. The
+/// window shows the setup page only when it stays (no server yet, or it can't be reached and
+/// the offline page doesn't open); otherwise it shows the page it goes to (frame.rs).
 #[tauri::command]
 async fn open_saved(app: AppHandle, change: bool) -> SetupState {
+    let state = open_saved_state(&app, change).await;
+    if !state.opened {
+        frame::show(&app);
+    }
+    state.setup
+}
+
+struct Opened {
+    setup: SetupState,
+    /// The window went to another page.
+    opened: bool,
+}
+
+async fn open_saved_state(app: &AppHandle, change: bool) -> Opened {
+    let stays = |address: String, error: String| Opened { setup: SetupState { address, error, offline: false }, opened: false };
     let saved = app.state::<State>().settings.lock().unwrap().server.clone();
-    let Some(saved) = saved else { return SetupState { address: String::new(), error: String::new(), offline: false } };
+    let Some(saved) = saved else { return stays(String::new(), String::new()) };
     if change {
-        return SetupState { address: saved, error: String::new(), offline: false };
+        return stays(saved, String::new());
     }
     let url = match normalize(&saved) {
         Ok(url) => url,
-        Err(error) => return SetupState { address: saved, error, offline: false },
+        Err(error) => return stays(saved, error),
     };
+    // The answer asked for as the app started, the first time; else asked now.
+    let first = app.state::<State>().first_check.lock().unwrap().take();
     let checked = url.clone();
-    let answer = tauri::async_runtime::spawn_blocking(move || reachable(&checked)).await.unwrap_or(Ok(url));
-    logs::step(&app, if answer.is_ok() { "your server answers" } else { "your server can't be reached" });
+    let answer = tauri::async_runtime::spawn_blocking(move || match first {
+        Some(first) => first.recv().unwrap_or_else(|_| reachable(&checked, START_CHECK)),
+        None => reachable(&checked, START_CHECK),
+    })
+    .await
+    .unwrap_or(Ok(url));
+    logs::step(app, if answer.is_ok() { "your server answers" } else { "your server can't be reached" });
     match answer {
         Ok(url) => {
-            open_server(&app, &url);
-            SetupState { address: saved, error: String::new(), offline: false }
+            open_server(app, &url);
+            Opened { setup: SetupState { address: saved, error: String::new(), offline: false }, opened: true }
         }
         // Your server can't be reached (no network, say): this computer's own page, to play offline.
         Err(error) => {
             let host = app.clone();
             let offline = tauri::async_runtime::spawn_blocking(move || open_offline_page(&host, None)).await.map(|r| r.is_ok()).unwrap_or(false);
-            SetupState { address: saved, error, offline }
+            Opened { setup: SetupState { address: saved, error, offline }, opened: offline }
         }
     }
 }
@@ -241,7 +285,7 @@ async fn open_saved(app: AppHandle, change: bool) -> SetupState {
 #[tauri::command]
 async fn connect(app: AppHandle, address: String) -> Result<(), String> {
     let url = normalize(&address)?;
-    let url = tauri::async_runtime::spawn_blocking(move || reachable(&url)).await.map_err(|e| e.to_string())??;
+    let url = tauri::async_runtime::spawn_blocking(move || reachable(&url, CHECK)).await.map_err(|e| e.to_string())??;
     app.state::<State>().settings.lock().unwrap().server = Some(url.as_str().trim_end_matches('/').to_string());
     save(&app);
     open_server(&app, &url);
@@ -311,7 +355,7 @@ async fn open_home(app: AppHandle, page: Webview, to: Option<String>) -> Result<
     let saved = app.state::<State>().settings.lock().unwrap().server.clone();
     match saved.as_deref().map(normalize) {
         Some(Ok(url)) => {
-            let url = tauri::async_runtime::spawn_blocking(move || reachable(&url)).await.map_err(|e| e.to_string())??;
+            let url = tauri::async_runtime::spawn_blocking(move || reachable(&url, CHECK)).await.map_err(|e| e.to_string())??;
             let target = if to.is_some() { url.join(&page_path(to)).map_err(|e| e.to_string())? } else { url };
             open_server(&app, &target);
         }
@@ -507,23 +551,36 @@ fn main() {
                 .ok()
                 .and_then(|text| serde_json::from_str(&text).ok())
                 .unwrap_or_default();
-            app.manage(State { settings: Mutex::new(settings), allowed: Mutex::new(HashSet::new()), nearby: Mutex::new(HashSet::new()) });
+            app.manage(State {
+                settings: Mutex::new(settings),
+                allowed: Mutex::new(HashSet::new()),
+                nearby: Mutex::new(HashSet::new()),
+                first_check: Mutex::new(None),
+            });
+            check_saved_server(&handle);
             logs::step(&handle, "starting the module and the host");
             module::Module::start(&handle, Kind::Module);
             module::Module::start(&handle, Kind::Host);
 
-            // The splash window first (like Discord): a new version installs right there, before
-            // the window opens; otherwise it shows the app starting until the page has loaded.
+            // The splash window first (like Discord), until the window's page has loaded. Right
+            // after an install or update it finishes that first (Python's bytecode); a new version
+            // found while it shows installs right there (updates::check_at_start).
             let updated = updates::opened(&handle);
             updates::open_splash(&handle, "Starting YTMP…");
             logs::step(&handle, "splash window made");
             tauri::async_runtime::spawn(async move {
-                // Just updated: no need to look again.
-                if updates::on() && updated.is_none() && updates::install_at_start(&handle).await {
-                    return;
+                let under = updated.clone().unwrap_or_default();
+                if module::needs_compiling(&handle) {
+                    let what = if updated.is_some() { "Finishing the update…" } else { "Getting YTMP ready…" };
+                    updates::set_splash(&handle, what, Some(0.0), &under);
+                    let (app, line) = (handle.clone(), under.clone());
+                    let _ = tauri::async_runtime::spawn_blocking(move || {
+                        module::compile(&app, |part| updates::set_splash(&app, what, Some(part), &line));
+                    })
+                    .await;
+                    logs::step(&handle, "Python's code compiled");
                 }
-                logs::step(&handle, "update check done");
-                updates::set_splash(&handle, "Starting YTMP…", None, updated.as_deref().unwrap_or(""));
+                updates::set_splash(&handle, "Starting YTMP…", None, &under);
                 let bridge = bridge_script(&handle);
                 let opened = frame::open(&handle, &bridge);
                 logs::step(&handle, "window made (hidden until its page loads)");
@@ -537,6 +594,11 @@ fn main() {
                         handle.dialog().message(format!("YTMP couldn't open its window: {e}")).title("YTMP").blocking_show();
                         handle.exit(1);
                     }
+                }
+                // Next to the window opening, not before it (just updated: no need to look again).
+                if updates::on() && updated.is_none() {
+                    updates::check_at_start(&handle).await;
+                    logs::step(&handle, "update check done");
                 }
                 if updates::on() {
                     updates::look_now_and_then(handle).await;

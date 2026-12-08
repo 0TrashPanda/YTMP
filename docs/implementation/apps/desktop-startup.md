@@ -114,3 +114,21 @@ Already fine, nothing to gain: the yt-dlp update check (after 60 s, in the backg
 late is offered instead of installed before the window). Then **D** if the setup page showing
 for a moment bothers you. **E** is cheap but only helps once per update. Leave **F**, **G** and
 **H**: the programs are already ready before the page needs them on a normal start.
+
+## Done (2026-12-09)
+
+- **A** ✅ The update check runs once the window is being made (`updates::check_at_start`). Found
+  while the splash window still shows: the window is held (`frame::hold`), the page stops
+  playing (`before_quit`), and it downloads and installs as before; found later: offered.
+- **B** ✅ The start waits at most 3 s for your server (`START_CHECK`); *Connect* still 8 s.
+  The update check's 6 s no longer holds up the window (A).
+- **C** ✅ `/health` tries with a 150 ms connect timeout, every 100 ms.
+- **D** ✅ (the safe half) Your server is asked as the app starts, next to everything else
+  (`check_saved_server`); the setup page only uses the answer, and the window doesn't show the
+  setup page unless it stays there. The setup page still loads first (a local file).
+- **E** ✅ not shipped precompiled: on the first start of a version, the splash window says
+  *Finishing the update…* (or *Getting YTMP ready…* after an install) with a progress bar while
+  `compileall -j 0` compiles the bundled Python into the cache (2.6 s measured on all cores,
+  8.8 s on one); a `compiled-<version>` file in the cache says it's done.
+
+Checked: `cargo check --all-targets` on Windows. Not yet run in the real app.
