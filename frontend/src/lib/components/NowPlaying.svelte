@@ -171,7 +171,7 @@
 	let showOutputs = $state(false);
 
 	/** The room's speakers and TVs that are on, and those this device plays the room on itself (Near this phone / computer). */
-	const activeOutputs = $derived(speakersPlaying(room.state, room.me));
+	const activeOutputs = $derived(speakersPlaying(room.state));
 	const playingOn = $derived(playingOnText(activeOutputs, player.enabled));
 
 	// Swipe down to close (phones): the player follows the finger, springs back when let go

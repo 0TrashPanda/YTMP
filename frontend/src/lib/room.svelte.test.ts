@@ -101,6 +101,19 @@ describe('RoomConnection', () => {
 		room.asking!.answer(false);
 	});
 
+	it('asks while a TV shows the party screen from a phone, though everyone else is my own device', () => {
+		const { room } = connected(true);
+		room.state!.participants[0].accountId = 'me';
+		room.state!.participants[1].accountId = 'me';
+		expect(room.onlyMyDevices).toBe(true);
+		// The phone casts the party screen to a TV near it: the TV joins as a screen and plays the music.
+		room.state!.participants.push({ id: 'tv', name: 'Woonkamer TV', isOwner: false, online: true, listening: true, screen: true, speakers: [], allow: [], deny: [], roleId: 'owner' } as unknown as RoomState['participants'][number]);
+		expect(room.onlyMyDevices).toBe(false);
+		void room.run({ kind: 'Pause' });
+		expect(room.asking?.command.kind).toBe('Pause');
+		room.asking!.answer(false);
+	});
+
 	it("doesn't show my own notice", () => {
 		const { room, socket } = connected(true);
 		socket.receive({ type: 'event', seq: 2, event: { kind: 'Notice', message: 'Anna paused', notFor: 'p1' } });

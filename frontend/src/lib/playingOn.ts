@@ -1,17 +1,23 @@
-// Where the room plays, as this device shows it: the full player's "Playing on …" line and the
-// player bar's Play on button (lit, with the speakers' names on a computer). Not "Not playing
-// here": that's about this device alone (docs/features/ui/player.md).
-import type { Participant, RoomState } from './protocol.gen';
+// The speakers and TVs that play the room, worked out in one place: the full player's "Playing
+// on …" line, the player bar's Play on button (lit, with their names on a computer), and
+// whether the room asks "… for everyone?" (room.svelte.ts onlyMyDevices). Each used to count
+// them itself and forgot some (docs/implementation/debugging.md#lessons).
+// "Not playing here" is not about this: it's about this device alone (docs/features/ui/player.md).
+import type { RoomState } from './protocol.gen';
 
 /**
- * The speakers and TVs the room plays on: the room's own that are on, those this device plays
- * the room on itself (*Near this phone* / *Near this computer*: [me]'s `speakers`), and TVs
- * showing the party screen, which plays the music too (a screen participant that listens).
+ * The speakers and TVs that play the room, for everyone near them: the room's own that are on
+ * (also showing the party screen), speakers anyone's phone or computer plays the room on
+ * (*Near this phone* / *Near this computer*: a participant's `speakers`), and TVs showing the
+ * party screen from a phone or computer (a screen participant that listens). Not phones and
+ * computers with Play here on: they play for one person.
  */
-export function speakersPlaying(state: RoomState | null | undefined, me: Participant | null | undefined): string[] {
+export function speakersPlaying(state: RoomState | null | undefined): string[] {
 	const names = (state?.outputs ?? []).filter((o) => o.active).map((o) => o.name);
-	const screens = (state?.participants ?? []).filter((p) => p.screen && p.online && p.listening).map((p) => p.name);
-	for (const name of [...(me?.speakers ?? []), ...screens]) if (!names.includes(name)) names.push(name);
+	const participants = state?.participants ?? [];
+	const near = participants.flatMap((p) => p.speakers);
+	const screens = participants.filter((p) => p.screen && p.online && p.listening).map((p) => p.name);
+	for (const name of [...near, ...screens]) if (!names.includes(name)) names.push(name);
 	return names;
 }
 

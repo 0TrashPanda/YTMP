@@ -74,7 +74,7 @@
 		[['?'], 'These shortcuts']
 	];
 	/** The speakers and TVs it plays on: the room's, and those this computer plays it on itself (Near this computer). */
-	const speakers = $derived(speakersPlaying(room.state, room.me));
+	const speakers = $derived(speakersPlaying(room.state));
 	const activeOutputs = $derived(speakers.length);
 
 	const current = $derived(room.state?.nowPlaying ?? null);
