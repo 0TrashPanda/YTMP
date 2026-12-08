@@ -82,6 +82,18 @@ is worth an extra download and which songs stay.
   song goes first.
 - A song that is already cached isn't fetched again. A fetch that fails leaves nothing behind
   (written to `….part`, renamed when complete).
+- **Songs YouTube won't give** ✅ (`SongCache.gaveUp`): when a fetch fails because YouTube said
+  so about the song itself (age-restricted, *Please sign in*, *Video unavailable*, private,
+  removed, members-only, not in this country, or *YouTube Music doesn't have that song* for a
+  Takeout lookup: `SongCache.lastsLong`, by its message), the song is remembered with when and
+  why (`unfetchable` in `index.json`, so it lasts past an app start). The background jobs
+  (extra downloads, the next song, playlists offline, your YouTube Music and Takeout) leave it
+  for 30 days (`GIVE_UP_MS`), then try once more. It's tried again at once when it plays here
+  after all (a stream lookup through `SongCache.streams` that works, `forgive`) or is fetched.
+  Asked for by hand (Download's *keep offline*, `fetch(asked = true)`) it's always tried. The
+  bot check (`SourceBlockedException`, "not a bot"), "try again later", no internet and errors
+  it doesn't know aren't remembered: those are tried again as before. Before this, the phone
+  tried the same age-restricted Takeout song every round for a week.
 - The phone caches in rooms it hosts **and** in rooms on a server it listens to: there the
   app's own player (`PlaybackService`) is the one playing, and fetches go through the phone's
   own YouTube lookup.
@@ -151,7 +163,8 @@ most 6, default one rule of 365 days and 5 plays; from before, `takeoutDays` and
 is looked up first (`songInfo`: `ytm.song`, for its title, length and cover; the Takeout entry
 has only an ID and title), then fetched like the others: 20 s apart, only into free room. A
 song that turns out not to be kept (an episode, too long) or can't be looked up is left out
-until the app restarts. Old histories have many songs YouTube no longer plays ("Video
+until the app restarts; one YouTube said is gone or won't give (above, `SongCache.gaveUp`) for
+30 days, also past a restart. Old histories have many songs YouTube no longer plays ("Video
 unavailable"), so after three failed lookups in a row it looks up a song YouTube answered for
 (this round, or one already cached): if that works the three were gone songs and it goes on;
 otherwise YouTube itself fails (a bot check, no internet) and the round stops (`error`, again in
@@ -183,7 +196,9 @@ playlists it knows (ID, title, author, cover, songs, when read, the library's so
 - **Fetching**: the kept, then the picked playlists' missing songs (`SongCache.wanted`), through
   `SongCache.fetch`, 10 s apart, behind `hold` (*Keep songs in the background*: Wi-Fi) and
   `fetchGate`. Before each: the kept songs (`keptSongs`) plus one song must fit in 90 % of the size,
-  else `waiting = "full"` with the playlist's name. Three failed fetches in a row end the round.
+  else `waiting = "full"` with the playlist's name. Three failed fetches in a row end the round
+  (no internet, the bot check); songs YouTube won't give ([above](#filling-it), `gaveUp`) don't
+  count, and are skipped in the rounds after.
 - **Keeping**: `SongCache.kept` is `keptSongs`: `trim` removes them last (after every other song),
   `clear` leaves them (turning the cache off removes them too).
 - **Complete**: a playlist read, not too long, with every song `SongCache.here` (cached, or in

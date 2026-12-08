@@ -225,7 +225,9 @@ phones, and your phone only gives its songs to you.
     doing: downloading (how many of how many are kept), all kept, or **paused and why** (waiting
     for Wi-Fi, the cache is full, YouTube didn't answer and what it said) **and until when**, with
     **Retry now**. Songs YouTube doesn't have any more ("Video unavailable", common in an old
-    history) are skipped, and it says how many. Plain YouTube is left out,
+    history) or won't give (age-restricted, "Please sign in") are skipped, and it says how many.
+    Like everywhere in the song cache, such a song isn't tried again for a month, also after the
+    app restarts, unless it plays fine in a room before then. Plain YouTube is left out,
     and a play is any start (Takeout doesn't say how long you listened). Plays from the last 90
     days count like plays here too. Works without signing in.
   - They're **ordinary cached songs**: they go like any other when the cache is full. Only free

@@ -235,4 +235,52 @@ class CachePrefillTest {
         eventually { !prefill.busy && prefill.waiting == null }
         assertEquals(null, prefill.error)
     }
+
+    // The phone's logs: Takeout songs YouTube Music doesn't have looked up again at every app start,
+    // and an age-restricted one fetched again every round.
+    @Test
+    fun `Takeout songs YouTube won't give are remembered past an app start`() = runBlocking {
+        val tries = CopyOnWriteArrayList<String>()
+        val youtube = object : StreamResolver, AudioFiles {
+            override suspend fun resolveStream(songId: String) = resolve(songId).url
+            override suspend fun resolve(songId: String) = ResolvedStream("https://youtube.example/$songId", null)
+            override suspend fun download(songId: String, to: File, started: (type: String, size: Long?) -> Unit): String {
+                tries += songId
+                if (songId == "ytm:age00000000") throw SourceException("Sign in to confirm your age. This video may be inappropriate for some users.")
+                to.writeBytes(ByteArray(50_000) { i -> if (i in 4..7) "ftyp"[i - 4].code.toByte() else i.toByte() })
+                return SongFiles.MP4
+            }
+        }
+        val ids = listOf("first000000", "age00000000", "gone0000000", "last0000000")
+        val lookups = CopyOnWriteArrayList<String>()
+        val takeout = takeoutOf(*ids.toTypedArray())
+        fun start(): Pair<SongCache, CachePrefill> {
+            val cache = SongCache(dir, 10_000_000, youtube, youtube, scope, coverOf = { null }, clock = { now }, fetchDelayMs = 0, zone = zone)
+            val prefill = CachePrefill(
+                cache, { emptyList() }, { emptyList() }, { false }, scope, takeout = takeout,
+                songInfo = { id -> lookups += id; if (id == "gone0000000") throw SourceException("YouTube Music doesn't have that song") else song(id) },
+                clock = { now }, zone = zone, gapMs = 0, retryMs = 60_000, intervalMs = 60_000,
+            )
+            prefill.set(liked = 0, fromHistory = false, fromTakeout = true, takeoutRules = listOf(TakeoutRule(365, 1)))
+            return cache to prefill
+        }
+        val (cache, prefill) = start()
+        eventually { cache.has("ytm:last0000000") }
+        eventually { !prefill.busy }
+        assertEquals(setOf("ytm:first000000", "ytm:age00000000", "ytm:last0000000"), tries.toSet())
+        assertEquals(3, tries.size)
+        assertEquals(ids.toSet(), lookups.toSet())
+        assertEquals(4, lookups.size)
+        assertEquals(2, prefill.takeoutGone)
+        cache.saveNow()
+
+        // The app starts again: neither is looked up or fetched, and they're still counted as skipped.
+        val (cache2, prefill2) = start()
+        eventually { !prefill2.busy && prefill2.nextAt != null }
+        assertEquals(3, tries.size)
+        assertEquals(4, lookups.size)
+        assertEquals(2, prefill2.takeoutGone)
+        assertEquals(2, prefill2.takeoutOf)
+        assertTrue(cache2.gaveUp("ytm:gone0000000"))
+    }
 }
