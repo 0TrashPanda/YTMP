@@ -191,10 +191,13 @@ class TrustedAuthServers(
             connection.connectTimeout = 10_000
             connection.readTimeout = 120_000
             connection.setRequestProperty("Authorization", "Bearer $token")
+            // Tens of MB of JSON: gzipped (also from Android, which only unpacks it itself when
+            // the header isn't set here) and read while it comes, not into one string first.
+            connection.setRequestProperty("Accept-Encoding", "gzip")
             try {
                 if (connection.responseCode == HttpURLConnection.HTTP_NOT_MODIFIED) return@runCatching GraphCopyAnswer.Unchanged
                 if (connection.responseCode != 200) throw SourceException("$url answered ${connection.responseCode}")
-                GraphCopyAnswer.New(connection.inputStream.bufferedReader().use { ProtocolJson.decodeFromString(GraphFull.serializer(), it.readText()) })
+                GraphCopyAnswer.New(decodeJsonStream(GraphFull.serializer(), connection.inputStream, connection.contentEncoding))
             } finally {
                 connection.disconnect()
             }

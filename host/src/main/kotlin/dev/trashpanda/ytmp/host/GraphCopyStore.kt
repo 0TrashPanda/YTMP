@@ -10,7 +10,9 @@ import dev.trashpanda.ytmp.protocol.ProtocolJson
 import dev.trashpanda.ytmp.protocol.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import dev.trashpanda.ytmp.protocol.ErrorCode
@@ -179,8 +181,21 @@ class GraphCopyStore(
         }
     }
 
-    /** Makes the copy again. False when it's off or the server couldn't be asked (the old copy stays). */
+    /** The refresh under way: another one asked meanwhile waits for it (a start asks up to three times at once). */
+    private var running: Deferred<Result<Boolean>>? = null
+
+    /**
+     * Makes the copy again. False when it's off or the server couldn't be asked (the old copy stays).
+     * One at a time: asked again while it's being made, this waits for that one.
+     */
     suspend fun refresh(): Boolean {
+        val refresh = synchronized(this) {
+            running?.takeIf { it.isActive } ?: scope.async { runCatching { makeAgain() } }.also { running = it }
+        }
+        return refresh.await().getOrThrow()
+    }
+
+    private suspend fun makeAgain(): Boolean {
         if (!enabled) return false
         val answer = fetch(index()?.graph?.version?.takeIf { it.isNotEmpty() }) ?: return false
         val graph = when (answer) {

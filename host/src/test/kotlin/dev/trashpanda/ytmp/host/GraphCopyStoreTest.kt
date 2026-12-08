@@ -8,6 +8,10 @@ import dev.trashpanda.ytmp.protocol.GraphFullNode
 import dev.trashpanda.ytmp.protocol.GraphTuning
 import dev.trashpanda.ytmp.protocol.HistoryRadio
 import dev.trashpanda.ytmp.protocol.Song
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import kotlin.test.Test
@@ -70,5 +74,22 @@ class GraphCopyStoreTest {
         assertTrue(store.refresh())
         assertEquals(listOf(null, "1:10/ALL|7"), asked)
         assertEquals(listOf("ytm:c", "ytm:b"), store.similar("ytm:a").map { it.id })
+    }
+
+    @Test
+    fun `refreshes asked for at once share one download`() = runTest {
+        val file = Files.createTempDirectory("ytmp").resolve("graph-copy.json").toFile()
+        val served = CompletableDeferred<GraphCopyAnswer>()
+        var asked = 0
+        val store = GraphCopyStore(file, this, { emptyList() }, { _ -> asked++; served.await() }, clock = { now })
+        // A start asks three times within seconds (the hourly check, the new login, the window).
+        val all = List(3) { async { store.refresh() } }
+        runCurrent()
+        served.complete(GraphCopyAnswer.New(graph))
+        assertEquals(listOf(true, true, true), all.awaitAll())
+        assertEquals(1, asked)
+        // Done: the next one asks again.
+        assertTrue(store.refresh())
+        assertEquals(2, asked)
     }
 }

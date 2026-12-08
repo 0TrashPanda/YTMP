@@ -1,13 +1,18 @@
 package dev.trashpanda.ytmp.desktop
 
 import dev.trashpanda.ytmp.host.GraphCopyAnswer
+import dev.trashpanda.ytmp.host.decodeJsonStream
 import dev.trashpanda.ytmp.protocol.GenreAnswer
 import dev.trashpanda.ytmp.protocol.GenreExchange
 import dev.trashpanda.ytmp.protocol.GraphFull
 import dev.trashpanda.ytmp.protocol.ProtocolJson
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
-import io.ktor.client.request.get
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.utils.io.jvm.javaio.toInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -56,15 +61,20 @@ class DesktopAccount(private val file: File, private val http: HttpClient) {
     suspend fun graph(known: String?): GraphCopyAnswer? {
         val me = current() ?: return null
         return runCatching {
-            val response = http.get("${me.server}/api/auth/graph") {
+            http.prepareGet("${me.server}/api/auth/graph") {
                 header(HttpHeaders.Authorization, "Bearer ${me.token}")
+                // Tens of MB of JSON: gzipped, and read while it comes in (not into one string first).
+                header(HttpHeaders.AcceptEncoding, "gzip")
                 known?.let { parameter("known", it) }
-                timeout { requestTimeoutMillis = 120_000; socketTimeoutMillis = 120_000 }
-            }
-            when (response.status) {
-                HttpStatusCode.NotModified -> GraphCopyAnswer.Unchanged
-                HttpStatusCode.OK -> GraphCopyAnswer.New(ProtocolJson.decodeFromString(GraphFull.serializer(), response.bodyAsText()))
-                else -> throw IllegalStateException("${me.server} answered ${response.status.value}")
+                timeout { requestTimeoutMillis = 300_000; socketTimeoutMillis = 120_000 }
+            }.execute { response ->
+                when (response.status) {
+                    HttpStatusCode.NotModified -> GraphCopyAnswer.Unchanged
+                    HttpStatusCode.OK -> withContext(Dispatchers.IO) {
+                        GraphCopyAnswer.New(decodeJsonStream(GraphFull.serializer(), response.bodyAsChannel().toInputStream(), response.headers[HttpHeaders.ContentEncoding]))
+                    }
+                    else -> throw IllegalStateException("${me.server} answered ${response.status.value}")
+                }
             }
         }.onFailure { log.info("No copy of the song graph: {}", it.message) }.getOrNull()
     }
