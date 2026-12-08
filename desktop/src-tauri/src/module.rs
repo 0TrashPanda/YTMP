@@ -5,16 +5,17 @@
 //! the app ([module_request], the `ytmphost` protocol): WebKitGTK won't let an https page fetch
 //! http://127.0.0.1, and the page never sees the ports or the keys.
 
-use std::fs::File;
 use std::io::Read;
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
+
+use crate::logs::{self, Log};
 
 /// Which program: the module or the host.
 #[derive(Clone, Copy, PartialEq)]
@@ -96,10 +97,8 @@ impl Module {
         let app = app.clone();
         std::thread::spawn(move || {
             let module = app.state::<Sidecars>().inner().of(kind);
-            let log_dir = app.path().app_log_dir().unwrap_or_else(|_| std::env::temp_dir());
-            let _ = std::fs::create_dir_all(&log_dir);
-            let log = log_dir.join(if kind == Kind::Module { "module.log" } else { "host.log" });
-            let _ = File::create(&log); // a fresh log per start of the app
+            let log = Log::new(logs::dir(&app), if kind == Kind::Module { "module" } else { "host" });
+            log.note(&format!("YTMP {} started", app.package_info().version));
             let mut wait = Duration::from_secs(1);
             while !module.stopping.load(Ordering::SeqCst) {
                 let started = Instant::now();
@@ -113,7 +112,10 @@ impl Module {
                         }
                         *module.child.lock().unwrap() = Some(child);
                     }
-                    Err(e) => eprintln!("{}: can't start it: {e}", module.name()),
+                    Err(e) => {
+                        eprintln!("{}: can't start it: {e}", module.name());
+                        log.note(&format!("can't start it: {e}"));
+                    }
                 }
                 module.wait_ready();
                 // Watch it; when it stops on its own, start it again (a little later each time).
@@ -134,6 +136,7 @@ impl Module {
                 }
                 wait = if started.elapsed() > Duration::from_secs(60) { Duration::from_secs(1) } else { (wait * 2).min(Duration::from_secs(30)) };
                 eprintln!("{} stopped, starting it again in {} s", module.name(), wait.as_secs());
+                log.note(&format!("stopped, starting it again in {} s", wait.as_secs()));
                 std::thread::sleep(wait);
             }
         });
@@ -147,15 +150,15 @@ impl Module {
         }
     }
 
-    fn spawn(&self, app: &AppHandle, log: &PathBuf) -> std::io::Result<Child> {
+    fn spawn(&self, app: &AppHandle, log: &Arc<Log>) -> std::io::Result<Child> {
         let mut command = match self.kind {
             Kind::Module => self.module_command(app),
             Kind::Host => self.host_command(app),
         };
         command
             .stdin(Stdio::null())
-            .stdout(File::options().append(true).open(log)?)
-            .stderr(File::options().append(true).open(log)?);
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -170,7 +173,14 @@ impl Module {
                 Ok(())
             });
         }
-        command.spawn()
+        let mut child = command.spawn()?;
+        if let Some(out) = child.stdout.take() {
+            log.follow(out);
+        }
+        if let Some(err) = child.stderr.take() {
+            log.follow(err);
+        }
+        Ok(child)
     }
 
     /// This computer's host (desktop/host/): the app's Java runtime, its music and cache in the

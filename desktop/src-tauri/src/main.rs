@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod frame;
+mod logs;
 #[cfg(windows)]
 mod media;
 mod module;
@@ -339,41 +340,34 @@ async fn pick_folder(app: AppHandle) -> Option<String> {
         .map(|path| path.to_string_lossy().into_owned())
 }
 
-/// The logs of this start of the app (module.rs: `host.log`, `module.log`), in the app's log folder.
-fn log_dir(app: &AppHandle) -> PathBuf {
-    app.path().app_log_dir().unwrap_or_else(|_| std::env::temp_dir())
-}
-
 /// Settings → App → *Open logs folder*: the log folder in the system's file manager.
 #[tauri::command]
 fn open_logs(app: AppHandle) -> Result<(), String> {
-    let dir = log_dir(&app);
+    let dir = logs::dir(&app);
     let _ = std::fs::create_dir_all(&dir);
     app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
-/// A log longer than this: only its end is copied (the clipboard and a chat take that much).
+/// Of each program's logs only the last this much is copied (the clipboard and a chat take that much).
 const COPIED_LOG_BYTES: usize = 2 * 1024 * 1024;
 
-/// Settings → App → *Copy logs*: the app's version and this start's logs as text, for the window
-/// to put on the clipboard. Song names and requests, no passwords or sign-ins.
+/// Settings → App → *Copy logs*: the app's version and the end of the host's and the module's
+/// logs (logs.rs) as text, for the window to put on the clipboard. Song names and requests, no
+/// passwords or sign-ins.
 #[tauri::command]
 fn read_logs(app: AppHandle) -> String {
-    let dir = log_dir(&app);
+    let dir = logs::dir(&app);
     let mut text = format!("YTMP {} ({})
 ", app.package_info().version, if cfg!(windows) { "Windows" } else { "Linux" });
-    for name in ["host.log", "module.log"] {
-        let Ok(bytes) = std::fs::read(dir.join(name)) else {
-            text.push_str(&format!("
+    for name in ["host", "module"] {
+        match logs::read_end(&dir, name, COPIED_LOG_BYTES) {
+            Some(log) => text.push_str(&format!("
+===== {name} =====
+{log}")),
+            None => text.push_str(&format!("
 ===== {name}: none =====
-"));
-            continue;
-        };
-        let start = bytes.len().saturating_sub(COPIED_LOG_BYTES);
-        text.push_str(&format!("
-===== {name}{} =====
-", if start > 0 { " (its end)" } else { "" }));
-        text.push_str(&String::from_utf8_lossy(&bytes[start..]));
+")),
+        }
     }
     text
 }

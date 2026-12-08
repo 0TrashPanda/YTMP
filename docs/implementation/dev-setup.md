@@ -109,7 +109,7 @@ tools/          smoke-test.py (checks a running phone or server), chrome90-test.
 | YTM region | Server settings `language` and `location`. Default: **English**, **Belgium** (`language = "en"`, `location = "BE"`). |
 | Song cache | Server 5 GB, phone 1 GB by default, configurable. See [song-cache](sources/song-cache.md) |
 | Phone hosting | A foreground service with a "YTMP is hosting" notification, so Android doesn't kill the host |
-| Logging | Plain log files with limits (server: 14 days / 100 MB, app: 7 days / 20 MB), no external crash reporting. See [server admin](../features/accounts/server-admin.md#logs-) and [Android app](apps/android-app.md#logs-) |
+| Logging | Plain log files with limits (server: 14 days / 100 MB, Android and desktop app: 7 days / 20 MB), no external crash reporting. See [server admin](../features/accounts/server-admin.md#logs-), [Android app](apps/android-app.md#logs-) and [desktop app](apps/desktop-app.md#logs-) |
 
 ## Releases
 

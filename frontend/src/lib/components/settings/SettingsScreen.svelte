@@ -169,7 +169,7 @@
 		showTitleBar = on;
 		desktop?.showTitleBar?.(on).catch(() => (showTitleBar = !on));
 	}
-	/** *Copy logs* in the desktop app: this start's logs on the clipboard, to paste where you need them. */
+	/** *Copy logs* in the desktop app: the end of its logs on the clipboard, to paste where you need them. */
 	async function copyDesktopLogs() {
 		try {
 			const text = await desktop!.readLogs!();

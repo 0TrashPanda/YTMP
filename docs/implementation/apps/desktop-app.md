@@ -71,16 +71,16 @@ Windows check below).
   stops (1 s, then longer up to 30 s), and stops it with the app, also when the app is killed
   or crashes: on Linux with `PR_SET_PDEATHSIG`, on Windows by putting it in a job object with
   *kill on job close* (the app holds the job's only handle, so Windows ends the module, and
-  the Deno it starts, when the app ends however it ends). Its output goes to `module.log` in
-  the app's log folder.
+  the Deno it starts, when the app ends however it ends). Its output goes to the module's log
+  (`logs.rs`, see *Logs* below).
 - ✅ **The page reaches the module through the shell**, not with `fetch`: WebKitGTK blocks an
   https page from fetching `http://127.0.0.1` (mixed content; "Load failed", the request
   never leaves; seen in the Linux check below), and Chrome's loopback exception doesn't
   exist there. An **initialization script** the shell runs on every page sets
   `window.YtmpDesktop = { version, platform, moduleRequest(path), changeServer(), updates, checkUpdates(quiet), askBeforeUpdating(on), showTitleBar(on), onQuit(handler), autoplay, openLogs(), readLogs() }`
   (`updates`: the build looks for new versions, so *Settings → App* says so; missing before
-  0.45; `openLogs`/`readLogs` for *Settings → App → Logs*: the app's log folder with `host.log`
-  and `module.log`, opened with the opener plugin, or their text (the last 2 MB of each) for the
+  0.45; `openLogs`/`readLogs` for *Settings → App → Logs*: the app's log folder, opened with the
+  opener plugin, or the logs' text (the last 2 MB of the host's and of the module's) for the
   clipboard; missing before 0.51); `moduleRequest` is a Tauri command
   that forwards the request to the module with its key and answers `{ status, body }`. The
   page never sees the module's port or key. The server's origin gets a Tauri capability for
@@ -119,7 +119,7 @@ your server), `HostKind.COMPUTER`.
   answer in memory, the player asks on.
 - **Started and watched like the module** (`module.rs`: `Sidecars`, `Kind::Host`): restarted
   when it stops, in the same kind of job object on Windows (`PR_SET_PDEATHSIG` on Linux), so
-  it ends with the app. Its output goes to `host.log` in the app's log folder. Env:
+  it ends with the app. Its output goes to the host's log (`logs.rs`). Env:
   `YTMP_HOST_PORT`, `YTMP_HOST_KEY`, `YTMP_HOST_DIR` (the data folder's `host/`),
   `YTMP_HOST_WINDOW_BASE`, `YTMP_MODULE_URL`/`YTMP_MODULE_KEY` (YouTube through the module,
   `RemoteSourceModule`, moved from `server/` to `host/` for this), `YTMP_DEVICE`.
@@ -371,6 +371,19 @@ devices, and without the phone announcing itself all the time.
   push others out), else `SongCache.take` (kept like a fetched song; MP3, FLAC and Ogg are
   recognised too, for a phone's own files; not audio: dropped). The window shows the progress.
 - **Not tried yet** with a real phone: the phone part needs a new release on it.
+
+## Logs ✅
+
+`logs.rs`: the host's and the module's output (stdout and stderr, piped through the app line
+by line) go to a file per program per day in the app's log folder (`app_log_dir`):
+`host-2026-12-08.log`, `module-2026-12-08.log`, and `host-2026-12-08-2.log` and on when a
+day's file passes 2 MB. A start of the app, a program that stops and is started again, and
+one that can't start add a `-----` line of the app's own. Files last written more than 7 days
+ago go, and the oldest go first while all of them are over 20 MB (as on Android): when a file
+opens (a start, a new day, a new part). *Copy logs* takes the last 2 MB of each program's
+logs, over as many files as that takes. Up to 0.60.2 each start emptied `host.log` and
+`module.log` (a problem from before a restart was gone); the first start after it removes
+those two.
 
 ## Why Tauri
 

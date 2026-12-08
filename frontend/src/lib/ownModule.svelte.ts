@@ -97,7 +97,7 @@ export interface DesktopApp {
 	pickFolder?: () => Promise<string | null>;
 	/** The app's log folder in the system's file manager (absent before 0.51). */
 	openLogs?: () => Promise<void>;
-	/** The app's version and this start's logs (its host, its module), as text to copy. */
+	/** The app's version and the end of its logs (its host, its module), as text to copy. */
 	readLogs?: () => Promise<string>;
 	/**
 	 * Looks for a new version now: true when there is one (newer apps offer it in a dialog right

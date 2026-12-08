@@ -5490,6 +5490,7 @@ dependencies = [
 name = "ytmp-desktop"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "getrandom 0.3.4",
  "gtk",
  "libc",
