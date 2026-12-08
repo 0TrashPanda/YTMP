@@ -57,6 +57,19 @@ broken song. Checked on the emulator: Wi-Fi off a second into loading (to slowed
 then no network for 15 s, then Wi-Fi again: the song waited, went on loading where it broke
 off, loaded whole and played, without a player error or a reload.
 
+**Player errors that aren't the source's** (`recoversInPlace`): the fallback to the next
+source (the song cache → direct → looked up on this phone → through the host) is for errors
+of the source: a missing or unreadable file, a refused link, a file that doesn't parse or
+decode, and errors nobody knows (`ERROR_CODE_UNSPECIFIED`). Errors of the player or the phone
+say nothing about the source: a timeout in the player itself (`ERROR_CODE_TIMEOUT`: releasing
+it, its foreground mode), a failed check in the player, the decoder or audio output being busy
+or taken back (`DECODER_INIT/QUERY_FAILED`, `DECODING_RESOURCES_RECLAIMED`, `AUDIO_TRACK_*`).
+Those load the song again from the same source where the room is now, up to 2 times per song;
+after that the fallback comes anyway. Before, any error was taken as "this source doesn't
+play": on 0.60.1 a phone that lost its network and stopped its player service got
+*"Player release timed out"* and moved its song from the song cache to direct. The service
+also lets go of the player before releasing it now, so an error from releasing reaches nobody.
+
 **The song that plays stays loaded** (`keepsLoaded`): an item that plays isn't loaded again
 because the song cache now has it, or because its own link is about to expire and is looked
 up again (that used to pause it). A new song plays from the cache; a song that failed, or a new
