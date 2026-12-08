@@ -604,6 +604,9 @@ class WebPlayer implements RoomPlayer {
 		if (!on) {
 			session.metadata = null;
 			session.playbackState = 'none';
+		} else {
+			// Listening here again on the same song: sync only shows a song when it loads a new one.
+			this.showMetadata();
 		}
 	}
 

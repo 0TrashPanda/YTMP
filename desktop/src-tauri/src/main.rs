@@ -5,7 +5,6 @@
 
 mod frame;
 mod logs;
-#[cfg(windows)]
 mod media;
 mod module;
 mod updates;
@@ -318,15 +317,12 @@ async fn open_home(app: AppHandle, page: Webview, to: Option<String>) -> Result<
     Ok(())
 }
 
-/// The page's Media Session changed: on Windows the app shows it (media.rs); elsewhere the web view does that itself.
+/// The page's Media Session changed: the app shows it in the system's media controls (media.rs).
 #[tauri::command]
 fn media_update(app: AppHandle, update: serde_json::Value) {
-    #[cfg(windows)]
     if let Ok(update) = serde_json::from_value(update) {
         media::update(&app, update);
     }
-    #[cfg(not(windows))]
-    let _ = (app, update);
 }
 
 /// *Add folder* for the music on this computer: the system's folder picker.
@@ -401,18 +397,15 @@ fn host_request(app: &AppHandle, request: tauri::http::Request<Vec<u8>>) -> taur
     response.body(body).unwrap_or_default()
 }
 
-/// window.YtmpDesktop for the web app (frontend/src/lib/ownModule.svelte.ts, native.ts), and on
-/// Windows the Media Session passed to the app (media.rs).
+/// window.YtmpDesktop for the web app (frontend/src/lib/ownModule.svelte.ts, native.ts), and the
+/// app's own Media Session for the page (media.rs).
 fn bridge_script(app: &AppHandle) -> String {
     let version = app.package_info().version.to_string();
     let platform = if cfg!(windows) { "windows" } else { "linux" };
     let updates = updates::on();
     let (device_id, device_secret) = device(app);
     let host = HOST_BASE.trim_end_matches('/');
-    #[cfg(windows)]
     let media = media::SCRIPT;
-    #[cfg(not(windows))]
-    let media = "";
     format!(
         r#"(() => {{
   if (!/^https?:$/.test(location.protocol)) return;
@@ -520,10 +513,7 @@ fn main() {
                 updates::set_splash(&handle, "Starting YTMP…", None, updated.as_deref().unwrap_or(""));
                 let bridge = bridge_script(&handle);
                 match frame::open(&handle, &bridge) {
-                    #[cfg(windows)]
                     Ok(window) => media::setup(&handle, &window),
-                    #[cfg(not(windows))]
-                    Ok(_) => {}
                     Err(e) => {
                         eprintln!("window: {e}");
                         handle.dialog().message(format!("YTMP couldn't open its window: {e}")).title("YTMP").blocking_show();

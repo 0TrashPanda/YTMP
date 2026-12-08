@@ -33,7 +33,10 @@ strip = true
 libc = "0.2"
 # The title bar's web view keeps its height on Linux (frame.rs, pin_title_bar).
 gtk = "0.18"
+# The app's own MPRIS player (media.rs); zbus, so no libdbus to build or bundle.
+souvlaki = { version = "=0.9.3", default-features = false, features = ["use_zbus"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
+# Windows' media controls (media.rs).
 souvlaki = { version = "=0.9.3", default-features = false }

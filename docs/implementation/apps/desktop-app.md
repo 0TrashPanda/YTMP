@@ -453,22 +453,35 @@ How:
 
 ## Media keys
 
-The web app already sets the Media Session API (title, art, play/pause/next/previous).
+The web app sets the Media Session API (title, artist, album, art, play/pause/next/previous,
+seek) while it plays here (`frontend/src/lib/player.svelte.ts`, `setMediaKeys`). Up to 0.60.2
+stopping and starting listening here on the same song left the controls without the song
+until the next one (on every system, browsers too): `setMediaKeys(true)` now shows it.
 
-- ✅ **Windows**: WebView2 passes the Media Session to Windows' media controls itself, but
-  Windows then names the player *msedgewebview2.exe* and leaves the album out (seen in the
-  Windows check). So WebView2's own is off (`--disable-features=…,HardwareMediaKeyHandling`,
-  next to Tauri's default flags it replaces), the initialization script passes the page's
-  Media Session (metadata, `playbackState`, `setPositionState`, only when they change) to the
-  app's `media_update` command, and the app shows it in Windows' media controls as itself
-  (`desktop/src-tauri/src/media.rs`, the `souvlaki` crate on the window's HWND). Play, Pause,
-  Next, Previous and seeking there call the page's Media Session handlers
-  (`window.__ytmpMediaAction`). The web app doesn't know; it uses the Media Session API as
-  in a browser.
-- **Linux**: WebKitGTK does MPRIS itself (checked with 2.54): title, artist, album and
-  length show in the desktop's media widget, and Pause, Play and Next over MPRIS reach the
-  page's Media Session handlers. Still to check with the AppImage's own (older) WebKitGTK; if
-  that lacks it, the shell does MPRIS itself (the `souvlaki` crate), fed by the page over IPC.
+The app shows it in the system's media controls itself, on both systems
+(`desktop/src-tauri/src/media.rs`, the `souvlaki` crate), not the web views':
+
+- **The page's Media Session is the app's**: the initialization script gives the page a
+  `navigator.mediaSession` of its own (and `MediaMetadata` where the web view has none), which
+  passes metadata, `playbackState` and `setPositionState` (only when they change) to the app's
+  `media_update` command. Play, Pause, Next, Previous and seeking in the system's controls call
+  the page's handlers (`window.__ytmpMediaAction`); *Raise* (KDE, some widgets) brings the window
+  up. The web view's own Media Session never hears of it. The web app doesn't know; it uses the
+  Media Session API as in a browser.
+- ✅ **Windows**: Windows' media controls (media keys, the volume flyout, the lock screen) on
+  the window's HWND, named YTMP. WebView2's own is off
+  (`--disable-features=…,HardwareMediaKeyHandling`, next to Tauri's default flags it replaces):
+  Windows named it *msedgewebview2.exe* and left the album out (seen in the Windows check).
+- **Linux** (after 0.60.2, still to be checked on Linux): an MPRIS player on the session bus,
+  `org.mpris.MediaPlayer2.ytmp`, named YTMP (souvlaki's `zbus` backend: plain Rust, no libdbus
+  to build or bundle). Up to 0.60.2 the app left this to WebKitGTK's own MPRIS, which worked in
+  a throwaway window on Arch's WebKitGTK 2.54, but in the real app the desktop's media widget
+  showed no song and its buttons did nothing (Dec 2026). The real app differs from that
+  window: the AppImage carries Ubuntu 22.04's WebKitGTK (the build runs there, `release.yml`),
+  never checked, and the window holds two web views with the page from a server. Which one it
+  was needs a Linux run; the app's own player takes WebKitGTK out of it either way, as on
+  Windows.
+  Without a session bus (no desktop) the controls do nothing and the app goes on.
 
 ## Packaging, updates and releases
 
@@ -572,7 +585,7 @@ local YTMP server and module:
 | Playing a song | The module's direct YouTube link (M4A) plays, time runs on |
 | Module from an `http://` page | `fetch` to `http://127.0.0.1` works |
 | Module from an `https://` page | **Blocked** (mixed content), never reaches the module; through a Tauri command it works, so the shell forwards them (see Shape) |
-| Media keys | MPRIS player with the Media Session's title/artist/album/length; Pause, Play, Next reach the page |
+| Media keys | MPRIS player with the Media Session's title/artist/album/length; Pause, Play, Next reach the page (not so in the real app → the app's own, see Media keys) |
 | BotGuard | In a hidden window on `https://www.youtube.com/robots.txt` (YouTube's origin, a tiny page) with `botguard.html`'s script: snapshot in 0.27 s, Google gave an integrity token (12 h), minter started and made a 128-character token. Not yet tried in a real lookup |
 | Tauri IPC from a server page | Needs the origin in a capability and the app's commands in an app manifest (`tauri_build::AppManifest`) |
 
