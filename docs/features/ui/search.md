@@ -32,7 +32,9 @@ searches.
 
 Like YouTube Music, **chips** above the results pick what to search for ✅: **All**,
 **Library** (only your own library, see below), **Songs**, **Videos**, **Albums**, **Artists**, **Community playlists** and **Featured
-playlists** (YouTube Music's own). *All* shows the **top result** as a big card, then a few
+playlists** (YouTube Music's own). *All* shows the **top result** as a big card (with the menu it has elsewhere: hold it,
+right-click it or its ⋮; a song's menu, or an album's, artist's, playlist's or podcast's
+[card menu](menus.md#card-menu-)), then a few
 of each kind, each with **More** (which picks that chip). The chip stays as picked for
 the next search. Songs and videos play like songs (tap = add to queue); albums, artists and
 playlists open their page. **Podcasts** and **Episodes** have chips too (see below);

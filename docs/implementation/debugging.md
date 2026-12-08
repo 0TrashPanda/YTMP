@@ -140,6 +140,16 @@ What earlier bugs taught, so they aren't learned twice.
   Patches that wrap what's there must keep the original, so running them twice is harmless
   (`core.py`'s ytmusicapi patch now does). Tests for fallbacks check that real work still
   succeeds afterwards.
+- **A card drawn on its own misses what the shared card does** (Dec 2026). Search's top
+  result is a big card of its own (`SearchResults.svelte`), not a `CardGrid` card; it took the
+  card's look and *open* but handled holding and right-clicking only for songs, so holding an
+  artist, album, playlist or podcast on top did nothing on a phone, while the same artist a
+  little lower (a `CardGrid` card) opened its menu.
+  *Lessons:* a component that draws an item its own way takes all of the item's actions from
+  the shared code (`itemCard`'s `menu`), and its type requires them (`top()` must return a
+  `menu` for every kind). For browser checks: desktop Chromium never sends `contextmenu` for an
+  emulated long touch (CDP touch events, `synthesizeTapGesture`), which Android does; send
+  `contextmenu` yourself after holding the touch ~500 ms, then cancel the touch (no click).
 
 ## Sources
 
