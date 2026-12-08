@@ -140,6 +140,17 @@ What earlier bugs taught, so they aren't learned twice.
   Patches that wrap what's there must keep the original, so running them twice is harmless
   (`core.py`'s ytmusicapi patch now does). Tests for fallbacks check that real work still
   succeeds afterwards.
+- **A ticked box for a speaker that didn't switch on** (Dec 2026). In *Play on*, a speaker
+  or TV that couldn't be reached stayed ticked after the error. Svelte only writes
+  `checked={x}` when `x` changes, and a failed switch leaves `x` as it was, so the box kept
+  showing the click. *Lessons:* a checkbox whose change runs somewhere else (the room, the
+  computer's host) goes through `settle()` (`frontend/src/lib/settle.ts`), which shows the
+  real state once it's done. The `Switch` in Settings draws itself from its value and doesn't
+  have this problem.
+- **"Not playing here" while it played on a speaker near the computer** (Dec 2026). The
+  player bar and the full player only counted the room's own speakers, not those this device
+  plays the room on itself (its participant's `speakers`). *Lessons:* where the music plays
+  comes from one place (`frontend/src/lib/playingOn.ts`).
 
 ## Sources
 

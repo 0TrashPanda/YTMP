@@ -19,6 +19,7 @@
 	import type { RoomPlayer } from '../player.svelte';
 	import type { RoomConnection } from '../room.svelte';
 	import { saved } from '../storage';
+	import { settle } from '../settle';
 	import Icon from './Icon.svelte';
 	import NumberField from './NumberField.svelte';
 
@@ -37,6 +38,7 @@
 		if (error && !room.wasNoticed(error)) onToast(error.message);
 		else if (active && !screen) rememberOutput(outputId);
 	}
+
 
 	function setVolume(outputId: string, volume: number) {
 		room.run({ kind: 'SetOutputVolume', outputId, volume });
@@ -84,10 +86,17 @@
 	const canPlayNear = !!nativeBridge?.playNearby || onDesktop;
 	/** The party screen on a TV: the phone app and the desktop app show it. */
 	const canShowScreen = !!nativeBridge?.showCastScreen || onDesktop;
+	/** Desktop: the host answered once (until then, "no speakers found" would be too soon). */
+	let looked = $state(!onDesktop);
 	$effect(() => {
 		if (!onDesktop) return;
 		let open = true;
-		const look = () => computerSpeakers().then((state) => open && state && (near = state));
+		const look = () =>
+			computerSpeakers().then((state) => {
+				if (!open) return;
+				looked = true;
+				if (state) near = state;
+			});
 		void look();
 		const timer = setInterval(look, LOOK_EVERY_MS);
 		return () => {
@@ -155,11 +164,12 @@
 		else nativeBridge?.setCastScreenVolume?.(deviceId, volume);
 	}
 
-	function playNear(device: { id: string }, on: boolean) {
+	function playNear(device: { id: string }, input: HTMLInputElement) {
+		const on = input.checked;
 		if (onDesktop) {
 			const guestToken = saved.guestToken(room.roomCode);
-			if (on && !guestToken) return;
-			void onComputer(on && guestToken ? playOnComputerSpeaker(device.id, { hostUrl: location.origin, code: room.roomCode, guestToken }) : stopComputerSpeaker(device.id));
+			const change = on && !guestToken ? null : onComputer(on && guestToken ? playOnComputerSpeaker(device.id, { hostUrl: location.origin, code: room.roomCode, guestToken }) : stopComputerSpeaker(device.id));
+			void settle(input, change, () => !!playingOn(device.id)?.here);
 			return;
 		}
 		if (!on) {
@@ -167,22 +177,25 @@
 			return;
 		}
 		const guestToken = saved.guestToken(room.roomCode);
-		if (!guestToken) return;
+		if (!guestToken) return void (input.checked = false);
 		// A TV does one thing at a time: the music here instead of the party screen.
 		if (shownHere(device.id)) nativeBridge?.stopCastScreen?.(device.id);
 		nativeBridge?.playNearby?.(device.id, JSON.stringify({ hostUrl: location.origin, code: room.roomCode, guestToken }));
 	}
 
-	async function showOnTv(device: { id: string; name: string }, on: boolean) {
+	async function showOnTv(device: { id: string; name: string }, input: HTMLInputElement) {
+		const on = input.checked;
+		// When it didn't work: the box shows the TV's state again (when it did, the state follows: on the phone a moment later).
+		const failed = () => (input.checked = !!shownHere(device.id)?.url.startsWith(ourPage));
 		if (!on) {
-			if (onDesktop) void onComputer(stopComputerTv(device.id));
+			if (onDesktop) void settle(input, onComputer(stopComputerTv(device.id)), () => !!shownHere(device.id)?.url.startsWith(ourPage));
 			else nativeBridge?.stopCastScreen?.(device.id);
 			return;
 		}
 		const guestToken = saved.guestToken(room.roomCode);
-		if (!guestToken || !canShowScreen) return;
 		// The party screen plays the music itself (on the desktop, its host stops the music there).
 		if (!onDesktop && playingOn(device.id)) nativeBridge?.stopNearby?.(device.id);
+		if (!guestToken || !canShowScreen) return failed();
 		starting = device.id;
 		try {
 			const screen = await castScreen(room.roomCode, guestToken, device.name);
@@ -198,10 +211,12 @@
 					});
 			if (error) {
 				onToast(`${device.name} didn't show it: ${error}`);
+				failed();
 				unlinkScreen(screen.roomCode, screen.guestToken).catch(() => {});
 			}
 		} catch (e) {
 			onToast(e instanceof Error ? e.message : String(e));
+			failed();
 		} finally {
 			starting = null;
 		}
@@ -236,12 +251,12 @@
 		<div class="flex flex-col gap-2 rounded-xl bg-raised p-3">
 			<label class="flex items-center gap-3" data-listen-toggle>
 				<Icon name="headphones" size={20} class={player.enabled ? 'text-accent' : 'text-muted'} />
-				<span class="min-w-0 flex-1 truncate">{phone.current ? 'This phone' : 'This device'}</span>
+				<span class="min-w-0 flex-1 truncate">{phone.current ? 'This phone' : onDesktop ? 'This computer' : 'This device'}</span>
 				<input
 					type="checkbox"
 					class="h-5 w-5 accent-accent"
 					checked={player.enabled}
-					onchange={(e) => (e.currentTarget.checked ? player.enable() : player.disable())}
+					onchange={(e) => settle(e.currentTarget, e.currentTarget.checked ? player.enable() : player.disable(), () => player.enabled)}
 				/>
 			</label>
 			{#if player.enabled}
@@ -319,7 +334,7 @@
 							checked={device.listening}
 							disabled={!device.listening && !device.canStartSound}
 							aria-label="Play on {name}"
-							onchange={(e) => setDeviceListening(device.id, e.currentTarget.checked)}
+							onchange={(e) => settle(e.currentTarget, setDeviceListening(device.id, e.currentTarget.checked), () => !!myDevices.find((d) => d.id === device.id)?.listening)}
 						/>
 					{/if}
 				</label>
@@ -356,7 +371,7 @@
 						class="h-5 w-5 accent-accent"
 						checked={output.active}
 						disabled={!room.can('change_outputs')}
-						onchange={(e) => toggle(output.id, e.currentTarget.checked, false)}
+						onchange={(e) => settle(e.currentTarget, toggle(output.id, e.currentTarget.checked, false), () => !!outputs.find((o) => o.id === output.id)?.active)}
 					/>
 				</label>
 				{#if output.kind === 'chromecast'}
@@ -368,7 +383,7 @@
 							class="h-4 w-4 accent-accent"
 							checked={output.screen}
 							disabled={!room.can('change_outputs')}
-							onchange={(e) => toggle(output.id, e.currentTarget.checked || output.active, e.currentTarget.checked)}
+							onchange={(e) => settle(e.currentTarget, toggle(output.id, e.currentTarget.checked || output.active, e.currentTarget.checked), () => !!outputs.find((o) => o.id === output.id)?.screen)}
 						/>
 					</label>
 				{/if}
@@ -417,7 +432,7 @@
 							class="h-5 w-5 accent-accent"
 							checked={!!plays?.here}
 							disabled={starting === device.id}
-							onchange={(e) => playNear(device, e.currentTarget.checked)}
+							onchange={(e) => playNear(device, e.currentTarget)}
 						/>
 					</label>
 				{/if}
@@ -432,7 +447,7 @@
 							class={canPlayNear ? 'h-4 w-4 accent-accent' : 'h-5 w-5 accent-accent'}
 							checked={showsHere}
 							disabled={starting !== null}
-							onchange={(e) => showOnTv(device, e.currentTarget.checked)}
+							onchange={(e) => showOnTv(device, e.currentTarget)}
 						/>
 					</label>
 				{/if}
@@ -493,9 +508,9 @@
 				{/if}
 			</div>
 		{/each}
-		{#if outputs.length === 0 && nearDevices.length === 0}
+		{#if outputs.length === 0 && nearDevices.length === 0 && looked}
 			<p class="text-sm text-muted">
-				No speakers or TVs found. Chromecasts (and speakers with Chromecast built in) and Sonos speakers on the host's network show up here.
+				No speakers or TVs found. Chromecasts (and speakers with Chromecast built in) and Sonos speakers on the host's network{onDesktop ? ' or this computer’s' : ''} show up here.
 			</p>
 		{/if}
 		<p class="text-xs text-muted">Speakers and TVs play for everyone in the room. This device only plays for you.</p>
