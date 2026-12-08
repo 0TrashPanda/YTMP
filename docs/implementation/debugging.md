@@ -140,6 +140,17 @@ What earlier bugs taught, so they aren't learned twice.
   Patches that wrap what's there must keep the original, so running them twice is harmless
   (`core.py`'s ytmusicapi patch now does). Tests for fallbacks check that real work still
   succeeds afterwards.
+- **Every player error read as "this source can't play"** (Dec 2026, 0.60.1). The Android
+  app's player service was stopping (the phone had lost its network); `exo.release()` timed
+  out, and Media3 reports that as a player error (`ERROR_CODE_TIMEOUT`, *"Player release
+  timed out"*) to the listeners still attached. The listener moved every error to the next
+  source, so the song left the song cache for direct, on a service that was already gone
+  (loading again on a released player, telling the host its file failed). The fallback was
+  tested nowhere, and its one rule ("an error means the source") was never written down.
+  *Lessons:* an error handler first asks what the error is about (the source, the network,
+  the player itself) before it acts; Media3's error codes say. Detach listeners before
+  releasing what they listen to. Recovering "in place" has a limit, so a misread error still
+  ends in the old fallback.
 
 ## Sources
 

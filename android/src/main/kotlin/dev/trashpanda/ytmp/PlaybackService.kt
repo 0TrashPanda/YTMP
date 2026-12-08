@@ -137,6 +137,9 @@ class PlaybackService : MediaSessionService() {
     /** How often the current song was tried again after it didn't play from anywhere, by item. */
     private val retries = mutableMapOf<String, Int>()
 
+    /** How often the current song was loaded again from the same source after a player error that isn't the source's ([recoversInPlace]), by item. */
+    private val inPlace = mutableMapOf<String, Int>()
+
     private val follower = RoomFollower()
 
     /** What the player follows right now: the page's target, with the room parts from [follower]. */
@@ -400,6 +403,11 @@ class PlaybackService : MediaSessionService() {
         scope.cancel()
         session.release()
         speakerPlayer.release()
+        // Releasing can time out (the player's thread is stuck, e.g. as the network goes):
+        // Media3 tells that to the listeners as a player error, and this service, gone by
+        // then, would load the song again from another source.
+        exo.removeListener(listener)
+        exo.removeListener(sessionListener)
         exo.release()
         super.onDestroy()
     }
@@ -923,6 +931,17 @@ class PlaybackService : MediaSessionService() {
             target ?: return
             val item = target.item
             val from = source
+            // The player broke, not the song's source (a timeout in the player, the audio
+            // output): load it again from the same source, where the room is now.
+            if (item != null && recoversInPlace(error.errorCode, inPlace[item.itemId] ?: 0)) {
+                inPlace.keys.retainAll(setOf(item.itemId))
+                inPlace[item.itemId] = (inPlace[item.itemId] ?: 0) + 1
+                Log.i(TAG, "${item.songId} loads again ${from.label}: ${error.errorCodeName} isn't about where it comes from")
+                report(target, "app: player error ${error.errorCodeName} on ${item.songId}, loading it again ${from.label}")
+                loadedItemId = null
+                apply(target)
+                return
+            }
             val next = when {
                 // The file on the phone didn't play (gone, broken): as if it weren't there.
                 item != null && from == Source.SAVED -> Source.DIRECT.also { savedFailedItemId = item.itemId }
@@ -1372,6 +1391,33 @@ class PlaybackService : MediaSessionService() {
  */
 internal fun keepsLoaded(sameSong: Boolean, playerWorks: Boolean, loadedFromPhone: Boolean, nowFromPhone: Boolean, hasLink: Boolean): Boolean =
     sameSong && playerWorks && (!hasLink || nowFromPhone && !loadedFromPhone)
+
+/**
+ * After a player error with [errorCode], whether the song loads again from the same source (at
+ * most [IN_PLACE_TRIES] times, [triedInPlace] so far) rather than from the next one: for errors
+ * that say nothing about the source. A timeout in the player itself (releasing it, its
+ * foreground mode), a broken check in the player, the phone's decoder or audio output being
+ * busy or reclaimed: the same file or link plays once the player is fine again. Errors of the
+ * source itself (a missing or unreadable file, a refused link, a file that doesn't parse or
+ * decode) and unknown ones go on to the next source, as before. Should a "player" error keep
+ * coming back from one source after all, the fallback still comes, a few tries later.
+ */
+internal fun recoversInPlace(errorCode: Int, triedInPlace: Int): Boolean =
+    triedInPlace < IN_PLACE_TRIES && errorCode in NOT_ABOUT_THE_SOURCE
+
+internal const val IN_PLACE_TRIES = 2
+
+private val NOT_ABOUT_THE_SOURCE = setOf(
+    PlaybackException.ERROR_CODE_TIMEOUT,
+    PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK,
+    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+    PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
+    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+    PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+    PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED,
+    PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED,
+)
 
 /** Android's audio mode ([AudioManager.getMode]) during a call: ringing, a phone call or an internet call (WhatsApp, Meet…). */
 internal fun isCallMode(mode: Int) = mode != AudioManager.MODE_NORMAL
