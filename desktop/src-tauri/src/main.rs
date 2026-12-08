@@ -221,7 +221,9 @@ async fn open_saved(app: AppHandle, change: bool) -> SetupState {
         Err(error) => return SetupState { address: saved, error, offline: false },
     };
     let checked = url.clone();
-    match tauri::async_runtime::spawn_blocking(move || reachable(&checked)).await.unwrap_or(Ok(url)) {
+    let answer = tauri::async_runtime::spawn_blocking(move || reachable(&checked)).await.unwrap_or(Ok(url));
+    logs::step(&app, if answer.is_ok() { "your server answers" } else { "your server can't be reached" });
+    match answer {
         Ok(url) => {
             open_server(&app, &url);
             SetupState { address: saved, error: String::new(), offline: false }
@@ -359,7 +361,7 @@ fn read_logs(app: AppHandle) -> String {
     let dir = logs::dir(&app);
     let mut text = format!("YTMP {} ({})
 ", app.package_info().version, if cfg!(windows) { "Windows" } else { "Linux" });
-    for name in ["host", "module"] {
+    for name in ["app", "host", "module"] {
         match logs::read_end(&dir, name, COPIED_LOG_BYTES) {
             Some(log) => text.push_str(&format!("
 ===== {name} =====
@@ -453,6 +455,7 @@ fn bridge_script(app: &AppHandle) -> String {
 }
 
 fn main() {
+    logs::mark_start();
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_window("main") {
@@ -505,6 +508,7 @@ fn main() {
                 .and_then(|text| serde_json::from_str(&text).ok())
                 .unwrap_or_default();
             app.manage(State { settings: Mutex::new(settings), allowed: Mutex::new(HashSet::new()), nearby: Mutex::new(HashSet::new()) });
+            logs::step(&handle, "starting the module and the host");
             module::Module::start(&handle, Kind::Module);
             module::Module::start(&handle, Kind::Host);
 
@@ -512,14 +516,18 @@ fn main() {
             // the window opens; otherwise it shows the app starting until the page has loaded.
             let updated = updates::opened(&handle);
             updates::open_splash(&handle, "Starting YTMP…");
+            logs::step(&handle, "splash window made");
             tauri::async_runtime::spawn(async move {
                 // Just updated: no need to look again.
                 if updates::on() && updated.is_none() && updates::install_at_start(&handle).await {
                     return;
                 }
+                logs::step(&handle, "update check done");
                 updates::set_splash(&handle, "Starting YTMP…", None, updated.as_deref().unwrap_or(""));
                 let bridge = bridge_script(&handle);
-                match frame::open(&handle, &bridge) {
+                let opened = frame::open(&handle, &bridge);
+                logs::step(&handle, "window made (hidden until its page loads)");
+                match opened {
                     #[cfg(windows)]
                     Ok(window) => media::setup(&handle, &window),
                     #[cfg(not(windows))]

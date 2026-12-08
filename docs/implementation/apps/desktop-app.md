@@ -381,7 +381,9 @@ day's file passes 2 MB. A start of the app, a program that stops and is started 
 one that can't start add a `-----` line of the app's own. Files last written more than 7 days
 ago go, and the oldest go first while all of them are over 20 MB (as on Android): when a file
 opens (a start, a new day, a new part). *Copy logs* takes the last 2 MB of each program's
-logs, over as many files as that takes. Up to 0.60.2 each start emptied `host.log` and
+logs, over as many files as that takes. The app's own steps at the start (update check done,
+window shown, your server answers, the module and host answering) go to `app-<day>.log` with
+the seconds since the app started: see [how long the start takes](desktop-startup.md). Up to 0.60.2 each start emptied `host.log` and
 `module.log` (a problem from before a restart was gone); the first start after it removes
 those two.
 
@@ -543,6 +545,11 @@ The web app already sets the Media Session API (title, art, play/pause/next/prev
   `windres`); its linker warns "multiple non-default manifests". Releases are built with
   MSVC on GitHub. `resources/` must exist for `cargo build` (copy it from an installed app,
   or run `bundle_module.py`).
+
+## How long the start takes
+
+Each step of the start, measured, and what could make it faster at what cost:
+[desktop-startup.md](desktop-startup.md).
 
 ## Memory, roughly
 

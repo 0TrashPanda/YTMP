@@ -63,8 +63,13 @@ pub fn open(app: &AppHandle, bridge: &str) -> tauri::Result<Window> {
             NewWindowResponse::Deny
         })
         .on_page_load(|webview, payload| {
+            // Only the origin: the offline page's address holds a ticket.
+            let origin = payload.url().origin().ascii_serialization();
             if payload.event() == PageLoadEvent::Finished {
+                crate::logs::step(webview.app_handle(), &format!("page loaded: {origin}"));
                 show(webview.app_handle());
+            } else {
+                crate::logs::step(webview.app_handle(), &format!("page loading: {origin}"));
             }
         });
     #[cfg(windows)]
@@ -110,6 +115,7 @@ fn show(app: &AppHandle) {
     if SHOWN.swap(true, Ordering::SeqCst) {
         return;
     }
+    crate::logs::step(app, "window shown");
     if let Some(window) = app.get_window("main") {
         let _ = window.show();
         let _ = window.set_focus();

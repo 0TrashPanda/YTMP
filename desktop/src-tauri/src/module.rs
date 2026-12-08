@@ -118,6 +118,10 @@ impl Module {
                     }
                 }
                 module.wait_ready();
+                // How long it took to answer (docs/implementation/apps/desktop-startup.md).
+                let answered = if module.ready.load(Ordering::SeqCst) { "answers" } else { "doesn't answer" };
+                log.note(&format!("{answered} after {:.2} s", started.elapsed().as_secs_f64()));
+                logs::step(&app, &format!("{} {answered}", module.name()));
                 // Watch it; when it stops on its own, start it again (a little later each time).
                 loop {
                     std::thread::sleep(Duration::from_millis(500));

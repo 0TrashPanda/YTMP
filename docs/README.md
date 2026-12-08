@@ -85,6 +85,7 @@ Questions that are still open are collected in [`open-questions.md`](open-questi
 |------|-------|
 | [Android app](implementation/apps/android-app.md) | Android app structure, native audio playback, app updates |
 | [Desktop app](implementation/apps/desktop-app.md) | Desktop app for Windows and Linux: Tauri, the module and host on the computer, packaging |
+| [Desktop app start](implementation/apps/desktop-startup.md) | How long the desktop app takes to start, step by step, and what could make it faster |
 | [Home layout](implementation/apps/home-layout.md) | Home on a computer: sections that fill the width, speed dial pages on a phone |
 | [Tap to share](implementation/apps/tap-to-share.md) | Holding phones together: the NFC tag (host card emulation), the bridge, the song screen |
 
