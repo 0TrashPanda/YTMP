@@ -140,6 +140,7 @@ What earlier bugs taught, so they aren't learned twice.
   Patches that wrap what's there must keep the original, so running them twice is harmless
   (`core.py`'s ytmusicapi patch now does). Tests for fallbacks check that real work still
   succeeds afterwards.
+
 - **Giving up on something, but only in memory** (Dec 2026, 0.60.x). The song cache's
   background jobs fetched songs YouTube will never give (age-restricted, *Please sign in*,
   *Video unavailable*) again every round, for a week: `SongCache.fetch` only logged the failure,
