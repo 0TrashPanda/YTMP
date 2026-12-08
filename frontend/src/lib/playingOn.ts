@@ -4,12 +4,14 @@
 import type { Participant, RoomState } from './protocol.gen';
 
 /**
- * The speakers and TVs the room plays on: the room's own that are on, and those this device
- * plays the room on itself (*Near this phone* / *Near this computer*: [me]'s `speakers`).
+ * The speakers and TVs the room plays on: the room's own that are on, those this device plays
+ * the room on itself (*Near this phone* / *Near this computer*: [me]'s `speakers`), and TVs
+ * showing the party screen, which plays the music too (a screen participant that listens).
  */
 export function speakersPlaying(state: RoomState | null | undefined, me: Participant | null | undefined): string[] {
 	const names = (state?.outputs ?? []).filter((o) => o.active).map((o) => o.name);
-	for (const name of me?.speakers ?? []) if (!names.includes(name)) names.push(name);
+	const screens = (state?.participants ?? []).filter((p) => p.screen && p.online && p.listening).map((p) => p.name);
+	for (const name of [...(me?.speakers ?? []), ...screens]) if (!names.includes(name)) names.push(name);
 	return names;
 }
 

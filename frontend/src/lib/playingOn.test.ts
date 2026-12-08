@@ -17,6 +17,13 @@ describe('speakersPlaying', () => {
 		expect(speakersPlaying(state([{ name: 'Kitchen', active: true }]), me(['Badkamer', 'Kitchen']))).toEqual(['Kitchen', 'Badkamer']);
 	});
 
+	it('counts TVs showing the party screen, which play the music too', () => {
+		const tv = (name: string, listening: boolean) => ({ name, screen: true, online: true, listening }) as unknown as Participant;
+		const s = { outputs: [{ name: 'Living room TV', active: true }], participants: [tv('Woonkamer TV', true), tv('Living room TV', true), tv('Hallway', false)] } as unknown as RoomState;
+		// A TV near this computer showing it: the icon stayed unlit. A screen that only shows (linked by code) doesn't play.
+		expect(speakersPlaying(s, me([]))).toEqual(['Living room TV', 'Woonkamer TV']);
+	});
+
 	it('is empty without a room', () => {
 		expect(speakersPlaying(null, null)).toEqual([]);
 	});
