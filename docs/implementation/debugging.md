@@ -7,6 +7,15 @@ coming back.
 
 Steps 1–3 fix the bug. Steps 4–7 fix the *kind* of bug. Step 8 is the report.
 
+**The two things that matter most, in this order:**
+
+1. **Get to the bottom of it. Don't treat the symptom.** Keep going until the cause is
+   something in our code or design, and fix it there. A fix at each place the bug shows up
+   (resetting a checkbox after every switch) is treating the symptom; a design where it can't
+   happen (a box that has no state of its own) is the fix.
+2. **Fix all the related bugs.** Every bug is one sample of a mistake. Find every other place
+   with the same mistake (step 4) and fix them in the same change.
+
 ## 1. Reproduce it first
 
 - Make it happen on purpose before changing anything: in the runtime where it was seen (the
@@ -181,6 +190,27 @@ What earlier bugs taught, so they aren't learned twice.
   the player itself) before it acts; Media3's error codes say. Detach listeners before
   releasing what they listen to. Recovering "in place" has a limit, so a misread error still
   ends in the old fallback.
+
+- **A ticked box for a speaker that didn't switch on** (Dec 2026). In *Play on*, a speaker
+  or TV that couldn't be reached stayed ticked after the error. A native checkbox ticks itself
+  when clicked, and Svelte only writes `checked={x}` when `x` changes: a failed switch leaves
+  `x` as it was, so the box kept the click. The first fix reset each box after its switch
+  (a symptom fix, at six places). *Lessons:* the cause is UI state the browser keeps apart
+  from ours. Play on's boxes are now `SwitchBox`, which has none: it draws what is true, and
+  the click only while the switch runs. (Blocking the click doesn't work: the browser undoes
+  it after Svelte has written the new value.) Settings' `Switch` was already drawn like that.
+
+- **Where the music plays, counted in four places** (Dec 2026). The full player's *Playing on*,
+  the lit Play on icon and whether the room asks *"… for everyone?"* each counted the speakers
+  and TVs themselves, and each forgot some: speakers near a phone or computer, TVs showing the
+  party screen from one. So the player said *Not playing here. Tap to listen* while a speaker
+  near the computer played, and pausing didn't ask while a party screen played for a room full
+  of people. *Lessons:* one function says what plays the room (`frontend/src/lib/playingOn.ts`).
+
+- **A cut-off note on songs without a cover** (Dec 2026). `Art`'s `size` meant two things: the
+  picture size to ask for, and the placeholder note's size in pixels. In a box smaller than the
+  picture (a small TV, the phone's player) the note overflowed. *Lessons:* draw sizes come from
+  the box, not from a number that means something else.
 
 ## Sources
 

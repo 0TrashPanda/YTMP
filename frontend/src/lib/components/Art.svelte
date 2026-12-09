@@ -29,7 +29,8 @@
 	{#if url && broken !== url}
 		<Picture src={url} {small} class="h-full w-full {fit ? 'object-contain' : 'object-cover'}" onbroken={() => (broken = url)} />
 	{:else}
-		<Icon name="note" size={Math.round(size / 2.5)} />
+		<!-- 40% of the box, whatever its size ([size] is the picture asked for, often bigger than the box: the note overflowed and was cut off). -->
+		<Icon name="note" size={Math.round(size / 2.5)} class="h-2/5 w-2/5" />
 	{/if}
 	{#if playing}
 		<span class="playing-bars absolute inset-0 grid place-items-center bg-black/55 {playing}" aria-hidden="true">

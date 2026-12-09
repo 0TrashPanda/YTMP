@@ -7,6 +7,7 @@
 	// which keeps the controls and the song; the art on the left, Up next and Related on the right.
 	import { hold } from '../hold';
 	import { playOnLast } from '../playOn';
+	import { playingOnText, speakersPlaying } from '../playingOn';
 	import { holds } from '../songMenu.svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -169,13 +170,9 @@
 	let tabsSwipe: { x: number; y: number } | null = null;
 	let showOutputs = $state(false);
 
-	const activeOutputs = $derived(room.state?.outputs.filter((o) => o.active) ?? []);
-	const playingOn = $derived.by(() => {
-		const names = activeOutputs.map((o) => o.name);
-		if (player.enabled) names.unshift('this device');
-		if (names.length === 0) return null;
-		return names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' and ');
-	});
+	/** The room's speakers and TVs that are on, and those this device plays the room on itself (Near this phone / computer). */
+	const activeOutputs = $derived(speakersPlaying(room.state));
+	const playingOn = $derived(playingOnText(activeOutputs, player.enabled));
 
 	// Swipe down to close (phones): the player follows the finger, springs back when let go
 	// early, and slides on down from where it is when far enough or flicked. Sideways (the

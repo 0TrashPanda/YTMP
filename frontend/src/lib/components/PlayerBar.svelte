@@ -2,6 +2,7 @@
 	import { modal } from '../modal';
 	import { hold } from '../hold';
 	import { playOnLast } from '../playOn';
+	import { playingOnText, speakersPlaying } from '../playingOn';
 	import { holds } from '../songMenu.svelte';
 	import { wheelAdjust } from '../wheel';
 	import { nativeBridge } from '../native';
@@ -72,7 +73,9 @@
 		[['/'], 'Search'],
 		[['?'], 'These shortcuts']
 	];
-	const activeOutputs = $derived(room.state?.outputs.filter((o) => o.active).length ?? 0);
+	/** The speakers and TVs it plays on: the room's, and those this computer plays it on itself (Near this computer). */
+	const speakers = $derived(speakersPlaying(room.state));
+	const activeOutputs = $derived(speakers.length);
 
 	const current = $derived(room.state?.nowPlaying ?? null);
 	const playback = $derived(room.state?.playback);
@@ -84,10 +87,10 @@
 	// Buffering only while the room plays: paused (a restored room), the player may still be looking the song up.
 	const status = $derived(loading ? ' • loading…' : player.buffering && playing ? ' • buffering…' : '');
 	/**
-	 * Desktop: the room plays but not on this device, nor on a speaker or TV it chose: says so next
-	 * to Play here (the phone's player says "Not playing here"). Settings → Solo rooms can hide it.
+	 * Desktop: the room plays but not on this device ("here" is this device, also while speakers or
+	 * TVs play it): says so next to Play here. Settings → Solo rooms can hide it.
 	 */
-	const silentHere = $derived(!!current && playing && !player.enabled && activeOutputs === 0 && shows(room, 'playingOn'));
+	const silentHere = $derived(!!current && playing && !player.enabled && shows(room, 'playingOn'));
 
 	// Phones: swipe the mini player up to open the full player (a tap opens it too). Down
 	// clears the room when Settings → Playback says so (Undo puts it back), like YTM's mini player.
@@ -401,14 +404,18 @@
 				<RepeatButton {room} size={20} class="hidden p-2 hover:bg-raised md:block" />
 				<ShuffleButton {room} {onToast} size={20} class="hidden p-2 hover:bg-raised md:block" />
 				{#if shows(room, 'cast')}
+					<!-- Like the phone's player says "Playing on Kitchen": the names next to the icon on a wide screen. -->
 					<button
-						class="rounded-full p-2 hover:bg-raised {activeOutputs ? 'text-accent' : ''}"
+						class="flex min-w-0 items-center gap-2 rounded-full p-2 hover:bg-raised {activeOutputs ? 'text-accent' : ''}"
 						aria-label="Play on"
-						title={activeOutputs ? `Playing on ${activeOutputs} speaker(s)` : 'Play on a speaker or TV'}
+						title={activeOutputs ? `Playing on ${playingOnText(speakers, player.enabled)}` : 'Play on a speaker or TV'}
 						onclick={() => (showOutputs = true)}
 						use:hold={holds('playOn') ? () => void playOnLast(room, onToast).then((done) => done || (showOutputs = true)) : null}
 					>
-						<Icon name="cast" size={20} />
+						<Icon name="cast" size={20} class="shrink-0" />
+						{#if activeOutputs}
+							<span class="hidden max-w-40 truncate text-sm xl:inline" aria-hidden="true">{playingOnText(speakers, false)}</span>
+						{/if}
 					</button>
 				{/if}
 				{#if silentHere}

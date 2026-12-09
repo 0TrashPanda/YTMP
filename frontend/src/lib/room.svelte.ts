@@ -18,6 +18,7 @@ import { settings } from './settings.svelte';
 import { saved } from './storage';
 import { applyEvent } from './roomEvents';
 import { predict, type Sender } from './optimistic';
+import { speakersPlaying } from './playingOn';
 
 /** What interrupts the music for everyone: in a party room it's asked first (see [RoomConnection.run]). */
 const INTERRUPTS = new Set<Command['kind']>(['Pause', 'Seek', 'Skip', 'Previous', 'JumpTo', 'PlayNow', 'StartRadio', 'SetSpeed', 'SetOutput', 'ClearRoom']);
@@ -129,10 +130,7 @@ export class RoomConnection {
 		const s = this.state;
 		if (!s) return true;
 		// Speakers near a phone (also our own) play along too.
-		return (
-			!s.participants.some((p) => (p.id !== this.participantId && p.online && p.listening) || p.speakers.length > 0) &&
-			!s.outputs.some((o) => o.active)
-		);
+		return !s.participants.some((p) => p.id !== this.participantId && p.online && p.listening) && speakersPlaying(s).length === 0;
 	}
 
 	/** What I may do here (see permissions.ts). */
@@ -291,7 +289,7 @@ export class RoomConnection {
 	get onlyMyDevices(): boolean {
 		const s = this.state;
 		const mine = this.me?.accountId;
-		if (!s || !mine || s.outputs.some((o) => o.active) || s.participants.some((p) => p.speakers.length > 0)) return false;
+		if (!s || !mine || speakersPlaying(s).length > 0) return false;
 		return s.participants.every((p) => p.id === this.participantId || !p.online || p.screen || p.accountId === mine);
 	}
 
