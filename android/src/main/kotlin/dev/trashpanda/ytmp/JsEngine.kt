@@ -1,7 +1,9 @@
 package dev.trashpanda.ytmp
 
 import android.content.Context
+import androidx.javascriptengine.EvaluationFailedException
 import androidx.javascriptengine.JavaScriptSandbox
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -18,6 +20,9 @@ class JsEngine private constructor(private val context: Context) {
         val started = System.nanoTime()
         val result = try {
             evaluate(code)
+        } catch (e: ScriptError) {
+            // An error in the script: it fails the same way in a new sandbox.
+            throw e
         } catch (e: Exception) {
             // The sandbox's process may have died (memory, WebView update): once more with a new one.
             Log.w(TAG, "JavaScript failed, starting a new sandbox: $e")
@@ -31,8 +36,16 @@ class JsEngine private constructor(private val context: Context) {
     private fun evaluate(code: String): String {
         val sandbox = sandbox ?: JavaScriptSandbox.createConnectedInstanceAsync(context).get(TIMEOUT_S, TimeUnit.SECONDS).also { sandbox = it }
         // A fresh isolate each time: nothing carries over from one song to the next.
-        return sandbox.createIsolate().use { it.evaluateJavaScriptAsync(code).get(TIMEOUT_S, TimeUnit.SECONDS) }
+        return try {
+            sandbox.createIsolate().use { it.evaluateJavaScriptAsync(code).get(TIMEOUT_S, TimeUnit.SECONDS) }
+        } catch (e: ExecutionException) {
+            val cause = e.cause as? EvaluationFailedException ?: throw e
+            throw ScriptError(shortMessage(cause.message))
+        }
     }
+
+    /** The script threw: its error, as V8 words it. */
+    class ScriptError(message: String) : Exception(message)
 
     private fun close() {
         runCatching { sandbox?.close() }
@@ -42,6 +55,14 @@ class JsEngine private constructor(private val context: Context) {
     companion object {
         private const val TAG = "JsEngine"
         private const val TIMEOUT_S = 30L
+        private const val MAX_MESSAGE = 300
+
+        /**
+         * V8's message without the source line it adds: in yt-dlp's minified scripts that line
+         * is ~70 KB, and logged for every song it filled the 20 MB of logs in under an hour.
+         */
+        internal fun shortMessage(message: String?): String =
+            message.orEmpty().lineSequence().firstOrNull().orEmpty().take(MAX_MESSAGE)
 
         /** Null when this phone's WebView can't run JavaScript on its own (too old). */
         fun create(context: Context): JsEngine? {

@@ -22,9 +22,15 @@ from yt_dlp.extractor.youtube.jsc.provider import (
 _engine = None
 
 # The solver script prints its answer; the engine returns the last value instead.
+# The engine is bare V8 and runs the script as strict code, while the solver's scripts are made
+# for Deno, Node and Bun: what they use of those goes on globalThis here. structuredClone
+# (yt-dlp-ejs 0.9.0): yt-dlp's own fallback is a function declared inside an `if`, which in
+# strict code exists only inside that block, so every challenge failed without this one.
 _PRELUDE = (
     "var __ytmpOut = [];"
-    "globalThis.console = {log: (...a) => __ytmpOut.push(a.join(' ')), info() {}, warn() {}, error() {}, debug() {}};\n"
+    "globalThis.console = {log: (...a) => __ytmpOut.push(a.join(' ')), info() {}, warn() {}, error() {}, debug() {}};"
+    "if (typeof globalThis.structuredClone !== 'function')"
+    " globalThis.structuredClone = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));\n"
 )
 _EPILOGUE = "\n;__ytmpOut.join('\\n')"
 
@@ -48,7 +54,9 @@ class EmbeddedJCP(EJSBaseJCP):
         try:
             return str(_engine.run(_PRELUDE + stdin + _EPILOGUE))
         except Exception as e:
-            raise JsChallengeProviderError(f"JavaScript engine failed: {e}") from e
+            # V8 adds the line the script failed on: in the minified solver that's ~70 KB, in every log line.
+            message = (str(e).splitlines() or [""])[0][:300]
+            raise JsChallengeProviderError(f"JavaScript engine failed: {message}") from e
 
 
 @register_preference(EmbeddedJCP)

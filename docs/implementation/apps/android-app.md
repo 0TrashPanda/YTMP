@@ -99,7 +99,11 @@
   process dies it starts a new one. On a WebView without the sandbox, or one that can't take
   big scripts (the player is ~3 MB), yt-dlp works as before, without JavaScript. Set up on the
   first stream lookup (connecting waits for the main thread). Takes ~1.3 s, only for lookups
-  that need it.
+  that need it. The engine is bare V8 and runs the script as strict code, while the scripts
+  are made for Deno, Node and Bun: what they use of those (`structuredClone`, since
+  yt-dlp-ejs 0.9.0) `jsc.py` puts on `globalThis` first. An error in the script is passed on
+  with the first line of its message (V8 adds the minified line, ~70 KB) and isn't run again
+  in a new sandbox; only a sandbox that died is.
 - **PO tokens** (`BotGuard`): YouTube's BotGuard runs in a hidden WebView, so lookups can
   carry a PO token and YouTube's bot check comes later. See
   [ytm-module](../sources/ytm-module.md#youtubes-bot-check-and-po-tokens-).

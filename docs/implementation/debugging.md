@@ -231,6 +231,23 @@ What earlier bugs taught, so they aren't learned twice.
   working only once seen in the build users get; where the platform's own can't be relied on,
   the app does it itself, the same way on every system (now `media.rs` on Windows and Linux).
 
+- **yt-dlp's challenges failed on every phone** (Dec 2026, found testing 0.61.0 in the
+  emulator). yt-dlp 2026.12.06 (which phones update to by themselves) pins yt-dlp-ejs 0.9.0,
+  whose solver calls `structuredClone`. yt-dlp adds a fallback, but as a function declared
+  inside an `if`; the phone's engine (the WebView's JavaScript sandbox) runs the script as
+  strict code, where that function exists only inside the block. Every lookup lost its
+  challenges ("Signature solving failed", fewer formats), and V8's error message carried the
+  70 KB minified line, logged three times per song: 4 MB of logs in 8 minutes, enough to push
+  a week of logs out of the 20 MB. *Lessons:* scripts made for Deno/Node run in a bare engine
+  get what they use put on `globalThis` (`jsc.py`); a test runs yt-dlp's real wrapper in bare
+  strict V8 (Node's `vm`, `tests/test_jsc.py`); errors that end up in logs are cut to a line.
+
+- **Stopping didn't stop a round** (Dec 2026, same test). Stopping *Keep offline* on a 20-song
+  playlist after its first song: the round still fetched the other 19, because it went through
+  the list it made at its start. The song cache's YouTube Music round did the same with
+  settings turned down. *Lessons:* a long background job checks, before each step, that what it
+  started for still holds.
+
 ## Sources
 
 - Trail of Bits, [variant analysis](https://new.trailofbits.com/skills/variant-analysis/):
