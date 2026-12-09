@@ -356,10 +356,22 @@ data class LocalLibraryPage(
     val playlists: List<LocalPlaylist> = emptyList(),
 )
 
-/** A playlist of a [LocalLibraryPage]: its [songs] as places in the page's songs, in playlist order. */
+/**
+ * A playlist of a [LocalLibraryPage]: its [songs] that are here as places in the page's songs, in
+ * playlist order; the ones not here are [missing] (shown grayed out), each at its place in the
+ * whole playlist ([missingAt], counting both).
+ */
 @Serializable
 @SerialName("LocalPlaylist")
-data class LocalPlaylist(val id: String, val title: String, val author: String? = null, val thumbnails: List<Thumbnail> = emptyList(), val songs: List<Int>)
+data class LocalPlaylist(
+    val id: String,
+    val title: String,
+    val author: String? = null,
+    val thumbnails: List<Thumbnail> = emptyList(),
+    val songs: List<Int>,
+    val missing: List<Song> = emptyList(),
+    val missingAt: List<Int> = emptyList(),
+)
 
 /** A genre or folder of a [LocalLibraryPage]: its [songs] as places in the page's songs, in album order. */
 @Serializable

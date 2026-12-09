@@ -1553,6 +1553,8 @@ export interface LocalPlaylist {
   author: string | null;
   thumbnails: Thumbnail[];
   songs: number[];
+  missing: Song[];
+  missingAt: number[];
 }
 
 export interface LocalLibraryPage {

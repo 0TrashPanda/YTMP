@@ -53,7 +53,7 @@
 		void loadLocal(true);
 	});
 
-	// Playlists only where there are some (the playlists that are all on this phone), first, like YouTube Music's downloads.
+	// Playlists only where there are some (your YouTube Music playlists and the kept ones), first, like YouTube Music's downloads.
 	const chips = $derived(allChips.filter(([value]) => value !== 'playlists' || !!page?.playlists.length));
 	/** The chip shown: Playlists picked before, in a library that has none now, shows Albums. */
 	const chip = $derived<LocalChip>(localPlace.chip === 'playlists' && page && !page.playlists.length ? 'albums' : localPlace.chip);
@@ -81,6 +81,12 @@
 	const songs = $derived(page ? fuzzyFind(page.songs, query, (s: Song) => `${s.title} ${s.artists.map((a) => a.name).join(' ')} ${s.album?.name ?? ''}`) : []);
 	const genres = $derived(page ? fuzzyFind(page.genres, query, (g: LocalGroup) => g.name) : []);
 	const playlists = $derived(page ? fuzzyFind(page.playlists, query, (p: LocalPlaylist) => `${p.title} ${p.author ?? ''}`) : []);
+	/** "Playlist • 12 songs", or with songs not on this device: "Playlist • 4 of 12 songs here". */
+	function playlistLine(p: LocalPlaylist): string {
+		const here = p.songs.length;
+		const all = here + (p.missing?.length ?? 0);
+		return here === all ? `Playlist • ${all} ${all === 1 ? 'song' : 'songs'}` : `Playlist • ${here} of ${all} songs here`;
+	}
 	/**
 	 * Where the folder list starts: the top, or - when the top holds nothing but one folder (the
 	 * phone's "Music", say) - inside that folder, and so on while it's the only one.
@@ -201,7 +207,10 @@
 			{#if playlists.length}
 				<div class="flex flex-col gap-1">
 					{#each playlists as playlist (playlist.id)}
-						<button class="flex items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-raised" onclick={() => libraryId && onLocalPlaylist(libraryId, playlist.id)}>
+						<button
+							class="flex items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-raised {playlist.songs.length ? '' : 'opacity-50'}"
+							onclick={() => libraryId && onLocalPlaylist(libraryId, playlist.id)}
+						>
 							{#if thumbUrl(playlist.thumbnails, 120)}
 								<img src={thumbUrl(playlist.thumbnails, 120)} alt="" class="h-12 w-12 shrink-0 rounded object-cover" loading="lazy" />
 							{:else}
@@ -209,13 +218,13 @@
 							{/if}
 							<span class="min-w-0 flex-1">
 								<span class="block truncate font-medium">{playlist.title}</span>
-								<span class="block truncate text-sm text-muted">Playlist • {playlist.songs.length} {playlist.songs.length === 1 ? 'song' : 'songs'}</span>
+								<span class="block truncate text-sm text-muted">{playlistLine(playlist)}</span>
 							</span>
 						</button>
 					{/each}
 				</div>
 			{:else}
-				<p class="px-2 text-muted">{query.trim() ? `No playlists match “${query.trim()}”.` : 'No playlists with all their songs on this phone.'}</p>
+				<p class="px-2 text-muted">{query.trim() ? `No playlists match “${query.trim()}”.` : 'No playlists on this device.'}</p>
 			{/if}
 		{:else if chip === 'albums'}
 			{#if albums.length}<CardGrid cards={albums} />{:else}<p class="px-2 text-muted">{query.trim() ? `No albums match “${query.trim()}”.` : 'No albums.'}</p>{/if}

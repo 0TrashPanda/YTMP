@@ -86,12 +86,22 @@ interface LocalLibrary {
     /** Sends the song's cover, [size] px (`/api/local/art/…`), for a library whose [artUrl] points there; false when it has none. */
     suspend fun respondArt(call: ApplicationCall, key: String, size: Int): Boolean = false
 
-    /** Playlists made of its songs (the song cache: YouTube Music playlists that are all on the phone). */
+    /** Playlists of its songs (the song cache: the YouTube Music playlists it knows, also ones not all on the phone). */
     suspend fun playlists(): List<LibraryPlaylist> = emptyList()
 }
 
-/** A playlist of a [LocalLibrary]: its songs as track keys, in order. */
-data class LibraryPlaylist(val id: String, val title: String, val author: String?, val keys: List<String>)
+/**
+ * A playlist of a [LocalLibrary]: its songs as track keys, in order; with [songs] (the same, as
+ * songs) the ones the library doesn't have are listed too, as not here.
+ */
+data class LibraryPlaylist(
+    val id: String,
+    val title: String,
+    val author: String?,
+    val keys: List<String>,
+    val songs: List<Song> = emptyList(),
+    val thumbnails: List<Thumbnail> = emptyList(),
+)
 
 /**
  * The host's local music: its libraries as songs, albums and artists, for the Local tab
@@ -182,14 +192,32 @@ class LocalMusic {
         )
     }
 
-    /** The library's playlists, their songs as places in [songs]; a song it doesn't list (a copy left out) is skipped. */
+    /**
+     * The library's playlists, their songs as places in [songs]. A song it doesn't have is listed
+     * as [LocalPlaylist.missing] when the playlist knows it ([LibraryPlaylist.songs]), else skipped.
+     * The cover is the first song's here (it shows offline), else the playlist's own.
+     */
     private fun playlists(lists: List<LibraryPlaylist>, b: Built, songs: List<Song>, place: Map<String, Int>): List<LocalPlaylist> {
         if (lists.isEmpty()) return emptyList()
         val idOfKey = b.trackOf.entries.associate { (id, track) -> track.key to id }
         return lists.mapNotNull { p ->
-            val places = p.keys.mapNotNull { key -> idOfKey[key]?.let(place::get) }
-            if (places.isEmpty()) return@mapNotNull null
-            LocalPlaylist(p.id, p.title, p.author, songs[places.first()].thumbnails, places)
+            val places = mutableListOf<Int>()
+            val missing = mutableListOf<Song>()
+            val missingAt = mutableListOf<Int>()
+            p.keys.forEachIndexed { i, key ->
+                val at = idOfKey[key]?.let(place::get)
+                val song = p.songs.getOrNull(i)?.takeIf { it.id == key }
+                when {
+                    at != null -> places += at
+                    song != null -> {
+                        missingAt += places.size + missing.size
+                        missing += song
+                    }
+                }
+            }
+            if (places.isEmpty() && missing.isEmpty()) return@mapNotNull null
+            val cover = places.firstOrNull()?.let { songs[it].thumbnails }?.takeIf { it.isNotEmpty() } ?: p.thumbnails
+            LocalPlaylist(p.id, p.title, p.author, cover, places, missing, missingAt)
         }.sortedBy { it.title.lowercase() }
     }
 

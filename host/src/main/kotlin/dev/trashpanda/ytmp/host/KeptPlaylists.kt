@@ -22,7 +22,8 @@ import java.io.File
  * Playlists on the phone (docs/implementation/sources/song-cache.md#playlists-offline): the playlists
  * the owner keeps offline ([keep]) and, as set, their [mostPlayed] most played ones are kept in
  * the [cache] and kept up to date; and every playlist whose songs are all on the phone (cached or
- * downloaded, however they got there) is listed in "Cached on this phone" ([complete]).
+ * downloaded, however they got there) is [complete]. "Cached on this phone" lists every playlist
+ * it knows ([known]), the songs not on the phone grayed out.
  *
  * It knows a playlist's songs by reading it: the account's playlists (its library) once a day,
  * or when their number of songs changes, and at once when the app changes one ([changed]) or
@@ -145,6 +146,14 @@ class KeptPlaylists(
     fun complete(): List<LibraryPlaylist> = synchronized(lock) { known.values.toList() }
         .filter { it.isComplete() }
         .map { LibraryPlaylist(it.id, it.title, it.author, it.songs.map { s -> s.id }) }
+
+    /**
+     * Every playlist whose songs it knows (the library's and the kept ones), also ones not all on
+     * the phone: "Cached on this phone" lists them all, with the songs not here grayed out.
+     */
+    fun known(): List<LibraryPlaylist> = synchronized(lock) { known.values.toList() }
+        .filter { it.songs.isNotEmpty() }
+        .map { LibraryPlaylist(it.id, it.title, it.author, it.songs.map { s -> s.id }, it.songs, it.thumbnails) }
 
     private fun Known.isComplete() = readAt > 0 && !tooLong && songs.isNotEmpty() && songs.all { cache.here(it.id) }
 

@@ -309,7 +309,7 @@ class DesktopHost(private val config: Config) {
     fun start() {
         cache.inUse = { playing }
         cache.kept = keptPlaylists::keptSongs
-        cache.playlists = { keptPlaylists.complete() }
+        cache.playlists = { keptPlaylists.known() }
         applyCacheRules()
         keptPlaylists.set(settings.current.mostPlayedPlaylists)
         keptPlaylists.start()
