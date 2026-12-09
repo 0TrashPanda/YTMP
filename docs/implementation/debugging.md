@@ -153,6 +153,16 @@ What earlier bugs taught, so they aren't learned twice.
   Tell lasting failures from passing ones (bot check, no internet) by what the source said, and
   keep "N failures in a row means we're offline" counters from counting the lasting kind.
 
+- **A big answer sent in one piece** (Dec 2026, 0.60.2). The desktop host's copy of the song
+  graph never arrived: the server built the ~60 MB of JSON as one string and wrote it at once,
+  and Netty (the server's engine) closes a connection when one write isn't done in 10 s
+  (`responseWriteTimeoutSeconds`). Any client slower than ~6 MB/s got part of it (*"Content-Length
+  mismatch"*), every hour; a start asked three times at once besides. Reproduced on a real Netty
+  with a slow reader (`StreamedJsonTest`). The history export had the same mistake. *Lessons:*
+  answers that can be tens of MB are streamed (`respondJsonStream`, gzipped when asked) and read
+  while they come (`decodeJsonStream`); a test with `testApplication` can't show this, only the
+  real engine and a slow client. A refresh that several things can ask for runs once at a time.
+
 - **A priority given by what a call is, not by who waits for it** (Dec 2026, 0.60.2). On the
   phone a stream lookup went before all other Python work, so a song that has to start
   isn't slowed down. The song cache's background fetches are stream lookups too, so while
