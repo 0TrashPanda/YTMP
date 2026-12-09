@@ -149,6 +149,7 @@ What earlier bugs taught, so they aren't learned twice.
   Patches that wrap what's there must keep the original, so running them twice is harmless
   (`core.py`'s ytmusicapi patch now does). Tests for fallbacks check that real work still
   succeeds afterwards.
+
 - **A card drawn on its own misses what the shared card does** (Dec 2026). Search's top
   result is a big card of its own (`SearchResults.svelte`), not a `CardGrid` card; it took the
   card's look and *open* but handled holding and right-clicking only for songs, so holding an
