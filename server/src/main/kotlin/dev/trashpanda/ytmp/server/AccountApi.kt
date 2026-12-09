@@ -51,6 +51,8 @@ import dev.trashpanda.ytmp.core.DefaultRoles
 import dev.trashpanda.ytmp.core.Permissions
 import dev.trashpanda.ytmp.core.RoomPasswords
 import dev.trashpanda.ytmp.protocol.ProtocolJson
+import dev.trashpanda.ytmp.host.respondJsonStream
+import kotlinx.serialization.builtins.ListSerializer
 import dev.trashpanda.ytmp.protocol.RoleTemplate
 import dev.trashpanda.ytmp.protocol.Permission
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,7 @@ import org.slf4j.LoggerFactory
 import dev.trashpanda.ytmp.host.Takeout
 import dev.trashpanda.ytmp.protocol.GraphBuildStatus
 import dev.trashpanda.ytmp.protocol.GraphFull
+import dev.trashpanda.ytmp.protocol.HistoryEntry
 import dev.trashpanda.ytmp.protocol.GraphTuning
 import dev.trashpanda.ytmp.protocol.HistoryImportList
 import dev.trashpanda.ytmp.protocol.OwnDeviceRequest
@@ -282,7 +285,8 @@ class AccountService(
             val claims = call.ownToken() ?: throw notLoggedIn()
             // ?known= its copy's version: 304 while that's still about the same.
             val full = io { graphFull(claims.sub, personal = mayReadHistory(claims), known = call.request.queryParameters["known"]) }
-            if (full == null) call.respond(HttpStatusCode.NotModified) else call.respond(full)
+            // Tens of MB: streamed (and gzipped), not one string Netty may cut off partway.
+            if (full == null) call.respond(HttpStatusCode.NotModified) else call.respondJsonStream(GraphFull.serializer(), full)
         }
 
         // A phone's radio crawl: the songs its owner played in the last ?days= (most played first).
@@ -630,7 +634,8 @@ class AccountService(
                 val account = call.account()
                 val plays = io { history.all(account.id) }
                 call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"ytmp-history-${account.username}.json\"")
-                call.respond(plays)
+                // Years of plays can be tens of MB: streamed, like the copy of the song graph.
+                call.respondJsonStream(ListSerializer(HistoryEntry.serializer()), plays)
             }
 
             delete("/{id}") {

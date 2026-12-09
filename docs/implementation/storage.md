@@ -210,6 +210,12 @@ nodes by ID or `SongMatch` key and length, and ranks with `core/GraphRank` like 
 the server's groups (`GraphFull.groups`; from an older server it finds them in the copy itself). The
 phone's rooms use it when `radioHints` can't reach the server (null).
 
+It's tens of MB of JSON (60 MB for the owner's), so the server writes it while it's sent and
+gzips it when asked (`host/StreamedJson.kt`, `respondJsonStream`; the history export too), and
+the phone and the desktop host ask for gzip and read it while it comes (`decodeJsonStream`), never
+into one string. Sent in one piece, Netty's 10 s per write cut it off for any client slower than
+that. Refreshes asked for at once (the daily check, a new login at a start) share one download.
+
 ### Groups
 
 `core/GraphGroups` finds groups of songs linked more to each other than to the rest: Louvain
