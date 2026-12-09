@@ -296,12 +296,14 @@ phones, and your phone only gives its songs to you.
   them. Other cached songs make room for them, but kept playlists never take more than the cache's
   size: when one doesn't fit, the setting says so ("The cache is full before all of … fits").
   They follow *Keep songs in the background* (Wi-Fi only by default), one song at a time.
-- **In Local**: every playlist whose songs are **all** on the phone (kept, cached by playing,
-  downloaded, or the phone's own matched songs; however they got there) shows under *Cached on
-  this phone → Playlists*, and plays from the phone, also without internet. One that misses even
-  one song isn't there; the settings list the kept ones with how many songs are here ("7 of 8 songs
-  on this phone"). It knows your library's playlists (signed in) and the kept ones, and reads them
-  again when they change.
+- **In Local**: every playlist of your YouTube Music library (signed in) and every kept one shows
+  under *Cached on this phone → Playlists*, also without internet: their titles, covers and songs
+  are saved on the phone. The songs that are here (kept, cached by playing, downloaded, or the
+  phone's own matched songs; however they got there) play from the phone; the others are grayed
+  out in their places ("Playlist • 4 of 12 songs here"). Play and Shuffle take only the songs
+  here; a grayed-out song still plays when there's internet. The settings list the kept ones with
+  how many songs are here ("7 of 8 songs on this phone"). It reads the playlists again when they
+  change.
 - **Podcasts**: episodes aren't cached, so a playlist with episodes is only complete when you
   [download](../ui/menus.md#song-menu) those episodes; the settings say how many can't be kept.
 - Both settings are found by the settings search.

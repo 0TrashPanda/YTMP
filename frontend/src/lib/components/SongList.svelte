@@ -22,6 +22,7 @@
 		showAlbum = true,
 		playlist,
 		details,
+		away,
 		listened,
 		onMove,
 		playFrom,
@@ -38,6 +39,8 @@
 		playlist?: { id: string; itemIds: string[]; likedMusic: boolean; onRemoved: (index: number) => void };
 		/** A third line under each song (your history: when, where, with whom). */
 		details?: string[];
+		/** Songs not on this device (a playlist in Local): grayed out; they still play when there's internet. */
+		away?: boolean[];
 		/** Songs of your listening history (their entries' IDs): they can be removed from it (the song menu). */
 		listened?: { ids: string[]; onRemoved: (index: number) => void };
 		/** Songs can be dragged to another place (your own playlists). */
@@ -184,7 +187,7 @@
 			</div>
 		{/if}
 	<div
-		class="group relative flex touch-pan-y items-center gap-3 rounded-md px-2 py-2 {dragging ? 'bg-raised' : offset !== 0 ? 'bg-surface' : 'hover:bg-raised'} {offset !== 0 ? '' : 'transition-transform duration-200'}"
+		class="group relative flex touch-pan-y items-center gap-3 rounded-md px-2 py-2 {away?.[i] ? 'opacity-40' : ''} {dragging ? 'bg-raised' : offset !== 0 ? 'bg-surface' : 'hover:bg-raised'} {offset !== 0 ? '' : 'transition-transform duration-200'}"
 		style:transform="translateX({offset}px)"
 		role="listitem"
 		onpointerdown={(e) => rows.pressed(e)}

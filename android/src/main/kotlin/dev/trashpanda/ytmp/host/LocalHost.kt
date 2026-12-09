@@ -545,7 +545,7 @@ class LocalHost(private val context: Context) {
         cache.fetchGate = dataRules::awaitFetch
         downloads.onSaved = cache::downloaded
         cache.kept = keptPlaylists::keptSongs
-        cache.playlists = { keptPlaylists.complete() }
+        cache.playlists = { keptPlaylists.known() }
         youtube.onPlaylistChanged = keptPlaylists::changed
         youtube.onPlaylistRead = keptPlaylists::seen
         keptPlaylists.set(cacheSettings.getInt(CACHE_MOST_PLAYED, 0))

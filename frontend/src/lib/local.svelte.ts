@@ -2,7 +2,7 @@
 import { getLocalLibraries } from './api';
 import { computerLibraries } from './computer.svelte';
 import { nativeBridge } from './native';
-import type { LocalGroup, LocalLibrarySummary } from './protocol.gen';
+import type { LocalGroup, LocalLibrarySummary, Song } from './protocol.gen';
 import { settings } from './settings.svelte';
 import { read, write } from './storage';
 
@@ -160,4 +160,25 @@ export function setMediaScan(on: boolean): void {
 	if (!nativeBridge?.setMediaScan) return;
 	window.__ytmpNative = { ...window.__ytmpNative, onMusicFolders: musicSourcesChanged };
 	nativeBridge.setMediaScan(on);
+}
+
+/**
+ * A Local playlist's songs in playlist order: the ones here ([songs]) with the ones not on this
+ * device ([missing], each at its place [missingAt] in the whole playlist) between them, and which are away.
+ */
+export function withMissing(songs: Song[], missing: Song[], missingAt: number[]): { songs: Song[]; away: boolean[] } {
+	const out: Song[] = [];
+	const away: boolean[] = [];
+	let here = 0;
+	let gone = 0;
+	while (here < songs.length || gone < missing.length) {
+		if (gone < missing.length && (missingAt[gone] === out.length || here >= songs.length)) {
+			out.push(missing[gone++]);
+			away.push(true);
+		} else {
+			out.push(songs[here++]);
+			away.push(false);
+		}
+	}
+	return { songs: out, away };
 }

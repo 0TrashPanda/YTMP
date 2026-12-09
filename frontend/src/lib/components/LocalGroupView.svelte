@@ -1,9 +1,10 @@
 <script lang="ts">
 	// A genre, a folder or a playlist of local music (from the Local tab): its songs, and a
 	// folder's folders. Play and the other buttons take all of it, also what's in the folders
-	// inside. A playlist is one whose songs are all on the phone: it plays from there, offline too.
+	// inside. A playlist is one of your YouTube Music playlists (or one kept offline): its songs on
+	// this device play from there, offline too; the others are grayed out, and Play leaves them out.
 	import { getLocalLibrary } from '../api';
-	import { songsUnder, subfolders } from '../local.svelte';
+	import { songsUnder, subfolders, withMissing } from '../local.svelte';
 	import { thumbUrl } from '../images.svelte';
 	import type { LocalLibraryPage } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
@@ -49,15 +50,18 @@
 	const list = $derived(playlist !== undefined ? (page?.playlists.find((p) => p.id === playlist) ?? null) : null);
 	const title = $derived(playlist !== undefined ? (list?.title ?? (page ? 'Playlist' : '')) : (genre ?? (folder ? folder.split('/').at(-1)! : 'Music folder')));
 	const inside = $derived(page && folder !== undefined ? subfolders(page.folders, folder) : []);
-	/** The songs listed here: the genre's, or the ones right in the folder. */
+	/** The songs on this device listed here: the playlist's, the genre's, or the ones right in the folder. */
 	const songs = $derived.by(() => {
 		if (!page) return [];
 		const places =
 			playlist !== undefined ? list?.songs : genre !== undefined ? page.genres.find((g) => g.name === genre)?.songs : page.folders.find((f) => f.name === folder)?.songs;
 		return (places ?? []).map((i) => page!.songs[i]);
 	});
-	/** Everything the buttons play: with a folder, also the songs in the folders inside it. */
+	/** What the list shows: with a playlist, also its songs not on this device, in their places (grayed out). */
+	const rows = $derived(list ? withMissing(songs, list.missing ?? [], list.missingAt ?? []) : { songs, away: undefined });
+	/** Everything the buttons play: with a folder, also the songs in the folders inside it; never songs not here. */
 	const all = $derived(page && folder !== undefined ? songsUnder(page.folders, folder).map((i) => page!.songs[i]) : songs);
+	const missingCount = $derived(list?.missing?.length ?? 0);
 </script>
 
 <div class="flex flex-col gap-6">
@@ -65,7 +69,7 @@
 		{#if list && thumbUrl(list.thumbnails, 544)}
 			<img src={thumbUrl(list.thumbnails, 544)} alt="" class="mb-4 aspect-square w-48 rounded-lg object-cover shadow-2xl sm:w-56" />
 		{/if}
-		<p class="text-xs font-medium tracking-wide text-muted uppercase">{playlist !== undefined ? 'Playlist · on this phone' : genre !== undefined ? 'Genre' : 'Folder'}</p>
+		<p class="text-xs font-medium tracking-wide text-muted uppercase">{playlist !== undefined ? (missingCount ? 'Playlist' : 'Playlist · on this device') : genre !== undefined ? 'Genre' : 'Folder'}</p>
 		<h1 class="text-3xl font-black break-words sm:text-4xl">{title}</h1>
 		{#if list?.author}
 			<p class="font-medium">{list.author}</p>
@@ -75,7 +79,12 @@
 		{/if}
 		{#if page}
 			<p class="text-muted">
-				{[inside.length ? `${inside.length} ${inside.length === 1 ? 'folder' : 'folders'}` : '', `${all.length} ${all.length === 1 ? 'song' : 'songs'}`].filter(Boolean).join(' • ')}
+				{[
+					inside.length ? `${inside.length} ${inside.length === 1 ? 'folder' : 'folders'}` : '',
+					missingCount ? `${all.length} of ${all.length + missingCount} songs on this device` : `${all.length} ${all.length === 1 ? 'song' : 'songs'}`
+				]
+					.filter(Boolean)
+					.join(' • ')}
 			</p>
 		{/if}
 		<!-- As many as a playlist plays at most. -->
@@ -98,16 +107,16 @@
 				{/each}
 			</div>
 		{/if}
-		{#if songs.length}
-			<SongList {room} songs={songs.slice(0, shown)} {onToast} {onMenu} />
-			{#if songs.length > shown}
+		{#if rows.songs.length}
+			<SongList {room} songs={rows.songs.slice(0, shown)} away={rows.away?.slice(0, shown)} {onToast} {onMenu} />
+			{#if rows.songs.length > shown}
 				<div class="flex items-center gap-3 px-2">
-					<p class="text-sm text-muted">{shown} of {songs.length} songs</p>
+					<p class="text-sm text-muted">{shown} of {rows.songs.length} songs</p>
 					<button class="rounded-full bg-raised px-4 py-1.5 text-sm hover:bg-line" onclick={() => (shown += pageSize)}>Load more</button>
 				</div>
 			{/if}
 		{:else if playlist !== undefined}
-			<p class="px-2 text-muted">Not all of this playlist's songs are on this phone now.</p>
+			<p class="px-2 text-muted">{list ? 'This playlist is empty.' : "This playlist isn't on this device any more."}</p>
 		{:else if !inside.length}
 			<p class="px-2 text-muted">No songs here.</p>
 		{/if}

@@ -190,6 +190,35 @@ class KeptPlaylistsTest {
     }
 
     @Test
+    fun `Local lists every playlist it knows, the songs not here as missing in their places`() = runBlocking {
+        val youtube = FakeYoutube()
+        val cache = cache(youtube)
+        val account = FakeAccount()
+        account.playlists["full"] = mutableListOf(song("a"), song("b"))
+        account.playlists["almost"] = mutableListOf(song("c"), song("a"), song("d"))
+        account.playlists["none"] = mutableListOf(song("x"))
+        val playlists = kept(cache, account)
+        cache.playlists = { playlists.known() }
+        cache.fetch(song("a"))
+        cache.fetch(song("b"))
+        playlists.round()
+        val local = LocalMusic().apply { add(cache.library { "http://phone" }) }
+        val page = local.page(SongCache.LIBRARY_ID)!!
+        assertEquals(listOf("List almost", "List full", "List none"), page.playlists.map { it.title })
+        val almost = page.playlists.first()
+        assertEquals(listOf("ytm:a"), almost.songs.map { page.songs[it].id })
+        assertEquals(listOf("ytm:c", "ytm:d"), almost.missing.map { it.id })
+        assertEquals(listOf(0, 2), almost.missingAt)
+        assertTrue(page.playlists[1].missing.isEmpty())
+        assertEquals(listOf("ytm:x"), page.playlists[2].missing.map { it.id })
+        // Offline, after a restart: still all there.
+        account.offline = true
+        val again = kept(cache, account)
+        cache.playlists = { again.known() }
+        assertEquals(setOf("full", "almost", "none"), again.known().map { it.id }.toSet())
+    }
+
+    @Test
     fun `songs of kept playlists go last when room is needed, and Clear cache leaves them`() = runBlocking {
         // 3 MB songs, 10 MB: three fit under 90 %.
         val youtube = FakeYoutube(size = 3_000_000)

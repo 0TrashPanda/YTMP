@@ -205,11 +205,16 @@ playlists it knows (ID, title, author, cover, songs, when read, the library's so
 - **Keeping**: `SongCache.kept` is `keptSongs`: `trim` removes them last (after every other song),
   `clear` leaves them (turning the cache off removes them too).
 - **Complete**: a playlist read, not too long, with every song `SongCache.here` (cached, or in
-  `DownloadedSongs`: downloads and matched phone songs). `SongCache.playlists` hands them to the
-  *Cached on this phone* library (`LocalLibrary.playlists`), and `LocalMusic.page` lists them as
-  `LocalLibraryPage.playlists` (`LocalPlaylist`: the songs as places in the page, the cover of the
-  first song, so it shows offline). The Local tab loads that page without the page cache, and the
-  list of libraries fresh each time it opens.
+  `DownloadedSongs`: downloads and matched phone songs); for the settings' list.
+- **In Local**: `SongCache.playlists` is `known()`: every playlist with songs read (library and
+  kept, complete or not, as saved in the file, so offline too), handed to the *Cached on this
+  phone* library (`LocalLibrary.playlists`, `LibraryPlaylist` with its `songs` and cover).
+  `LocalMusic.page` lists them as `LocalLibraryPage.playlists` (`LocalPlaylist`: the songs here as
+  places in the page; the others as `missing` songs, with `missingAt` their places in the whole
+  playlist; the cover of the first song here, so it shows offline, else the playlist's own). The
+  web app merges them (`withMissing` in `local.svelte.ts`) and grays the missing ones out
+  (`SongList`'s `away`); Play takes only the songs here. The Local tab loads that page without the
+  page cache, and the list of libraries fresh each time it opens.
 - **API** (`songCacheRoutes`, phone only): `GET /api/cache/playlists` (`OfflinePlaylists`: the kept,
   picked and complete ones with `songs`, `here`, `notKept` (not cacheable and not downloaded),
   `tooLong`, `read`; `waiting`, `full`, `busy`, `error`), `POST /api/cache/playlists/keep`
