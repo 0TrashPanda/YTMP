@@ -7,8 +7,10 @@
 // Needs Chromium 90 (downloaded once, ~150 MB, from Google's Chromium build archive into
 // ~/.cache/ytmp/chromium-90), the built web app (cd frontend && pnpm build) and the server
 // (./gradlew :server:installDist, Java 21). It starts its own server on a free port.
+// Runs on Linux and Windows. Nothing is queued, so nothing plays (and Chrome is muted anyway).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
@@ -16,12 +18,21 @@ import { fileURLToPath } from 'node:url';
 
 // A path on every system (`.pathname` gives /C:/… on Windows).
 const repo = fileURLToPath(new URL('..', import.meta.url));
+const WINDOWS = process.platform === 'win32';
 const CHROME_DIR = join(homedir(), '.cache/ytmp/chromium-90');
-const CHROME = join(CHROME_DIR, 'chrome-linux/chrome');
-// Chromium 90.0.4430.0 (the build archive has no build at exactly the branch point).
-const CHROME_ZIP = 'https://commondatastorage.googleapis.com/chromium-browser-snapshots/Linux_x64/857949/chrome-linux.zip';
-const SERVER = join(repo, 'server/build/install/server/bin/server');
+// Chromium 90.0.4430.0 (the build archive has no build at exactly the branch point, and its
+// Linux and Windows builds are of different commits a few apart, both 90.0.4430.0).
+const SNAPSHOTS = 'https://commondatastorage.googleapis.com/chromium-browser-snapshots';
+const CHROME = join(CHROME_DIR, WINDOWS ? 'chrome-win/chrome.exe' : 'chrome-linux/chrome');
+const CHROME_ZIP = WINDOWS ? `${SNAPSHOTS}/Win_x64/857947/chrome-win.zip` : `${SNAPSHOTS}/Linux_x64/857949/chrome-linux.zip`;
+const SERVER_DIR = join(repo, 'server/build/install/server');
 const JAVA_HOME = process.env.JAVA_HOME ?? '/usr/lib/jvm/java-21-openjdk';
+// Gradle's server.bat spells out every jar of the classpath, which in a deep folder (a worktree)
+// is longer than a cmd.exe line may be ("The input line is too long"): on Windows Java is
+// started directly, with the main class from server/build.gradle.kts.
+const SERVER = WINDOWS
+	? { cmd: process.env.JAVA_HOME ? join(JAVA_HOME, 'bin/java.exe') : 'java', args: ['-cp', join(SERVER_DIR, 'lib/*'), 'dev.trashpanda.ytmp.server.MainKt'] }
+	: { cmd: join(SERVER_DIR, 'bin/server'), args: [] };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const failures = [];
@@ -29,6 +40,18 @@ const check = (ok, what) => {
 	console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
 	if (!ok) failures.push(what);
 };
+
+/** Stops [child] and waits until it's gone (on Windows its files stay locked until then). */
+function stop(child) {
+	return new Promise((resolve) => {
+		if (child.exitCode !== null || child.signalCode !== null) return resolve();
+		child.once('exit', resolve);
+		child.kill();
+	});
+}
+
+/** Removes a scratch folder; one that stays locked (Chrome's helpers on Windows) is only reported. */
+const removeDir = (dir) => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch((e) => console.log(`(left ${dir}: ${e.code})`));
 
 function freePort() {
 	return new Promise((resolve) => {
@@ -43,11 +66,12 @@ async function ensureChrome() {
 	if (existsSync(CHROME)) return;
 	console.log(`Downloading Chromium 90 into ${CHROME_DIR}…`);
 	mkdirSync(CHROME_DIR, { recursive: true });
-	const zip = join(CHROME_DIR, 'chrome-linux.zip');
+	const zip = join(CHROME_DIR, 'chromium-90.zip');
 	const response = await fetch(CHROME_ZIP);
 	if (!response.ok) throw new Error(`Chromium 90 download: HTTP ${response.status}`);
 	writeFileSync(zip, Buffer.from(await response.arrayBuffer()));
-	await run('unzip', ['-q', '-o', zip, '-d', CHROME_DIR]);
+	// Windows 10 and later come with a tar that reads zips; Linux's tar doesn't.
+	await (WINDOWS ? run('tar', ['-xf', zip, '-C', CHROME_DIR]) : run('unzip', ['-q', '-o', zip, '-d', CHROME_DIR]));
 	rmSync(zip);
 }
 
@@ -59,28 +83,28 @@ function run(cmd, args) {
 
 async function startServer() {
 	if (!existsSync(join(repo, 'frontend/build/index.html'))) throw new Error('Build the web app first: cd frontend && pnpm build');
-	if (!existsSync(SERVER)) throw new Error('Build the server first: ./gradlew :server:installDist');
+	if (!existsSync(join(SERVER_DIR, 'lib/server.jar'))) throw new Error('Build the server first: ./gradlew :server:installDist');
 	const dir = mkdtempSync(join(tmpdir(), 'ytmp-chrome90-'));
 	writeFileSync(join(dir, 'ytmp.toml'), '');
 	const port = await freePort();
-	const server = spawn(SERVER, ['ytmp.toml'], {
+	const server = spawn(SERVER.cmd, [...SERVER.args, 'ytmp.toml'], {
 		cwd: dir,
 		env: { ...process.env, JAVA_HOME, YTMP_PORT: String(port), YTMP_FRONTEND: join(repo, 'frontend/build') },
 		stdio: 'ignore'
 	});
 	const url = `http://127.0.0.1:${port}`;
 	for (let i = 0; i < 60; i++) {
-		if (await fetch(`${url}/api/host`).then((r) => r.ok, () => false)) return { url, stop: () => (server.kill(), rmSync(dir, { recursive: true, force: true })) };
+		if (await fetch(`${url}/api/host`).then((r) => r.ok, () => false)) return { url, stop: () => stop(server).then(() => removeDir(dir)) };
 		await sleep(500);
 	}
-	server.kill();
+	await stop(server);
 	throw new Error('The server did not start');
 }
 
 /** Chrome 90 over the DevTools protocol (today's Playwright can't drive a browser this old). */
 async function startChrome() {
 	const profile = mkdtempSync(join(tmpdir(), 'ytmp-chrome90-profile-'));
-	const chrome = spawn(CHROME, ['--headless', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--autoplay-policy=no-user-gesture-required', 'about:blank'], {
+	const chrome = spawn(CHROME, ['--headless', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', '--mute-audio', `--user-data-dir=${profile}`, '--autoplay-policy=no-user-gesture-required', 'about:blank'], {
 		stdio: ['ignore', 'ignore', 'pipe']
 	});
 	const wsUrl = await new Promise((resolve, reject) => {
@@ -146,7 +170,7 @@ async function startChrome() {
 			}
 		};
 	}
-	return { newPage, stop: () => (chrome.kill(), rmSync(profile, { recursive: true, force: true })) };
+	return { newPage, stop: () => stop(chrome).then(() => removeDir(profile)) };
 }
 
 // Tailwind's styles apply (they sit in CSS layers, newer than Chrome 90).
@@ -196,8 +220,8 @@ try {
 	check(await tv.evaluate(STYLED), 'party screen: styled');
 	check(tv.errors.length === 0, `party screen: no errors${tv.errors.length ? `: ${tv.errors.join('; ')}` : ''}`);
 } finally {
-	chrome.stop();
-	server.stop();
+	await chrome.stop();
+	await server.stop();
 }
 if (failures.length) {
 	console.log(`\n${failures.length} failed in Chrome 90`);
