@@ -23,6 +23,7 @@
 	import type { PageHandlers } from '../cards';
 	import { canPause, pause, play, type RoomPlayer } from '../player.svelte';
 	import SourceBadge from './SourceBadge.svelte';
+	import { timeAgo } from '../format';
 	import type { CommandUpdateSettings, GenreLink, Song } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
 	import Art from './Art.svelte';
@@ -85,6 +86,13 @@
 		return () => clearInterval(clock);
 	});
 	const sleepMinutes = $derived(sleepTimer.minutesLeft(wallNow));
+	// When the playing song was added ("5 min ago"): a slow clock of its own.
+	let agoNow = $state(Date.now());
+	$effect(() => {
+		agoNow = Date.now();
+		const clock = setInterval(() => (agoNow = Date.now()), 30_000);
+		return () => clearInterval(clock);
+	});
 	const song = $derived(current?.item.song ?? null);
 	const playback = $derived(room.state?.playback);
 	// A new song whose stream is being looked up, or that waits for everyone's players to load it, counts as playing (and loading).
@@ -425,7 +433,7 @@
 			{#if song && current}
 				<div class="flex w-full max-w-[36rem] min-w-0 shrink-0 flex-col lg:hidden" role="presentation" oncontextmenu={onSongMenu}>
 					<h1 class="text-2xl font-bold"><Marquee text={song.title} /></h1>
-					<!-- The title gets the whole width; like, dislike and save sit next to the artist and "Added by". -->
+					<!-- The title and the genre / "Added by" / source row get the whole width; like, dislike and save sit next to the artist. -->
 					<div class="flex min-w-0 items-center gap-1">
 						<div class="min-w-0 flex-1">
 							<!-- The album shortens ("…"), the names stay whole (unless one is longer than the line). Not one truncated line: a too-long button in it vanishes whole. -->
@@ -441,19 +449,6 @@
 									{@const album = song.album}
 									<span class="shrink-0">{' • '}</span><button class="min-w-0 truncate hover:text-white hover:underline" onclick={() => open.onAlbum(album)} onpointerenter={() => album.id && prefetch('album', album.id)}>{album.name}</button>
 								{/if}
-							</p>
-							<p class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
-								{#if song.genre && !song.podcast && song.genre !== 'Podcast'}
-									<!-- The song's genre: YouTube Music's page for it, when it has one. -->
-									{@const genrePage = open.onGenre ? genrePageOf(song) : null}
-									{#if genrePage}
-										<button class="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-white/80 hover:bg-white/20" onclick={() => open.onGenre?.(genrePage)}>{song.genre}</button>
-									{:else}
-										<span class="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-white/80">{song.genre}</span>
-									{/if}
-								{/if}
-								<span class="truncate">Added by {current.item.addedByName}{loading ? ' • loading…' : player.buffering && playing ? ' • buffering…' : ''}</span>
-								<SourceBadge source={player.audioSource} />
 							</p>
 							{#if player.error}
 								<p class="mt-0.5 text-xs text-accent">{player.error}</p>
@@ -487,6 +482,19 @@
 							</button>
 						{/if}
 					</div>
+					<p class="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+						{#if song.genre && !song.podcast && song.genre !== 'Podcast'}
+							<!-- The song's genre: YouTube Music's page for it, when it has one. -->
+							{@const genrePage = open.onGenre ? genrePageOf(song) : null}
+							{#if genrePage}
+								<button class="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-white/80 hover:bg-white/20" onclick={() => open.onGenre?.(genrePage)}>{song.genre}</button>
+							{:else}
+								<span class="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-white/80">{song.genre}</span>
+							{/if}
+						{/if}
+						<span class="min-w-0 truncate">Added by {current.item.addedByName}{current.item.addedAt ? ` • ${timeAgo(current.item.addedAt, agoNow)}` : ''}{loading ? ' • loading…' : player.buffering && playing ? ' • buffering…' : ''}</span>
+						<SourceBadge source={player.audioSource} />
+					</p>
 				</div>
 
 				<!-- Phones: the controls (desktop has them in the player bar). -->

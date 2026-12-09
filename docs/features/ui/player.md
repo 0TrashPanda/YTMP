@@ -20,6 +20,9 @@ Like YTM:
   *here* is this device), the player bar says **Not playing here** next to a highlighted **Play here**; while it plays
   on speakers or TVs, the bar's Play on icon is lit, with their names next to it on a wide screen. *Settings → Solo
   rooms → "Playing on" in the player* hides both in solo rooms. **Swipe down**, the ˅ or the phone's **Back** closes it.
+- **Who added it, and when** ✅: *Added by Anna • 5 min ago* on its own line under the artist
+  (phones), with the genre before it and where the song comes from after it; like, dislike and
+  save sit next to the artist line, so this line gets the whole width.
 - **The song's genre** ✅ ("Pop", from Apple or Deezer: [genres](../../implementation/sources/genres.md)):
   a small label before *Added by*, once it's known. Tapping it opens YouTube Music's page for
   that genre (its songs, playlists, music videos and albums), when YouTube Music has one.
