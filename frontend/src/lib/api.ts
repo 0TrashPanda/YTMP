@@ -611,20 +611,23 @@ export async function signOutOfYoutube(): Promise<void> {
 /** Your playlists (Liked music first) and podcasts in YouTube Music. */
 /** The local music this host reaches (a Raspberry Pi's music folder, the music on the hosting phone). */
 export function getLocalLibraries(fresh = false): Promise<LocalLibraries> {
-	if (fresh) {
-		cache.delete('local');
-		cache.delete('local:phone');
-	}
+	if (fresh) cache.delete('local');
 	return cached('local', () => request('/api/local'));
 }
 
-/** One local library, whole: its albums, artists and songs. */
-export function getLocalLibrary(id: string): Promise<LocalLibraryPage> {
-	// The music on this computer (the desktop app): from the app's module, never through a host.
-	if (isComputerLibrary(id)) return computerLibraryPage(id);
-	const load = () => request<LocalLibraryPage>(`/api/local/${encodeURIComponent(id)}`);
-	// "Cached on this phone" changes as songs come in and go (and its playlists with them): always as it is now.
-	return id === 'cache' ? load() : cached(`local:${id}`, load);
+/**
+ * Library [id]'s page from the host with its tag, or null when it is still the one tagged [etag]
+ * (the host answers "not modified" without sending it again). See localPages.ts.
+ */
+export async function getLocalLibraryIfChanged(id: string, etag: string | null): Promise<{ page: LocalLibraryPage; etag: string | null } | null> {
+	if (isComputerLibrary(id)) return { page: await computerLibraryPage(id), etag: null };
+	const headers = new Headers();
+	if (identity.token) headers.set('Authorization', `Bearer ${identity.token}`);
+	if (etag) headers.set('If-None-Match', etag);
+	const response = await fetch(`/api/local/${encodeURIComponent(id)}`, { headers, cache: 'no-store' });
+	if (response.status === 304) return null;
+	const page = await answer<LocalLibraryPage>(response);
+	return { page, etag: response.headers.get('ETag') };
 }
 
 export function getLibrary(): Promise<HomePage> {

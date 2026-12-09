@@ -14,6 +14,7 @@ import dev.trashpanda.ytmp.protocol.LocalPlaylist
 import dev.trashpanda.ytmp.protocol.LocalLibraries
 import dev.trashpanda.ytmp.protocol.LocalLibraryKind
 import dev.trashpanda.ytmp.protocol.LocalLibraryPage
+import dev.trashpanda.ytmp.protocol.ProtocolJson
 import dev.trashpanda.ytmp.protocol.LocalLibrarySummary
 import dev.trashpanda.ytmp.protocol.SearchItem
 import dev.trashpanda.ytmp.protocol.Song
@@ -35,8 +36,10 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One song in a [LocalLibrary]. [key]: the library's own name for it (MPD: its path). [folder]:
@@ -110,7 +113,10 @@ class LocalMusic {
         log.info("Local music: {} ({})", library.name, library.id)
     }
 
-    fun remove(id: String) = libraries.update { it - id }
+    fun remove(id: String) {
+        libraries.update { it - id }
+        pages.remove(id)
+    }
 
     suspend fun summaries(): LocalLibraries = LocalLibraries(
         libraries.value.values.mapNotNull { library ->
@@ -122,9 +128,39 @@ class LocalMusic {
         }.sortedBy { it.kind },
     )
 
-    suspend fun page(id: String): LocalLibraryPage? {
+    suspend fun page(id: String): LocalLibraryPage? = memo(id)?.page
+
+    /**
+     * Library [id]'s page as the JSON sent, with a tag that changes when it does (an ETag): the
+     * Local tab keeps the page it got and asks only whether it changed, so an unchanged library
+     * costs neither building nor sending it again.
+     */
+    suspend fun pageBody(id: String): PageBody? = memo(id)?.body()
+
+    class PageBody(val json: String, val etag: String)
+
+    private class PageMemo(val built: Built, val lists: List<LibraryPlaylist>, val page: LocalLibraryPage) {
+        private var body: PageBody? = null
+
+        @Synchronized
+        fun body(): PageBody = body ?: ProtocolJson.encodeToString(LocalLibraryPage.serializer(), page).let { json ->
+            val hash = MessageDigest.getInstance("SHA-1").digest(json.toByteArray()).joinToString("") { "%02x".format(it) }
+            PageBody(json, "\"${hash.take(20)}\"")
+        }.also { body = it }
+    }
+
+    /** The last page built of each library, until its songs or playlists change. */
+    private val pages = ConcurrentHashMap<String, PageMemo>()
+
+    private suspend fun memo(id: String): PageMemo? {
         val library = libraries.value[id] ?: return null
         val b = build(library)
+        val lists = runCatching { library.playlists() }.getOrDefault(emptyList())
+        pages[id]?.let { if (it.built === b && it.lists == lists) return it }
+        return PageMemo(b, lists, buildPage(library, b, lists)).also { pages[id] = it }
+    }
+
+    private fun buildPage(library: LocalLibrary, b: Built, lists: List<LibraryPlaylist>): LocalLibraryPage {
         val songs = b.songs.sortedBy { it.title.lowercase() }
         val place = songs.withIndex().associate { (i, song) -> song.id to i }
         // Genres and folders list their songs in album order, as places in [songs].
@@ -142,13 +178,12 @@ class LocalMusic {
                 .map { g -> g.copy(name = g.songs.map { b.trackOf.getValue(songs[it].id).genre }.groupingBy { it }.eachCount().maxBy { it.value }.key) }
                 .sortedBy { it.name.lowercase() },
             folders = groups { it.folder.trim('/') }.sortedBy { it.name.lowercase() },
-            playlists = playlists(library, b, songs, place),
+            playlists = playlists(lists, b, songs, place),
         )
     }
 
     /** The library's playlists, their songs as places in [songs]; a song it doesn't list (a copy left out) is skipped. */
-    private suspend fun playlists(library: LocalLibrary, b: Built, songs: List<Song>, place: Map<String, Int>): List<LocalPlaylist> {
-        val lists = runCatching { library.playlists() }.getOrDefault(emptyList())
+    private fun playlists(lists: List<LibraryPlaylist>, b: Built, songs: List<Song>, place: Map<String, Int>): List<LocalPlaylist> {
         if (lists.isEmpty()) return emptyList()
         val idOfKey = b.trackOf.entries.associate { (id, track) -> track.key to id }
         return lists.mapNotNull { p ->

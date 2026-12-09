@@ -24,6 +24,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -142,8 +143,12 @@ internal fun Route.catalogRoutes(host: HostContext) = with(host) {
         if (sources.local?.respondArt(call, songId, size) != true && sources.cache?.respondArt(call, songId, size) != true) call.respond(HttpStatusCode.NotFound)
     }
     get("/local/{id}") {
-        val page = sources.local?.page(call.parameters["id"]!!) ?: throw ApiException(HttpStatusCode.NotFound, ErrorCode.NOT_FOUND, "That music isn't on the network now")
-        call.respond(page)
+        val page = sources.local?.pageBody(call.parameters["id"]!!) ?: throw ApiException(HttpStatusCode.NotFound, ErrorCode.NOT_FOUND, "That music isn't on the network now")
+        // The Local tab keeps the last page it got: when it hasn't changed, only "not modified".
+        call.response.header(HttpHeaders.ETag, page.etag)
+        call.response.header(HttpHeaders.CacheControl, "no-cache")
+        if (call.request.header(HttpHeaders.IfNoneMatch) == page.etag) call.respond(HttpStatusCode.NotModified)
+        else call.respondText(page.json, ContentType.Application.Json)
     }
 
     // Whether the host has [songId] saved (its song cache, a download, music files, a computer's

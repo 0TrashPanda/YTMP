@@ -3,10 +3,10 @@
 	// music on this phone. Like YTM's library: albums, artists, songs, genres or folders, a search
 	// box for just this music, and Shuffle all. It stays where you were (localPlace). Settings →
 	// Local music says which music shows here.
-	import { getLocalLibrary } from '../api';
 	import { itemCard, type PageHandlers } from '../cards';
 	import { fuzzyFind } from '../format';
 	import { local, loadLocal, localPlace, subfolders, type LocalChip } from '../local.svelte';
+	import { showLocalPage } from '../localPages';
 	import type { LocalGroup, LocalLibraryPage, LocalPlaylist, SearchItem, Song } from '../protocol.gen';
 	import { thumbUrl } from '../images.svelte';
 	import { settings } from '../settings.svelte';
@@ -65,9 +65,12 @@
 		page = null;
 		error = null;
 		if (!id) return;
-		getLocalLibrary(id)
-			.then((p) => id === libraryId && (page = p))
-			.catch((e) => (error = e instanceof Error ? e.message : "Couldn't load this music"));
+		// The page kept from last time at once, then the host's if it changed.
+		return showLocalPage(
+			id,
+			(p) => (page = p),
+			(message) => (error = message)
+		);
 	});
 
 	const query = $derived(localPlace.query);

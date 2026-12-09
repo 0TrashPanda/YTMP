@@ -35,6 +35,11 @@ the library for `local:` ids, to YouTube Music for the rest.
   they're [looked up](genres.md)), one per spelling ("rock" and
   "Rock" are one, named as most of its songs have it); folders are the ones with songs in them,
   by path ("" is the top), and the page builds the tree from them.
+  The host builds a library's page (and its JSON) once until its songs or playlists change,
+  and tags it (`ETag`). The web app keeps the last page of each library in IndexedDB
+  (`frontend/src/lib/localPages.ts`) and the list of libraries in localStorage, so the tab
+  shows at once, even after the app was closed; it then asks with `If-None-Match` and gets
+  `304` when nothing changed, or the new page, which replaces the one shown.
 - `GET /api/albums/{id}`, `GET /api/artists/{id}`: as for YouTube Music.
 - `GET /api/local/art/{songId}?size=N`: covers a library serves through the host (the phone).
 - `GET /api/audio/{songId}`: the file through the host, with ranges.

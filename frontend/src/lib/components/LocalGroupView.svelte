@@ -2,7 +2,7 @@
 	// A genre, a folder or a playlist of local music (from the Local tab): its songs, and a
 	// folder's folders. Play and the other buttons take all of it, also what's in the folders
 	// inside. A playlist is one whose songs are all on the phone: it plays from there, offline too.
-	import { getLocalLibrary } from '../api';
+	import { showLocalPage } from '../localPages';
 	import { songsUnder, subfolders } from '../local.svelte';
 	import { thumbUrl } from '../images.svelte';
 	import type { LocalLibraryPage } from '../protocol.gen';
@@ -37,11 +37,13 @@
 
 	let page = $state<LocalLibraryPage | null>(null);
 	let error = $state<string | null>(null);
-	$effect(() => {
-		getLocalLibrary(library)
-			.then((p) => (page = p))
-			.catch((e) => (error = e instanceof Error ? e.message : "Couldn't load this music"));
-	});
+	$effect(() =>
+		showLocalPage(
+			library,
+			(p) => (page = p),
+			(message) => (error = message)
+		)
+	);
 
 	const pageSize = settings.pageSize.value;
 	let shown = $state(pageSize);

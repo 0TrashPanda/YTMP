@@ -1,6 +1,16 @@
 package dev.trashpanda.ytmp.host
 
+import dev.trashpanda.ytmp.core.RoomManager
+import dev.trashpanda.ytmp.protocol.HostKind
 import dev.trashpanda.ytmp.protocol.LocalLibraryKind
+import dev.trashpanda.ytmp.protocol.LocalLibraryPage
+import dev.trashpanda.ytmp.protocol.ProtocolJson
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.testing.testApplication
 import dev.trashpanda.ytmp.protocol.SearchItem
 import io.ktor.server.application.ApplicationCall
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +53,57 @@ class LocalMusicTest {
         // A copy of a song in another folder: shown once.
         track("Backup/Music/Avril/Let Go/03.mp3", "Sk8er Boi", "Avril Lavigne", "Let Go", 3),
     )
+
+    private class Changing(override val id: String, var list: List<LocalTrack>) : LocalLibrary {
+        override val name = "Changing"
+        override val kind = LocalLibraryKind.MPD
+        override suspend fun tracks() = list
+        override fun fileUrl(key: String) = "http://pi/music/$key"
+        override fun artUrl(key: String, size: Int) = null
+        override suspend fun respond(call: ApplicationCall, key: String, range: String?) = Unit
+    }
+
+    @Test
+    fun `a page is built once until its songs change, with a tag that changes with it`() = runBlocking {
+        val local = LocalMusic()
+        val library = Changing("pi", tracks)
+        local.add(library)
+        val first = local.pageBody("pi")!!
+        assertTrue(local.page("pi") === local.page("pi"))
+        assertTrue(first === local.pageBody("pi"))
+        assertTrue("Losing Grip" in first.json)
+
+        library.list = tracks.drop(1)
+        val second = local.pageBody("pi")!!
+        assertTrue(first.etag != second.etag)
+        assertTrue("Losing Grip" !in second.json)
+        // The same songs in a new list: the same page, so the same tag.
+        library.list = tracks.drop(1).toList()
+        assertEquals(second.etag, local.pageBody("pi")!!.etag)
+    }
+
+    @Test
+    fun `the page route answers not modified while the page is the one the tab kept`() = testApplication {
+        val local = LocalMusic()
+        val library = Changing("pi", tracks)
+        local.add(library)
+        application {
+            val rooms = RoomManager({ id -> "https://stream/$id" }, CoroutineScope(SupervisorJob()))
+            ytmpModule(rooms, HostSources(search = { _, _ -> error("no search") }, local = local), HostOptions(kind = HostKind.SERVER))
+        }
+        val first = client.get("/api/local/pi")
+        assertEquals(HttpStatusCode.OK, first.status)
+        val etag = assertNotNull(first.headers[HttpHeaders.ETag])
+        assertEquals("pi", ProtocolJson.decodeFromString(LocalLibraryPage.serializer(), first.bodyAsText()).id)
+
+        val again = client.get("/api/local/pi") { header(HttpHeaders.IfNoneMatch, etag) }
+        assertEquals(HttpStatusCode.NotModified, again.status)
+
+        library.list = tracks.drop(2)
+        val changed = client.get("/api/local/pi") { header(HttpHeaders.IfNoneMatch, etag) }
+        assertEquals(HttpStatusCode.OK, changed.status)
+        assertTrue(changed.headers[HttpHeaders.ETag] != etag)
+    }
 
     @Test
     fun `a library becomes songs, albums and artists with pages, links and autoplay`() = runBlocking {

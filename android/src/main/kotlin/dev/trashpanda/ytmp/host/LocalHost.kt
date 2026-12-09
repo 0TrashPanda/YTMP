@@ -558,7 +558,7 @@ class LocalHost(private val context: Context) {
         scope.launch { runCatching { downloads.all() } }
         // Ready before they're needed: YouTube Music (Python) and the music on this phone.
         scope.launch { runCatching { ytm.warmUp() }.onFailure { Log.w(TAG, "Warming up YouTube Music failed: ${it.message}") } }
-        if (phoneMusicOn) scope.launch { runCatching { local.page(PhoneLibrary.ID) } }
+        if (phoneMusicOn) scope.launch { runCatching { local.pageBody(PhoneLibrary.ID) } }
         wifi.start()
         embeddedServer(CIO, port = PORT, host = "0.0.0.0") {
             ytmpModule(

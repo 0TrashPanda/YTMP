@@ -14,6 +14,19 @@ function readFolders(): { id: string; name: string }[] {
 	}
 }
 
+/** The libraries as last listed by this host, so the Local tab shows at once (asked again each time). */
+const librariesKey = () => (typeof location === 'undefined' ? null : `ytmp.localLibraries|${location.origin}`);
+
+function keptLibraries(): LocalLibrarySummary[] | null {
+	const key = librariesKey();
+	try {
+		const kept = key ? (JSON.parse(read(key) ?? 'null') as LocalLibrarySummary[] | null) : null;
+		return Array.isArray(kept) ? kept : null;
+	} catch {
+		return null;
+	}
+}
+
 export const local = $state({
 	/** The app shows the music on this phone (in rooms on this phone). */
 	phone: nativeBridge?.phoneMusic?.() ?? false,
@@ -22,7 +35,7 @@ export const local = $state({
 	/** Android's own music scan is used for the music on this phone. */
 	scan: nativeBridge?.mediaScan?.() ?? true,
 	/** The libraries this host has that are switched on here; null until asked. */
-	libraries: null as LocalLibrarySummary[] | null
+	libraries: keptLibraries()
 });
 
 export type LocalChip = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -97,11 +110,15 @@ export function setPhoneMusic(on: boolean): Promise<string | null> {
 /** Asks the host which local music it has (the bottom bar shows Local when there's some). */
 export async function loadLocal(fresh = false): Promise<void> {
 	try {
-		const [all, mine] = await Promise.all([getLocalLibraries(fresh).then((l) => l.libraries, () => []), computerLibraries()]);
+		const [asked, mine] = await Promise.all([getLocalLibraries(fresh).then((l) => l.libraries, () => null), computerLibraries()]);
+		const all = asked ?? [];
 		// The phone's own music and its cached songs always; music on the network when that's on;
 		// the music and cached songs on this computer (the desktop app) first.
 		// On this computer's own page (offline) the host lists them too: once.
 		local.libraries = [...mine, ...all.filter((l) => !mine.some((m) => m.id === l.id) && (l.kind === 'mpd' ? settings.localNetwork.value : true))];
+		const key = librariesKey();
+		// Only what the host said: not reaching it now keeps the list from last time for next time.
+		if (key && asked) write(key, JSON.stringify(local.libraries));
 	} catch {
 		local.libraries = [];
 	}
