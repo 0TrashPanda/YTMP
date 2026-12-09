@@ -197,7 +197,7 @@ class TrustedAuthServers(
             try {
                 if (connection.responseCode == HttpURLConnection.HTTP_NOT_MODIFIED) return@runCatching GraphCopyAnswer.Unchanged
                 if (connection.responseCode != 200) throw SourceException("$url answered ${connection.responseCode}")
-                GraphCopyAnswer.New(decodeJsonStream(GraphFull.serializer(), connection.inputStream, connection.contentEncoding))
+                GraphCopyAnswer.New(decodeJsonStream(GraphFull.serializer(), connection.inputStream, connection.contentEncoding, connection.contentLengthLong))
             } finally {
                 connection.disconnect()
             }

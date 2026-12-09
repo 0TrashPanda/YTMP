@@ -213,8 +213,9 @@ phone's rooms use it when `radioHints` can't reach the server (null).
 It's tens of MB of JSON (60 MB for the owner's), so the server writes it while it's sent and
 gzips it when asked (`host/StreamedJson.kt`, `respondJsonStream`; the history export too), and
 the phone and the desktop host ask for gzip and read it while it comes (`decodeJsonStream`), never
-into one string. Sent in one piece, Netty's 10 s per write cut it off for any client slower than
-that. Refreshes asked for at once (the daily check, a new login at a start) share one download.
+into one string (an answer cut off partway, as an older server's one piece still can be, is
+logged as *cut off: N of M bytes*). Sent in one piece, Netty's 10 s per write cut it off for any
+client slower than that. Refreshes asked for at once (the daily check, a new login at a start) share one download.
 
 ### Groups
 
