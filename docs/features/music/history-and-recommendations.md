@@ -286,7 +286,7 @@ that go together are close.
   next*); the one playing always shows, and with only one left the row goes.
 - *Settings → Radio* also has: songs per artist, leave out songs you skip more than you
   hear and songs played in the last hours, and **never in radios** (artists and songs, from
-  holding Dislike).
+  holding Like or Dislike).
 
 A radio is an endless list of songs similar to a starting point. There are two ways to use
 it from the [song menu](../ui/menus.md#song-menu):

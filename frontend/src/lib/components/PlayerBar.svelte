@@ -13,6 +13,8 @@
 	import { artistNames, formatTime } from '../format';
 	import { images } from '../images.svelte';
 	import { likes } from '../likes.svelte';
+	import { toggleDislike } from '../dislike';
+	import LikeButton from './LikeButton.svelte';
 	import { isYoutubeSong } from '../ownModule.svelte';
 	import { shows } from '../soloLook.svelte';
 	import { youtube } from '../youtube.svelte';
@@ -124,15 +126,7 @@
 
 	// Desktop: thumbs up next to the song, like YTM.
 	const songId = $derived(current?.item.song.id);
-	const liked = $derived(likes.get(songId));
 	const rating = $derived(likes.rating(songId));
-	/** Thumbs down; in a solo room the song is skipped too, like YouTube Music (not in a party: it's everyone's music). */
-	async function toggleDislike(id: string) {
-		if (rating === null) return;
-		const disliking = rating !== 'dislike';
-		const solo = room.state?.room.visibility === 'private';
-		if ((await likes.rate(id, disliking ? 'dislike' : 'none', onToast)) && disliking && solo && room.can('skip')) await room.run({ kind: 'Skip', play: false });
-	}
 	// The next song's too, so its button is right as soon as it starts.
 	const nextId = $derived(room.state?.queue[0]?.song.id);
 	$effect(() => {
@@ -344,28 +338,20 @@
 					</div>
 				</div>
 				{#if current && youtube.account && isYoutubeSong(current.item.song.id) && images.dislikeButton !== 'hidden'}
-					{@const id = current.item.song.id}
+					{@const song = current.item.song}
 					<button
 						class="shrink-0 rounded-full p-1.5 text-muted hover:bg-raised hover:text-white disabled:opacity-40 {rating === 'dislike' ? 'text-white' : ''} {images.dislikeButton === 'dim' ? 'opacity-35 hover:opacity-100' : ''}"
 						disabled={rating === null}
 						aria-label={rating === 'dislike' ? 'Remove dislike' : 'Dislike'}
 						aria-pressed={rating === 'dislike'}
-						onclick={() => toggleDislike(id)}
+						onclick={() => toggleDislike(room, song, true, onToast)}
 					>
 						<Icon name={rating === 'dislike' ? 'disliked' : 'dislike'} size={20} />
 					</button>
 				{/if}
 				{#if current && youtube.account && isYoutubeSong(current.item.song.id)}
-					{@const id = current.item.song.id}
-					<button
-						class="shrink-0 rounded-full p-1.5 text-muted hover:bg-raised hover:text-white disabled:opacity-40 {liked ? 'text-white' : ''}"
-						disabled={liked === null}
-						aria-label={liked ? 'Remove like' : 'Like'}
-						aria-pressed={!!liked}
-						onclick={() => liked !== null && likes.set(id, !liked, onToast)}
-					>
-						<Icon name={liked ? 'liked' : 'like'} size={20} />
-					</button>
+					<!-- Held: Dislike (and leave it out of radios). -->
+					<LikeButton {room} song={current.item.song} {onToast} size={20} class="shrink-0 rounded-full p-1.5 text-muted hover:bg-raised hover:text-white disabled:opacity-40" />
 				{/if}
 				{#if current}
 					<button

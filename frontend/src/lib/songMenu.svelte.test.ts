@@ -16,13 +16,21 @@ describe('parseLayout', () => {
 		const layout = parseLayout({ items: ['remove', 'divider', 'gone', 'remove', 'playNext'], hidden: ['like', 'gone'], buttons: ['radio', 'radio', 'nope'] });
 		expect(layout.items.slice(0, 3)).toEqual(['remove', 'divider', 'playNext']);
 		expect(layout.items.filter((i) => i !== 'divider').sort()).toEqual(Object.keys(MENU_ACTIONS).sort());
-		expect(layout.hidden).toEqual(['like']);
+		expect(layout.hidden).toEqual(['like', 'dislike']);
 		expect(layout.buttons).toEqual(['radio', null, null]);
+	});
+
+	it('hides Dislike by default, once also in layouts saved before that', () => {
+		expect(defaultLayout().hidden).toEqual(['dislike']);
+		expect(parseLayout({ items: [...DEFAULT_ITEMS], hidden: [] }).hidden).toEqual(['dislike']);
+		// Switched on again afterwards: stays on.
+		expect(parseLayout({ ...defaultLayout(), hidden: [] }).hidden).toEqual([]);
+		expect(parseLayout({ ...defaultLayout(), hidden: ['like'] }).hidden).toEqual(['like']);
 	});
 });
 
 describe('arrange', () => {
-	const layout: MenuLayout = { items: ['divider', 'playNext', 'divider', 'divider', 'like', 'radio', 'divider', 'save', 'divider'], hidden: ['like'], buttons: ['save', 'download', null], hold: {} };
+	const layout: MenuLayout = { version: 2, items: ['divider', 'playNext', 'divider', 'divider', 'like', 'radio', 'divider', 'save', 'divider'], hidden: ['like'], buttons: ['save', 'download', null], hold: {} };
 
 	it('leaves out hidden and unavailable actions, and extra dividers', () => {
 		const { buttons, list } = arrange(layout, { playNext: ['next'], like: ['like'], radio: ['radio'], save: ['save'] }, false);

@@ -42,8 +42,8 @@ export const MENU_ACTIONS: Record<MenuAction, { name: string; icon: IconName; hi
 	similar: { name: 'Find similar', icon: 'similar' },
 	genre: { name: 'More of its genre', icon: 'note', hint: "YouTube Music's page for the song's genre" },
 	graph: { name: 'Song graph', icon: 'graph', hint: 'With your YTMP account' },
-	like: { name: 'Like', icon: 'like', hint: 'With YouTube Music linked' },
-	dislike: { name: 'Dislike', icon: 'dislike', hint: 'With YouTube Music linked' },
+	like: { name: 'Like', icon: 'like', hint: 'With YouTube Music linked. Hold it to dislike' },
+	dislike: { name: 'Dislike', icon: 'dislike', hint: 'With YouTube Music linked. Off at first: holding Like dislikes too' },
 	removeFromPlaylist: { name: 'Remove from this playlist', icon: 'remove', hint: 'On your own playlists' },
 	save: { name: 'Save to playlist', icon: 'save', hint: 'With YouTube Music linked' },
 	download: { name: 'Download', icon: 'download' },
@@ -94,6 +94,10 @@ export const DEFAULT_ITEMS: MenuItem[] = [
 /** How many big buttons the phone's menu has at the top, like YouTube Music. */
 export const BUTTON_COUNT = 3;
 export const DEFAULT_BUTTONS: (MenuAction | null)[] = ['playNext', 'addToQueue', 'save'];
+/** Actions not shown until you switch them on (Dislike: holding Like does it, so it isn't hit by accident). */
+export const DEFAULT_HIDDEN: MenuAction[] = ['dislike'];
+/** Saved layouts from before [DEFAULT_HIDDEN] had Dislike shown: they get it hidden once. */
+const LAYOUT_VERSION = 2;
 
 /** Buttons outside the song menu that can be held too (the player's). */
 export type PlayerButton = 'shuffle' | 'playOn' | 'next';
@@ -128,6 +132,11 @@ export const HOLD_CHOICES: Partial<Record<Holdable, { id: string; name: string }
 		{ id: 'autoplay', name: 'Add to autoplay' }
 	],
 	save: [],
+	like: [
+		{ id: 'dislike', name: 'Dislike' },
+		{ id: 'artist', name: 'Dislike, and don’t play this artist in radios' },
+		{ id: 'never', name: 'Dislike, and never put this song in radios' }
+	],
 	dislike: [
 		{ id: 'artist', name: 'Don’t play this artist in radios' },
 		{ id: 'never', name: 'Never put this song in radios' }
@@ -176,6 +185,8 @@ export interface HoldSetting {
 }
 
 export interface MenuLayout {
+	/** [LAYOUT_VERSION]: which defaults it has seen. */
+	version: number;
 	items: MenuItem[];
 	hidden: MenuAction[];
 	/** The phone's big buttons (null: none in that place). Not repeated in the list below them. */
@@ -187,14 +198,14 @@ export interface MenuLayout {
 const isAction = (value: unknown): value is MenuAction => typeof value === 'string' && value in MENU_ACTIONS;
 
 export function defaultLayout(): MenuLayout {
-	return { items: [...DEFAULT_ITEMS], hidden: [], buttons: [...DEFAULT_BUTTONS], hold: {} };
+	return { version: LAYOUT_VERSION, items: [...DEFAULT_ITEMS], hidden: [...DEFAULT_HIDDEN], buttons: [...DEFAULT_BUTTONS], hold: {} };
 }
 
 /** Reads a saved layout, keeping what's still known; actions added since then go after the one they follow by default. */
 export function parseLayout(saved: unknown): MenuLayout {
 	const layout = defaultLayout();
 	if (!saved || typeof saved !== 'object') return layout;
-	const stored = saved as Partial<Record<'items' | 'hidden' | 'buttons', unknown[]>> & { hold?: unknown };
+	const stored = saved as Partial<Record<'items' | 'hidden' | 'buttons', unknown[]>> & { hold?: unknown; version?: unknown };
 	if (stored.hold && typeof stored.hold === 'object') {
 		for (const [key, value] of Object.entries(stored.hold as Record<string, unknown>)) {
 			if (!(key in HOLD_CHOICES) || !value || typeof value !== 'object') continue;
@@ -215,7 +226,9 @@ export function parseLayout(saved: unknown): MenuLayout {
 		}
 		layout.items = unique;
 	}
-	if (Array.isArray(stored.hidden)) layout.hidden = [...new Set(stored.hidden.filter(isAction))];
+	const old = typeof stored.version !== 'number' || stored.version < LAYOUT_VERSION;
+	const hidden = Array.isArray(stored.hidden) ? stored.hidden.filter(isAction) : old ? [] : layout.hidden;
+	layout.hidden = [...new Set(old ? [...hidden, ...DEFAULT_HIDDEN] : hidden)];
 	if (Array.isArray(stored.buttons)) {
 		const buttons = stored.buttons.slice(0, BUTTON_COUNT).map((b) => (isAction(b) ? b : null));
 		layout.buttons = buttons.map((b, i) => (b && buttons.indexOf(b) === i ? b : null));

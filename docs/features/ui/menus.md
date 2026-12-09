@@ -73,7 +73,7 @@ song's menu on an album's or artist's page has no *Go to* that same page.
 | Autoplay from here | Replace the [autoplay queue](../rooms/queue.md#autoplay-queue) with a radio from this song, without touching the queue |
 | Find similar | Open [find similar](../music/history-and-recommendations.md#find-similar) from this song |
 | Like ✅ | Only if a YouTube account is linked |
-| Dislike ✅ | Thumbs down; in a solo room the playing song is skipped (if you may) |
+| Dislike ✅ | Thumbs down; in a solo room the playing song is skipped (if you may). Off by default (Settings → Song menu can show it): holding Like dislikes |
 | Remove from this playlist ✅ | On your own playlist's page (Liked music: *Remove from Liked music*) |
 | Add to playlist | YTMP playlist, saved to your account (planned) |
 | Save to playlist ✅ | YouTube Music playlist; only if a YouTube account is linked |
@@ -112,6 +112,7 @@ time, the layout of the device you set it up on goes to your account.
 | Find similar | where from |
 | Play next, Add to queue | play next, the end of the queue, or autoplay (plays when the queue runs out) |
 | Save to playlist | saves straight into the playlist you saved to last: "Saved to … · **Change**" |
+| Like (also thumbs up in the player and the player bar) | dislike (or remove the dislike), dislike and don't play this artist in radios, or dislike and never put this song in radios (or allow them again) |
 | Dislike | dislike and don't play this artist in radios, or never put this song in radios (or allow them again) |
 | Remove (Up next) | remove the songs by this artist, the songs this person added, the songs above this one or the songs below it (only the ones in its own part of the list: the queue, the played songs or autoplay; only when there are any you may remove). On the song that plays, *above* is the played songs and *below* the queue. All with Undo |
 | Go to artist | pick one of all the song's artists (the menu shows only the first; with this hold off, a line each) |
