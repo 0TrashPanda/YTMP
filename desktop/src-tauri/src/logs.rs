@@ -8,8 +8,8 @@
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Days of logs kept, today included.
 pub const KEEP_DAYS: u64 = 7;
@@ -22,6 +22,23 @@ const MAX_FILE: u64 = 2 * 1024 * 1024;
 pub fn dir(app: &tauri::AppHandle) -> PathBuf {
     use tauri::Manager;
     app.path().app_log_dir().unwrap_or_else(|_| std::env::temp_dir())
+}
+
+/// When the app started, for [step].
+static STARTED: OnceLock<Instant> = OnceLock::new();
+/// The app's own log (`app-<day>.log`): the steps of its start.
+static APP_LOG: OnceLock<Arc<Log>> = OnceLock::new();
+
+/// The app starts now (the first line of `main`): [step] counts from here.
+pub fn mark_start() {
+    STARTED.get_or_init(Instant::now);
+}
+
+/// A step of the app's start in its own log, with the seconds since [mark_start]
+/// (docs/implementation/apps/desktop-startup.md): `----- 21:37:33 1.42 s: window shown -----`.
+pub fn step(app: &tauri::AppHandle, text: &str) {
+    let since = STARTED.get_or_init(Instant::now).elapsed().as_secs_f64();
+    APP_LOG.get_or_init(|| Log::new(dir(app), "app")).note(&format!("{since:.2} s: {text}"));
 }
 
 /// One program's log (`host` or `module`), written from the threads that read its output.

@@ -5,7 +5,7 @@
 //! the app ([module_request], the `ytmphost` protocol): WebKitGTK won't let an https page fetch
 //! http://127.0.0.1, and the page never sees the ports or the keys.
 
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -118,6 +118,10 @@ impl Module {
                     }
                 }
                 module.wait_ready();
+                // How long it took to answer (docs/implementation/apps/desktop-startup.md).
+                let answered = if module.ready.load(Ordering::SeqCst) { "answers" } else { "doesn't answer" };
+                log.note(&format!("{answered} after {:.2} s", started.elapsed().as_secs_f64()));
+                logs::step(&app, &format!("{} {answered}", module.name()));
                 // Watch it; when it stops on its own, start it again (a little later each time).
                 loop {
                     std::thread::sleep(Duration::from_millis(500));
@@ -214,7 +218,6 @@ impl Module {
     fn module_command(&self, app: &AppHandle) -> Command {
         let (python, deno) = runtime(app);
         let data = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir());
-        let cache = app.path().app_cache_dir().unwrap_or_else(|_| std::env::temp_dir());
         let mut command = Command::new(python);
         command
             .args(["-m", "ytmp_ytm.http"])
@@ -225,8 +228,9 @@ impl Module {
             // The AppImage's AppRun sets these for its own folder; the bundled Python finds its own.
             .env_remove("PYTHONHOME")
             .env_remove("PYTHONPATH")
+            .env_remove("PYTHONDONTWRITEBYTECODE")
             .env("PYTHONNOUSERSITE", "1")
-            .env("PYTHONPYCACHEPREFIX", cache.join("pycache"));
+            .env("PYTHONPYCACHEPREFIX", pycache(app));
         if let Some(deno) = deno {
             let path = std::env::var_os("PATH").unwrap_or_default();
             let paths = std::iter::once(deno).chain(std::env::split_paths(&path));
@@ -238,17 +242,23 @@ impl Module {
     }
 
     fn wait_ready(&self) {
+        // A short connect timeout: on Windows a connection to a port nobody listens on yet isn't
+        // refused, it's tried again for 2 s, so a try made just before the program listens
+        // only got through at Windows' next retry, ~0.5 s late (docs/implementation/apps/desktop-startup.md).
+        // On this computer a program that listens accepts within a millisecond.
+        let health_check = ureq::AgentBuilder::new().timeout_connect(Duration::from_millis(150)).timeout(Duration::from_secs(2)).build();
+        let health = if self.kind == Kind::Module { "health" } else { "api/health" };
+        let url = format!("http://127.0.0.1:{}/{health}", self.port);
         let until = Instant::now() + Duration::from_secs(60);
         while Instant::now() < until && !self.stopping.load(Ordering::SeqCst) {
             if self.child.lock().unwrap().is_none() {
                 return;
             }
-            let health = if self.kind == Kind::Module { "health" } else { "api/health" };
-            if ureq::get(&format!("http://127.0.0.1:{}/{health}", self.port)).timeout(Duration::from_secs(2)).call().is_ok() {
+            if health_check.get(&url).call().is_ok() {
                 self.ready.store(true, Ordering::SeqCst);
                 return;
             }
-            std::thread::sleep(Duration::from_millis(250));
+            std::thread::sleep(Duration::from_millis(100));
         }
     }
 
@@ -376,6 +386,123 @@ fn runtime(app: &AppHandle) -> (PathBuf, Option<PathBuf>) {
     let dev = std::env::var_os("YTMP_DESKTOP_PYTHON").map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ytm-module/.venv/bin/python")));
     (dev, None)
+}
+
+/// Where the module's Python keeps its bytecode (`PYTHONPYCACHEPREFIX`): the app's folder may
+/// not be writable (the AppImage), and an update replaces it.
+fn pycache(app: &AppHandle) -> PathBuf {
+    app.path().app_cache_dir().unwrap_or_else(|_| std::env::temp_dir()).join("pycache")
+}
+
+/// Says this version's Python code has been compiled (`compiled-0.61.0` in [pycache]).
+fn compiled_stamp(app: &AppHandle) -> PathBuf {
+    pycache(app).join(format!("compiled-{}", app.package_info().version))
+}
+
+/// The bundled Python's library (its standard library and the module's packages), if the app has
+/// its own Python.
+fn python_lib(app: &AppHandle) -> Option<PathBuf> {
+    let resources = app.path().resource_dir().map(|d| d.join("resources")).ok()?;
+    let lib = resources.join(if cfg!(windows) { "python/Lib" } else { "python/lib/python3.13" });
+    lib.is_dir().then_some(lib)
+}
+
+/// The first start of this version (after an install or an update): its Python code isn't
+/// compiled yet. Compiling it as the module starts made that start ~2 s slower (3.35 s instead
+/// of 1.1 s, docs/implementation/apps/desktop-startup.md); the splash window does it instead,
+/// as the end of the update ([compile]).
+pub fn needs_compiling(app: &AppHandle) -> bool {
+    python_lib(app).is_some() && !compiled_stamp(app).exists()
+}
+
+/// Compiles the bundled Python's code to bytecode in [pycache], on all processors (~2.6 s on
+/// the owner's PC, against 8.8 s on one), telling [progress] how far it is (0–1). At most a
+/// minute; the module starts meanwhile.
+pub fn compile(app: &AppHandle, progress: impl Fn(f64)) {
+    let Some(lib) = python_lib(app) else { return };
+    let total = count_py(&lib).max(1);
+    let (python, _) = runtime(app);
+    let mut command = Command::new(python);
+    command
+        .args(["-m", "compileall", "-j", "0"])
+        .arg(&lib)
+        .env_remove("PYTHONHOME")
+        .env_remove("PYTHONPATH")
+        .env_remove("PYTHONDONTWRITEBYTECODE")
+        .env("PYTHONNOUSERSITE", "1")
+        .env("PYTHONPYCACHEPREFIX", pycache(app))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let Ok(mut child) = command.spawn() else { return };
+    #[cfg(windows)]
+    if let Some(job) = &app.state::<Sidecars>().module.job {
+        job.add(&child);
+    }
+    // A line per file it compiles.
+    let (tx, rx) = std::sync::mpsc::channel();
+    if let Some(out) = child.stdout.take() {
+        std::thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if line.starts_with("Compiling ") && tx.send(()).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    let until = Instant::now() + Duration::from_secs(60);
+    let (mut done, mut shown, mut finished) = (0usize, -1i64, true);
+    loop {
+        match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(()) => {
+                done += 1;
+                let part = (done as f64 / total as f64).min(1.0);
+                if (part * 100.0) as i64 != shown {
+                    shown = (part * 100.0) as i64;
+                    progress(part);
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                let _ = child.kill();
+                finished = false;
+                break;
+            }
+        }
+    }
+    let _ = child.wait();
+    // Done (a file that doesn't compile is left out; the module compiles nothing else): the
+    // next start doesn't do it again. The last version's stamp goes.
+    if finished {
+        for entry in std::fs::read_dir(pycache(app)).into_iter().flatten().flatten() {
+            if entry.file_name().to_string_lossy().starts_with("compiled-") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+        let _ = std::fs::write(compiled_stamp(app), b"");
+    }
+}
+
+/// The `.py` files in [dir] and its folders.
+fn count_py(dir: &std::path::Path) -> usize {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                count_py(&path)
+            } else {
+                usize::from(path.extension().is_some_and(|e| e == "py"))
+            }
+        })
+        .sum()
 }
 
 /// Windows has no PR_SET_PDEATHSIG: the module (and the Deno it starts) goes in a job that

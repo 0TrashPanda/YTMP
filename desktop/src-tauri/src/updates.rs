@@ -126,42 +126,43 @@ fn asks_first(app: &AppHandle) -> bool {
     app.state::<State>().settings.lock().unwrap().ask_before_updating
 }
 
-/// At the start, in the splash window: a new version downloads and installs right away, before
-/// the app's window opens (unless the app asks first: then it's offered once the window is
-/// open). False when the app opens.
-pub async fn install_at_start(app: &AppHandle) -> bool {
+/// At the start, while the window opens (not before it: the check takes ~1 s, and up to 6 s
+/// per request on a network that hangs; docs/implementation/apps/desktop-startup.md). A new
+/// version found while the splash window still shows downloads and installs right there, with
+/// the window held back (unless the app asks first). Found once the window shows, it's offered
+/// instead (*Restart now* / *Later*), like one found while the app runs.
+pub async fn check_at_start(app: &AppHandle) {
     if CHECKING.swap(true, Ordering::SeqCst) {
-        return false;
+        return;
     }
-    set_splash(app, "Checking for updates…", None, "");
-    // Not long: without internet the app still opens quickly.
     let found = find(app, Duration::from_secs(6)).await;
     CHECKING.store(false, Ordering::SeqCst);
     let (update, notes) = match found {
         Ok(Some(found)) => found,
-        Ok(None) => return false,
+        Ok(None) => return,
         Err(e) => {
             eprintln!("update check: {e}");
-            return false;
+            return;
         }
     };
     let failed_before = app.state::<State>().settings.lock().unwrap().failed_update.as_deref() == Some(update.version.as_str());
-    if asks_first(app) || failed_before {
+    if asks_first(app) || failed_before || !frame::hold() {
         offer(app, update, notes);
-        return false;
+        return;
     }
+    // The page may have started already (hidden): it stops playing the room, as for *Restart now*.
+    frame::before_quit(app, true).await;
+    frame::stop_page(app);
     let version = update.version.clone();
     set_splash(app, &format!("Downloading YTMP {version}"), Some(0.0), "");
     let downloaded = update.download(progress(app, &version), || {}).await;
     match downloaded {
-        Ok(bytes) => {
-            install(app, update, bytes);
-            true
-        }
+        Ok(bytes) => install(app, update, bytes),
         Err(e) => {
             // Opens as this version; it tries again next time.
             eprintln!("update download: {e}");
-            false
+            set_splash(app, "Starting YTMP…", None, "");
+            frame::release(app);
         }
     }
 }

@@ -30,7 +30,10 @@ Windows check below).
   can't get out of sync. The bundled setup page (`desktop/setup/index.html`, the Android
   app's look) asks for the address the first time (`http://` added when there's none, like the
   phone); the app keeps it in `settings.json` in its config folder and opens it at the next
-  start when it answers, else the setup page says why. *Settings → App → Change server* goes
+  start when it answers, else the setup page says why. The start asks whether it answers right
+  away, next to everything else (`check_saved_server`, 3 s at most), and the window doesn't
+  show the setup page on the way: it shows the server's page, or the setup page only when it
+  stays ([desktop-startup.md](desktop-startup.md)). *Settings → App → Change server* goes
   back to it. Links that open a new window go to the browser. One app at a time (a second
   start brings the first window up).
 - ✅ **Its own title bar** (`frame.rs`, `desktop/setup/titlebar.html`): the window has no
@@ -381,7 +384,9 @@ day's file passes 2 MB. A start of the app, a program that stops and is started 
 one that can't start add a `-----` line of the app's own. Files last written more than 7 days
 ago go, and the oldest go first while all of them are over 20 MB (as on Android): when a file
 opens (a start, a new day, a new part). *Copy logs* takes the last 2 MB of each program's
-logs, over as many files as that takes. Up to 0.60.2 each start emptied `host.log` and
+logs, over as many files as that takes. The app's own steps at the start (update check done,
+window shown, your server answers, the module and host answering) go to `app-<day>.log` with
+the seconds since the app started: see [how long the start takes](desktop-startup.md). Up to 0.60.2 each start emptied `host.log` and
 `module.log` (a problem from before a restart was gone); the first start after it removes
 those two.
 
@@ -486,14 +491,20 @@ The web app already sets the Media Session API (title, art, play/pause/next/prev
   Built on the oldest Ubuntu GitHub has, so it runs on older distributions too. An AUR
   package that installs the same AppImage can come later.
 - ✅ **Updates** (`updates.rs`): Tauri's updater plugin, the way Discord does it. At every start
-  a splash window (`desktop/setup/splash.html`, 240×280, no frame) shows first; it looks
-  through GitHub's list of releases (like the Android app: 0.x releases are pre-releases,
-  which `/releases/latest` skips) for the newest with a `latest.json` (6 s at most per
-  request, so the app still opens quickly offline). A newer version downloads there with a
-  progress bar and installs at once, before the app's window opens (with *Settings → App →
-  Ask before updating* on, `ask_before_updating` in `settings.json`, it's offered in the
-  dialog below once the window is open instead); otherwise the splash
-  says *Starting YTMP…* until the page has loaded (20 s at most), then the window shows.
+  a splash window (`desktop/setup/splash.html`, 240×280, no frame) shows first. The window
+  opens behind it at once, and meanwhile the app looks through GitHub's list of releases
+  (`check_at_start`; like the Android app: 0.x releases are pre-releases, which
+  `/releases/latest` skips) for the newest with a `latest.json` (6 s at most per request).
+  Found while the splash still shows, a newer version holds the window back (`frame::hold`;
+  the page stops playing and goes blank), downloads there with a progress bar and installs at
+  once; found once the window shows, or with *Settings → App → Ask before updating* on
+  (`ask_before_updating` in `settings.json`), it's offered in the dialog below instead. Up to
+  0.60 the look came first and the window only opened after it (~1 s, up to ~18 s on a network
+  that hangs). Otherwise the splash says *Starting YTMP…* until the page has loaded (20 s at
+  most), then the window shows. On the first start of a version (after an install or update)
+  the splash first says *Finishing the update…* (*Getting YTMP ready…* after an install) with a
+  progress bar while the bundled Python's code compiles (`module::compile`, `compileall -j 0`
+  into the app's cache, ~2.6 s), so that start isn't ~2 s slower for it.
   GitHub's API allows only 60 requests an hour per network without signing in; when it says
   no, the app reads the releases feed (`releases.atom`) instead and takes the newest release
   whose `latest.json` is there. While the app runs it looks again every 6 hours, and when the
@@ -543,6 +554,11 @@ The web app already sets the Media Session API (title, art, play/pause/next/prev
   `windres`); its linker warns "multiple non-default manifests". Releases are built with
   MSVC on GitHub. `resources/` must exist for `cargo build` (copy it from an installed app,
   or run `bundle_module.py`).
+
+## How long the start takes
+
+Each step of the start, measured, and what could make it faster at what cost:
+[desktop-startup.md](desktop-startup.md).
 
 ## Memory, roughly
 
