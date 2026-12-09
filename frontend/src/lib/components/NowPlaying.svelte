@@ -6,6 +6,8 @@
 	// over it. Swipe down (or the chevron, or Back) closes it. Desktop: above the player bar,
 	// which keeps the controls and the song; the art on the left, Up next and Related on the right.
 	import { hold } from '../hold';
+	import { toggleDislike } from '../dislike';
+	import LikeButton from './LikeButton.svelte';
 	import { playOnLast } from '../playOn';
 	import { playingOnText, speakersPlaying } from '../playingOn';
 	import { holds } from '../songMenu.svelte';
@@ -145,7 +147,6 @@
 	}
 
 	// Thumbs up, with your YouTube Music sign-in.
-	const liked = $derived(likes.get(song?.id));
 	// The next song's too, so its button is right as soon as it starts.
 	const nextId = $derived(room.state?.queue[0]?.song.id);
 	$effect(() => {
@@ -153,18 +154,7 @@
 		if (nextId) likes.load(nextId);
 	});
 
-	function toggleLike() {
-		if (song && liked !== null) likes.set(song.id, !liked, onToast);
-	}
-
-	// Thumbs down: in a solo room the song is skipped too, like YouTube Music (not in a party: it's everyone's music).
 	const rating = $derived(likes.rating(song?.id));
-	async function toggleDislike() {
-		if (!song || rating === null) return;
-		const disliking = rating !== 'dislike';
-		const solo = room.state?.room.visibility === 'private';
-		if ((await likes.rate(song.id, disliking ? 'dislike' : 'none', onToast)) && disliking && solo && room.can('skip')) await room.run({ kind: 'Skip', play: false });
-	}
 	/** Phones: Up next / Related slid up over the player. */
 	let sheet = $state(false);
 	let tabsSwipe: { x: number; y: number } | null = null;
@@ -461,23 +451,16 @@
 						</div>
 						{#if youtube.account && isYoutubeSong(song.id)}
 							{@const shown = song}
-							<button
-							class="shrink-0 rounded-full p-2.5 hover:bg-white/10 disabled:opacity-40"
-								disabled={liked === null}
-								aria-label={liked ? 'Remove like' : 'Like'}
-								aria-pressed={!!liked}
-								onclick={toggleLike}
-							>
-								<Icon name={liked ? 'liked' : 'like'} size={26} />
-							</button>
-							<!-- Settings → Player: dimmed, or hidden (the default; it's in the ⋮ menu). -->
+							<!-- Held: Dislike (and leave it out of radios). -->
+							<LikeButton {room} song={shown} {onToast} size={26} class="shrink-0 rounded-full p-2.5 hover:bg-white/10 disabled:opacity-40" />
+							<!-- Settings → Player: dimmed, or hidden (the default: hold thumbs up). -->
 							{#if images.dislikeButton !== 'hidden'}
 								<button
 									class="shrink-0 rounded-full p-2.5 hover:bg-white/10 disabled:opacity-40 {images.dislikeButton === 'dim' ? 'opacity-35 hover:opacity-100' : ''}"
 									disabled={rating === null}
 									aria-label={rating === 'dislike' ? 'Remove dislike' : 'Dislike'}
 									aria-pressed={rating === 'dislike'}
-									onclick={toggleDislike}
+									onclick={() => toggleDislike(room, shown, true, onToast)}
 								>
 									<Icon name={rating === 'dislike' ? 'disliked' : 'dislike'} size={26} />
 								</button>

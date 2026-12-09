@@ -107,11 +107,11 @@ every browser where you're logged in. Only you see them.
 
 ### Your playlists and thumbs ✅
 
-- **Dislike** (thumbs down, next to thumbs up in the full player and the player bar, and in
-  the song menu): like YouTube Music, it suggests fewer songs like it. In a **solo** room the
+- **Dislike** (hold thumbs up, in the full player, the player bar and the song menu; or a
+  thumbs-down button, which is off by default in the player and the song menu): like YouTube Music, it suggests fewer songs like it. In a **solo** room the
   playing song is also skipped (if you may skip); in a party it keeps playing, it's everyone's
-  music. The dislike button in the player is hidden by default (Settings → Player can show it, or
-  show it dimmed).
+  music. Settings → Player can show the dislike button (or show it dimmed), Settings →
+  Song menu can show *Dislike* in the menu.
 - **Your own playlists** (opened from your Library): remove songs (song menu → *Remove from
   this playlist*), drag them to another place, **rename** and **delete** the playlist (the ⋮
   next to its name). A deleted playlist leaves the Library and the sidebar right away, also

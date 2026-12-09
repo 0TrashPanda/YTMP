@@ -70,8 +70,8 @@ Like YTM:
   Settings → Look → **Small pictures first**: **Small** (default, 120 px), **Tiny** (60 px:
   quickest, blurrier at first) or **Off** (wait for the sharp one).
 - **Dislike button in the player** ✅ (Settings → Player): in the full player (next to like
-  and save, beside the artist) and the player bar on computers. Hidden (the default: it's in
-  the ⋮ menu), Dimmed (darker until you point at it) or Normal.
+  and save, beside the artist) and the player bar on computers. Hidden (the default: hold thumbs
+  up to dislike), Dimmed (darker until you point at it) or Normal.
 - **Swiping up on the player's tabs** ✅ (Settings → Player): opens **that tab**
   (default) or **always Up next**, wherever on the tabs you swipe.
 - **Order of the player's tabs** ✅ (Settings → Player): **Up next first** (default,

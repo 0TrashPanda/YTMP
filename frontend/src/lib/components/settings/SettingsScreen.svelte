@@ -874,7 +874,7 @@
 		/>
 		<Choice
 			label="Dislike button in the player"
-			hint="Thumbs down next to thumbs up, in the player and the player bar on computers. Dimmed: still there, but darker, so you don't hit it by accident. Hidden: it's in the ⋮ menu."
+			hint="Thumbs down next to thumbs up, in the player and the player bar on computers. Dimmed: still there, but darker, so you don't hit it by accident. Hidden: hold thumbs up to dislike."
 			setting={settings.dislikeButton}
 			options={[
 				['normal', 'Normal'],

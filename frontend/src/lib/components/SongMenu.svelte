@@ -39,7 +39,8 @@
 	import { keepOffline, removeFromPlaylist, saveToPlaylist } from '../api';
 	import { autoplayThis, quoted, runCommand, startRadio, type Toast } from '../songActions';
 	import { hold } from '../hold';
-	import { blockArtist, blockSong, isBlockedArtist, isBlockedSong, radioOptions } from '../radio.svelte';
+	import { radioOptions } from '../radio.svelte';
+	import { dislikeChoices, toggleDislike } from '../dislike';
 	import { settings } from '../settings.svelte';
 	import { nativeBridge } from '../native';
 	import RadioChoices from './RadioChoices.svelte';
@@ -245,47 +246,19 @@
 		if (youtube.account && fromYoutube) {
 			const current = song;
 			const wasCurrent = place === 'current';
-			add('like', { icon: liked ? 'liked' : 'like', label: liked ? 'Remove like' : 'Like', run: () => (likes.set(current.id, !liked, onToast), onClose()) });
+			// Holding Like (or Dislike, when it's shown: Settings → Song menu) gives the dislike choices.
+			const dislikes = (action: 'like' | 'dislike') =>
+				choicesFor(action, current.title, () =>
+					dislikeChoices(room, current, wasCurrent, onToast)
+						.filter((c) => action === 'like' || c.id !== 'dislike')
+						.map((c) => ({ ...c, run: () => (onClose(), c.run()) }))
+				);
+			add('like', { icon: liked ? 'liked' : 'like', label: liked ? 'Remove like' : 'Like', run: () => (likes.set(current.id, !liked, onToast), onClose()), held: dislikes('like') });
 			add('dislike', {
 				icon: rating === 'dislike' ? 'disliked' : 'dislike',
 				label: rating === 'dislike' ? 'Remove dislike' : 'Dislike',
-				run: async () => {
-					onClose();
-					const disliking = rating !== 'dislike';
-					// Like YouTube Music: a disliked song that's playing is skipped, in a solo room (a party's music is everyone's).
-					const solo = room.state?.room.visibility === 'private';
-					if ((await likes.rate(current.id, disliking ? 'dislike' : 'none', onToast)) && disliking && wasCurrent && solo && room.can('skip')) {
-						await room.run({ kind: 'Skip', play: false });
-					}
-				},
-				held: choicesFor('dislike', current.title, () => {
-					const artist = current.artists[0]?.name;
-					const dislike = async () => {
-						if (rating !== 'dislike') await likes.rate(current.id, 'dislike', onToast);
-					};
-					return [
-						...(artist
-							? [
-									isBlockedArtist(artist)
-										? { id: 'artist', icon: 'radio' as IconName, label: `Play ${artist} in radios again`, run: () => (onClose(), blockArtist(artist, false), onToast(`${artist} can be in radios again`)) }
-										: {
-												id: 'artist',
-												icon: 'dislike' as IconName,
-												label: `Dislike, and don't play ${artist} in radios`,
-												run: async () => (onClose(), blockArtist(artist), onToast(`Radios leave out ${artist}`), await dislike())
-											}
-								]
-							: []),
-						isBlockedSong(current.id)
-							? { id: 'never', icon: 'radio' as IconName, label: 'Allow this song in radios again', run: () => (onClose(), blockSong(current.id, false), onToast(`${quoted(current)} can be in radios again`)) }
-							: {
-									id: 'never',
-									icon: 'dislike' as IconName,
-									label: 'Dislike, and never put it in radios',
-									run: async () => (onClose(), blockSong(current.id), onToast(`Radios leave out ${quoted(current)}`), await dislike())
-								}
-					];
-				})
+				run: () => (onClose(), toggleDislike(room, current, wasCurrent, onToast)),
+				held: dislikes('dislike')
 			});
 		}
 		if (target.playlist) {

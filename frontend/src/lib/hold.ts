@@ -43,6 +43,8 @@ export const hold: Action<HTMLElement, (() => void) | null | undefined> = (node,
 	const context = (e: MouseEvent) => {
 		if (!onHold) return;
 		e.preventDefault();
+		// Not also the song menu of what it sits in (the player opens it on a right-click).
+		e.stopPropagation();
 		// A long press on a phone also says "context menu": only once.
 		if (held) return;
 		cancel();
