@@ -182,6 +182,11 @@ What earlier bugs taught, so they aren't learned twice.
   answers that can be tens of MB are streamed (`respondJsonStream`, gzipped when asked) and read
   while they come (`decodeJsonStream`); a test with `testApplication` can't show this, only the
   real engine and a slow client. A refresh that several things can ask for runs once at a time.
+  Then reading it as a stream hid the cut-off: Ktor's streamed body just ends where the
+  connection did, so an older server's cut answer showed as a JSON error (*"Trailing comma
+  before the end of JSON array"*). `decodeJsonStream` now counts what came against the
+  Content-Length and says *"The answer was cut off: N of M bytes"*. A stream gives up the
+  checks a whole read did: put them back where it's read.
 
 - **A priority given by what a call is, not by who waits for it** (Dec 2026, 0.60.2). On the
   phone a stream lookup went before all other Python work, so a song that has to start

@@ -59,9 +59,14 @@ class DesktopAccount(private val file: File, private val http: HttpClient) {
 
     /** The song graph as you see it, unless [known] is still about the same; null without a login or a server. */
     suspend fun graph(known: String?): GraphCopyAnswer? {
-        val me = current() ?: return null
-        return runCatching {
-            http.prepareGet("${me.server}/api/auth/graph") {
+        if (current() == null) return null
+        return runCatching { fetchGraph(known) }.onFailure { log.info("No copy of the song graph: {}", it.message) }.getOrNull()
+    }
+
+    /** [graph], with what went wrong thrown. */
+    internal suspend fun fetchGraph(known: String?): GraphCopyAnswer {
+        val me = current() ?: throw IllegalStateException("Not logged in")
+        return http.prepareGet("${me.server}/api/auth/graph") {
                 header(HttpHeaders.Authorization, "Bearer ${me.token}")
                 // Tens of MB of JSON: gzipped, and read while it comes in (not into one string first).
                 header(HttpHeaders.AcceptEncoding, "gzip")
@@ -71,12 +76,11 @@ class DesktopAccount(private val file: File, private val http: HttpClient) {
                 when (response.status) {
                     HttpStatusCode.NotModified -> GraphCopyAnswer.Unchanged
                     HttpStatusCode.OK -> withContext(Dispatchers.IO) {
-                        GraphCopyAnswer.New(decodeJsonStream(GraphFull.serializer(), response.bodyAsChannel().toInputStream(), response.headers[HttpHeaders.ContentEncoding]))
+                        GraphCopyAnswer.New(decodeJsonStream(GraphFull.serializer(), response.bodyAsChannel().toInputStream(), response.headers[HttpHeaders.ContentEncoding], response.headers[HttpHeaders.ContentLength]?.toLongOrNull()))
                     }
                     else -> throw IllegalStateException("${me.server} answered ${response.status.value}")
                 }
             }
-        }.onFailure { log.info("No copy of the song graph: {}", it.message) }.getOrNull()
     }
 
     /** Tells the server's list the genres looked up here, and gets those [GenreExchange.wanted]; null when it can't be asked. */
