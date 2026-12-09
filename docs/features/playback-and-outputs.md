@@ -61,6 +61,8 @@ permissions say otherwise (permission: *Play audio locally*).
   phone, the notification and lock screen still show the song with Play/pause, Next, Previous
   and seeking, like YouTube Music while casting. Their volume slider is the speakers' volume.
   Pause asks first in a party like above (from the lock screen it doesn't pause the others).
+  The desktop app does the same in the system's media controls for speakers near the computer
+  ([platforms](platforms.md#desktop-app-)).
 - **Volume buttons control speakers** ✅ (*Settings → Sound*, app, on by default): in that
   case the phone's volume buttons change the speakers' volume while the app is open, with
   Android's volume panel. Several speakers go up and down together, like a speaker group: the

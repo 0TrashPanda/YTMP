@@ -222,6 +222,14 @@ What earlier bugs taught, so they aren't learned twice.
   picture (a small TV, the phone's player) the note overflowed. *Lessons:* draw sizes come from
   the box, not from a number that means something else.
 
+- **Checked on a stand-in, not on what ships** (Dec 2026, after 0.60.2). The desktop app left
+  Linux's media controls to WebKitGTK's own MPRIS, because a throwaway Tauri window on Arch's
+  WebKitGTK showed them. The real app (the AppImage's WebKitGTK from Ubuntu 22.04, two web
+  views, the page from a server) showed no song and its buttons did nothing; the docs even
+  said the AppImage's WebKitGTK was "still to check". *Lessons:* a platform feature counts as
+  working only once seen in the build users get; where the platform's own can't be relied on,
+  the app does it itself, the same way on every system (now `media.rs` on Windows and Linux).
+
 ## Sources
 
 - Trail of Bits, [variant analysis](https://new.trailofbits.com/skills/variant-analysis/):
