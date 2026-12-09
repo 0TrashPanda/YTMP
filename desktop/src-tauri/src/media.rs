@@ -245,7 +245,8 @@ mod tests {
 
     #[test]
     fn nothing_playing_clears_the_song() {
-        let (metadata, playback) = shown(&state(None, Some("data:image/png;base64,AAAA"), "none"));
+        let nothing = state(None, Some("data:image/png;base64,AAAA"), "none");
+        let (metadata, playback) = shown(&nothing);
         assert_eq!(metadata.title, Some(""));
         // Only art the controls can fetch.
         assert_eq!(metadata.cover_url, None);
