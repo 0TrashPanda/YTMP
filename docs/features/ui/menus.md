@@ -2,9 +2,9 @@
 
 ## Card menu ✅
 
-Albums, playlists, artists and podcasts shown as cards (Home, search, artist pages, also the
-tiles of a speed dial and what's pinned on Home) have a menu,
-like YouTube Music's: **hold** the card on a touch screen, **right-click** it, or its **⋮**,
+Albums, playlists, artists and podcasts shown as cards (Home, search, also its top result,
+artist pages, also the tiles of a speed dial and what's pinned on Home) have a menu, like
+YouTube Music's: **hold** the card on a touch screen, **right-click** it, or its **⋮**,
 which shows on the picture when you point at it with a mouse. A sheet from the bottom on a
 phone (swipe it down to close it, like the song menu), a menu at the card on a computer.
 

@@ -1,7 +1,8 @@
 <script lang="ts">
 	// Search results with YTM's chips (all, songs, videos, albums, …), or "Find similar" for a
 	// song. Songs: tap = what Tap does in song lists, ⋮ or right-click = song menu. Albums, artists and
-	// playlists open their page. All also has a section with what matches in your own library
+	// playlists open their page; holding them, a right-click or their ⋮ opens their card menu (also the
+	// top result). All also has a section with what matches in your own library
 	// (librarySearch.svelte.ts), the sections in the order of Settings → Search
 	// (sectionOrder.svelte.ts); the Library chip shows only your library, without asking YouTube Music.
 	import { smallUrl, thumbUrl } from '../images.svelte';
@@ -10,6 +11,7 @@
 	import { parseLink } from '../links';
 	import { menuAt, tapSong } from '../songActions';
 	import { itemCard } from '../cards';
+	import { openCardMenu } from '../cardMenu.svelte';
 	import { artistNames } from '../format';
 	import { librarySearch } from '../librarySearch.svelte';
 	import { LIBRARY_SECTION, searchOrder, TOP_SECTION } from '../sectionOrder.svelte';
@@ -169,8 +171,21 @@
 
 	const cards = (items: SearchItem[], yours: boolean) => items.flatMap((i) => card(i, yours) ?? []);
 
-	/** The top result, as one big card: a song does what Tap does in song lists, anything else opens. */
-	function top(item: SearchItem): { title: string; subtitle: string; art: string | undefined; small?: string; round: boolean; open: () => void; prefetch?: () => void } {
+	/**
+	 * The top result, as one big card: a song does what Tap does in song lists, anything else opens.
+	 * Every kind has [menu], the one its item has elsewhere (the song menu, or the card menu), for
+	 * holding it, a right-click ([atPointer]) or its ⋮.
+	 */
+	function top(item: SearchItem): {
+		title: string;
+		subtitle: string;
+		art: string | undefined;
+		small?: string;
+		round: boolean;
+		open: () => void;
+		prefetch?: () => void;
+		menu: (event: MouseEvent, atPointer: boolean) => void;
+	} {
 		if (item.kind === 'song') {
 			const song = item.song;
 			return {
@@ -179,12 +194,19 @@
 				art: thumbUrl(song.thumbnails, 400),
 				small: smallUrl(song.thumbnails, 400),
 				round: false,
-				open: () => tapSong(room, song, onToast)
+				open: () => tapSong(room, song, onToast),
+				menu: (event, atPointer) => onMenu({ song, place: 'search', ...menuAt(event.currentTarget as HTMLElement, event, atPointer) })
 			};
 		}
 		const c = card(item)!;
 		const kind = item.kind === 'album' ? item.album.kind : item.kind === 'artist' ? 'Artist' : item.kind === 'podcast' ? 'Podcast' : 'Playlist';
-		return { ...c, round: !!c.round, subtitle: item.kind === 'artist' ? kind : `${kind} • ${c.subtitle}` };
+		const target = c.menu!;
+		return {
+			...c,
+			round: !!c.round,
+			subtitle: item.kind === 'artist' ? kind : `${kind} • ${c.subtitle}`,
+			menu: (event, atPointer) => openCardMenu({ ...target, subtitle: target.subtitle || c.subtitle }, menuAt(event.currentTarget as HTMLElement, event, atPointer))
+		};
 	}
 </script>
 
@@ -227,17 +249,16 @@
 				</div>
 				{#if section.big}
 					{@const t = top(section.items[0])}
-					{@const first = section.items[0]}
-					<!-- A song on top has the song menu too: ⋮, a right-click or holding it. -->
+					<!-- Its menu, whatever it is (a song's, or an album's, artist's, … card menu): ⋮, a right-click or holding it. -->
 					<div class="relative mx-2">
 						<button
-							class="group flex w-full items-center gap-4 rounded-lg bg-raised p-4 text-left hover:bg-line {first.kind === 'song' ? 'pr-12' : ''}"
+							class="group flex w-full items-center gap-4 rounded-lg bg-raised p-4 pr-12 text-left hover:bg-line"
 							onclick={t.open}
 							onpointerenter={t.prefetch}
+							ontouchstart={t.prefetch}
 							oncontextmenu={(e) => {
-								if (first.kind !== 'song') return;
 								e.preventDefault();
-								onMenu({ song: first.song, place: 'search', x: e.clientX, y: e.clientY });
+								t.menu(e, true);
 							}}
 						>
 							<div class="h-20 w-20 shrink-0 overflow-hidden bg-line sm:h-24 sm:w-24 {t.round ? 'rounded-full' : 'rounded-md'}">
@@ -248,15 +269,13 @@
 								<p class="truncate text-sm text-muted">{t.subtitle}</p>
 							</div>
 						</button>
-						{#if first.kind === 'song'}
-							<button
-								class="tap absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-2 text-muted hover:bg-surface hover:text-white"
-								aria-label="More for {first.song.title}"
-								onclick={(e) => onMenu({ song: first.song, place: 'search', ...menuAt(e.currentTarget) })}
-							>
-								<Icon name="more" />
-							</button>
-						{/if}
+						<button
+							class="tap absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-2 text-muted hover:bg-surface hover:text-white"
+							aria-label="More for {t.title}"
+							onclick={(e) => t.menu(e, false)}
+						>
+							<Icon name="more" />
+						</button>
 					</div>
 				{:else}
 					<SongList {room} songs={songs(section.items)} {onToast} {onMenu} />
