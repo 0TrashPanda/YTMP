@@ -39,6 +39,9 @@ class CachePrefillTest {
 
     private class FakeYoutube(private val size: Int = 50_000) : StreamResolver, AudioFiles {
         val downloads = CopyOnWriteArrayList<String>()
+        /** Runs as each download starts (the owner changing a setting meanwhile). */
+        @Volatile
+        var onDownload: (String) -> Unit = {}
 
         override suspend fun resolveStream(songId: String) = resolve(songId).url
 
@@ -46,6 +49,7 @@ class CachePrefillTest {
 
         override suspend fun download(songId: String, to: File, started: (type: String, size: Long?) -> Unit): String {
             downloads += songId
+            onDownload(songId)
             to.writeBytes(ByteArray(size) { i -> if (i in 4..7) "ftyp"[i - 4].code.toByte() else i.toByte() })
             return SongFiles.MP4
         }
@@ -94,6 +98,19 @@ class CachePrefillTest {
         assertEquals(listOf("ytm:like1", "ytm:like2", "ytm:like3"), youtube.downloads.toList())
         assertEquals(3, prefill.likedCached)
         assertEquals(3, prefill.likedOf)
+    }
+
+    @Test
+    fun `fewer likes kept stops a round that's fetching the others`() = runBlocking {
+        // Seen with kept playlists on the emulator: a round went on with what it had planned.
+        val youtube = FakeYoutube()
+        val cache = cache(youtube)
+        val prefill = prefill(cache, likes = (1..5).map { song("like$it") })
+        youtube.onDownload = { if (it == "ytm:like1") prefill.set(liked = 1, fromHistory = false) }
+        prefill.set(liked = 5, fromHistory = false)
+        eventually { cache.has("ytm:like1") && !prefill.busy }
+        delay(300)
+        assertEquals(listOf("ytm:like1"), youtube.downloads.toList())
     }
 
     @Test

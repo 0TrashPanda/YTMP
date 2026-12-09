@@ -45,6 +45,9 @@ class KeptPlaylistsTest {
         val refuse = java.util.concurrent.ConcurrentHashMap<String, Exception>()
         @Volatile
         var offline = false
+        /** Runs as each download starts (the owner changing something meanwhile). */
+        @Volatile
+        var onDownload: (String) -> Unit = {}
 
         override suspend fun resolveStream(songId: String) = resolve(songId).url
 
@@ -55,6 +58,7 @@ class KeptPlaylistsTest {
 
         override suspend fun download(songId: String, to: File, started: (type: String, size: Long?) -> Unit): String {
             tries += songId
+            onDownload(songId)
             if (offline) throw java.io.IOException("No internet")
             refuse[songId]?.let { throw it }
             downloads += songId
@@ -132,6 +136,23 @@ class KeptPlaylistsTest {
         youtube.offline = false
         playlists.round()
         assertEquals(listOf("PL1"), playlists.complete().map { it.id })
+    }
+
+    @Test
+    fun `a playlist no longer kept stops coming in, also during a round`() = runBlocking {
+        // Seen on the emulator: stopped after its first song, the round still fetched all 20.
+        val youtube = FakeYoutube()
+        val cache = cache(youtube)
+        val account = FakeAccount()
+        account.playlists["PL1"] = mutableListOf(song("a"), song("b"), song("c"))
+        account.playlists["PL2"] = mutableListOf(song("x"), song("y"))
+        val playlists = kept(cache, account)
+        playlists.keep("PL1", true)
+        playlists.keep("PL2", true)
+        youtube.onDownload = { if (it == "ytm:a") playlists.keep("PL1", false) }
+        playlists.round()
+        // PL2 is still kept: it comes in.
+        assertEquals(listOf("ytm:a", "ytm:x", "ytm:y"), youtube.tries.toList())
     }
 
     @Test

@@ -91,7 +91,8 @@ class KeptPlaylists(
     /** Keeps [mostPlayed] most played playlists too (0: none), and looks again at once. */
     fun set(mostPlayed: Int) {
         this.mostPlayed = mostPlayed.coerceIn(0, MAX_MOST_PLAYED)
-        if (this.mostPlayed == 0) picked = emptyList()
+        // Most played first: fewer of them also stops a round fetching the others.
+        picked = picked.take(this.mostPlayed)
         wake.trySend(Unit)
     }
 
@@ -203,6 +204,8 @@ class KeptPlaylists(
         for (playlist in wanted) {
             if (playlist.tooLong) continue
             for (song in playlist.songs) {
+                // No longer kept (stopped while this round ran): its other songs aren't fetched.
+                if (synchronized(lock) { playlist.id !in kept && playlist.id !in picked }) break
                 // YouTube won't give it (age-restricted, gone): left for a while (SongCache.gaveUp).
                 if (!cache.wanted(song) || cache.gaveUp(song.id)) continue
                 if (!roomFor(song)) {

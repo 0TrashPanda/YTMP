@@ -185,8 +185,12 @@ class CachePrefill(
         }
     }
 
+    /** What decides which songs a round fetches. */
+    private fun settings() = listOf(liked, fromHistory, fromTakeout, takeoutRules)
+
     /** One look at the account and the Takeout history: their plays counted, then what's worth keeping fetched. */
     internal suspend fun round() {
+        val settings = settings()
         val account = liked > 0 || fromHistory
         if (account && !signedIn()) {
             waiting = "signed out"
@@ -224,6 +228,9 @@ class CachePrefill(
         // A song YouTube has: one it answered for, or else one already here.
         answered = answered ?: wanted.values.firstOrNull { cache.has(it.id) }?.id
         for (picked in wanted.values) {
+            // The settings changed while this round ran (fewer likes, history or Takeout off):
+            // the next round, which set() asked for, fetches what they say now.
+            if (settings() != settings) return
             // Also songs YouTube said it won't give, lately (SongCache.gaveUp): kept across app starts.
             if (!cache.wanted(picked) || picked.id in unkeepable || cache.gaveUp(picked.id)) continue
             if (!cache.hasRoom()) {

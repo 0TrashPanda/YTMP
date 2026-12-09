@@ -121,7 +121,9 @@ pinning. To not push songs out for songs nobody played here, it only fills free 
 (`SongCache.hasRoom`: a song of the cache's average size, 4 MB when it's empty, still fits under
 90 %), else it stops the round and says `full`. The status has `keepLiked`, `likedOf`,
 `likedCached` (of the liked songs that can be cached, how many are here, downloads included),
-`fromHistory` and `fromYoutubeWaiting` (`Wi-Fi`, `full`, `signed out`, `error`).
+`fromHistory` and `fromYoutubeWaiting` (`Wi-Fi`, `full`, `signed out`, `error`). When the
+settings change during a round (fewer likes, history or Takeout off), the round stops before its
+next song and a new one starts from the new settings.
 
 ## From a Google Takeout history
 
@@ -198,7 +200,8 @@ playlists it knows (ID, title, author, cover, songs, when read, the library's so
   `fetchGate`. Before each: the kept songs (`keptSongs`) plus one song must fit in 90 % of the size,
   else `waiting = "full"` with the playlist's name. Three failed fetches in a row end the round
   (no internet, the bot check); songs YouTube won't give ([above](#filling-it), `gaveUp`) don't
-  count, and are skipped in the rounds after.
+  count, and are skipped in the rounds after. A playlist that stops being kept (or picked)
+  during a round gets no more songs in it.
 - **Keeping**: `SongCache.kept` is `keptSongs`: `trim` removes them last (after every other song),
   `clear` leaves them (turning the cache off removes them too).
 - **Complete**: a playlist read, not too long, with every song `SongCache.here` (cached, or in
