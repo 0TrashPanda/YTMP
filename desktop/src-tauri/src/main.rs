@@ -151,6 +151,9 @@ fn same_path_at(url: &Url, landed: &Url) -> Url {
 /// Lets this server's pages use the app's commands, then opens it.
 fn open_server(app: &AppHandle, url: &Url) {
     allow_commands(app, url);
+    if frame::held() {
+        return;
+    }
     if let Some(page) = app.get_webview("app") {
         let _ = page.navigate(url.clone());
     }
@@ -207,6 +210,9 @@ fn open_offline_page(app: &AppHandle, to: Option<String>) -> Result<(), String> 
     allow_commands(app, &base);
     let mut page = base.join("api/window/enter").map_err(|e| e.to_string())?;
     page.query_pairs_mut().append_pair("ticket", &ticket).append_pair("to", &page_path(to));
+    if frame::held() {
+        return Ok(());
+    }
     if let Some(view) = app.get_webview("app") {
         let _ = view.navigate(page);
     }

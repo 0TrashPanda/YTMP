@@ -234,6 +234,12 @@ pub fn hold() -> bool {
     WINDOW.compare_exchange(HIDDEN, HELD, Ordering::SeqCst, Ordering::SeqCst).is_ok()
 }
 
+/// A new version is installing behind the splash window: nothing navigates the page meanwhile
+/// (the setup page's `open_saved` may still be under way).
+pub fn held() -> bool {
+    WINDOW.load(Ordering::SeqCst) == HELD
+}
+
 /// The held window's page stops (after `before_quit`), so it doesn't play behind the splash window.
 pub fn stop_page(app: &AppHandle) {
     if let Some(page) = app.get_webview("app") {
