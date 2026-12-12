@@ -61,6 +61,16 @@ body {
 .art-flash {
 	animation: art-flash 0.7s ease-out forwards;
 }
+/* Double tap on the art: shows, then fades (the key restarts it with each tap). */
+@keyframes seek-tap {
+	0% { opacity: 0; }
+	15% { opacity: 1; }
+	70% { opacity: 1; }
+	100% { opacity: 0; }
+}
+.seek-tap {
+	animation: seek-tap 0.7s ease-out forwards;
+}
 
 /*
  * Reduce motion (Settings → Look): with the device asking for it (unless the setting says never),

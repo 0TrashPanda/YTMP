@@ -167,7 +167,7 @@
 	// Swipe down to close (phones): the player follows the finger, springs back when let go
 	// early, and slides on down from where it is when far enough or flicked. Sideways (the
 	// seek bar, the art) doesn't move it.
-	let swipe: { x: number; y: number; t: number; down: boolean | null; art: boolean } | null = null;
+	let swipe: { x: number; y: number; t: number; start: number; down: boolean | null; art: boolean; onArt: boolean } | null = null;
 	let dragY = $state(0);
 	// Sideways on the art: next (left) or back (right), like YTM (Settings → Taps and swipes → Swipe to skip).
 	let artX = $state(0);
@@ -177,8 +177,9 @@
 
 	function onTouchStart(e: TouchEvent) {
 		if (closing) return;
-		const art = artSkips && !!current && !(karaoke && song && !song.podcast) && !!(e.target as Element).closest('[data-art]');
-		swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp, down: null, art };
+		const onArt = !!current && !(karaoke && song && !song.podcast) && !!(e.target as Element).closest('[data-art]');
+		const art = artSkips && onArt;
+		swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp, start: e.timeStamp, down: null, art, onArt };
 	}
 
 	function onTouchMove(e: TouchEvent) {
@@ -203,6 +204,9 @@
 
 	function onTouchEnd(e: TouchEvent) {
 		const flick = swipe && dragY > 40 && dragY / Math.max(1, e.timeStamp - swipe.t) > 0.6;
+		// A short tap on the art that didn't move: a double tap seeks.
+		if (swipe?.onArt && swipe.down === null && !artX && e.timeStamp - swipe.start < 300) artTap(swipe.x, e.timeStamp);
+		else if (swipe) lastTap = null;
 		swipe = null;
 		dragging = false;
 		if (artX) {
@@ -217,6 +221,35 @@
 			closing = true;
 			onClose();
 		} else dragY = 0;
+	}
+
+	// Phones, like YouTube: double-tap the left half of the art to go back 10 s, the right half
+	// to go ahead 10 s. More taps right after add 10 s each ([seekTaps] shows the total).
+	const SEEK_TAP_MS = 10_000;
+	let artBox = $state<HTMLElement>();
+	let lastTap: { t: number; forward: boolean } | null = null;
+	/** The seek in progress: from where, how far, and a new object per tap (restarts the indicator). */
+	let seekTaps = $state<{ forward: boolean; from: number; deltaMs: number } | null>(null);
+	let seekTapsEnd: ReturnType<typeof setTimeout> | undefined;
+
+	function artTap(x: number, t: number) {
+		if (wide.current || !artBox || !song) return;
+		const box = artBox.getBoundingClientRect();
+		if (x < box.left || x > box.right) return;
+		const forward = x > box.left + box.width / 2;
+		const again = lastTap && lastTap.forward === forward && t - lastTap.t < 400;
+		// Still tapping on the same side: one more 10 s on the same seek.
+		const going = seekTaps && seekTaps.forward === forward ? seekTaps : null;
+		lastTap = { t, forward };
+		if (!again && !going) return;
+		if (!room.can('seek')) return;
+		const from = going?.from ?? positionMs;
+		const deltaMs = (going?.deltaMs ?? 0) + (forward ? SEEK_TAP_MS : -SEEK_TAP_MS);
+		const end = song.durationMs > 0 ? song.durationMs - 1000 : Infinity;
+		room.run({ kind: 'Seek', positionMs: Math.round(Math.max(0, Math.min(end, from + deltaMs))) });
+		seekTaps = { forward, from, deltaMs };
+		clearTimeout(seekTapsEnd);
+		seekTapsEnd = setTimeout(() => (seekTaps = null), 700);
 	}
 
 	/** Slides in from below the screen, and out from where it was dragged to. */
@@ -408,7 +441,22 @@
 						{/key}
 					</button>
 				{:else}
-					<Art {song} size={1200} class="size-[min(100cqw,100cqh,36rem)] rounded-lg shadow-2xl" />
+					<div bind:this={artBox} class="relative size-[min(100cqw,100cqh,36rem)] overflow-hidden rounded-lg shadow-2xl">
+						<Art {song} size={1200} class="h-full w-full rounded-lg" />
+						<!-- Double tap: how far it went, on the side tapped (like YouTube). -->
+						{#key seekTaps}
+							{#if seekTaps}
+								<span
+									class="seek-tap pointer-events-none absolute inset-y-0 flex w-1/2 flex-col items-center justify-center gap-1 bg-black/40 text-sm font-semibold {seekTaps.forward
+										? 'right-0 rounded-l-[50%]'
+										: 'left-0 rounded-r-[50%]'}"
+								>
+									<Icon name="replay" size={32} class={seekTaps.forward ? '-scale-x-100' : ''} />
+									{Math.abs(seekTaps.deltaMs) / 1000} seconds
+								</span>
+							{/if}
+						{/key}
+					</div>
 				{/if}
 			</div>
 

@@ -261,6 +261,11 @@ YouTube Music. It can be only the mini player, only the art, or off. The mini pl
 the finger, and up (open) and down (clear the room) still work: the first clear direction
 decides.
 
+✅ **Double-tap to seek** (phones): double-tapping the **left half of the art** in the full
+player goes **back 10 seconds**, the **right half ahead 10 seconds**, like YouTube. Each tap
+right after adds another 10 seconds; the tapped side shows how far for a moment. Needs the
+*Seek* permission. Swipes on the art work as before.
+
 ✅ **Play from here**: in an empty room (no song on, playing or paused, and nothing queued),
 **tapping a song on an album or playlist page plays it from that song**, like YouTube Music:
 that song plays now and the ones after it go into **autoplay** (Up next's *Autoplay* part), so
