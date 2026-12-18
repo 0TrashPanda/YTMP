@@ -234,6 +234,13 @@ def create_app(ytm: core.YtmCore, key: str | None) -> FastAPI:
                                     song_id, response.status_code, position, total)
                         ytm.forget_stream(song_id)
                         return
+                    now = core.total_size(response.headers.get("content-range"))
+                    if now is not None and now != total:
+                        # The fresh link (another YouTube player's) is another file: its bytes don't
+                        # go on from these (rare: the same format is the same file for every player).
+                        log.warning("audio %s: the fresh link is another file (%d bytes, not %s), the stream stops here",
+                                    song_id, now, total)
+                        return
             except httpx.HTTPError as e:
                 log.warning("audio %s: fetching from YouTube failed at byte %d of %s: %r", song_id, position, total, e)
             finally:

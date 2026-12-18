@@ -50,6 +50,7 @@ def _bare_core() -> core.YtmCore:
     ytm._ydl_opts = {"extractor_args": {"youtube": core._PLAYER_SKIP}}
     ytm._pot_url = None
     ytm._bot_check = core._BotCheck()
+    ytm._cut_off = core._CutOff()
     ytm._ydls = core._YdlPool()
     return ytm
 
@@ -865,3 +866,76 @@ def test_genres_are_youtube_musics_and_kept_for_a_day(monkeypatch):
     assert page["sections"][0]["items"][0] == {"kind": "playlist", "id": "RDCLAK5uy_pop", "title": "Pop Certified", "author": "Dua Lipa, Harry Styles", "itemCount": None, "thumbnails": []}
     with pytest.raises(core.NotFound):
         ytm.genre("g2")
+
+
+def test_a_cut_off_link_turns_to_the_tv_player_for_a_while(monkeypatch):
+    # YouTube cuts the usual player's links off after their first MB (2026-11): its fresh
+    # links the same. The TV player stands in for an hour, for every song.
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", FakeYdl)
+    monkeypatch.setattr(FakeYdl, "opts", [])
+    monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999&c=TVHTML5")
+    ytm = _bare_core()
+    ytm._cut_off = core._CutOff()
+    old = core.StreamInfo("https://old", core.time.time() + 3600, "audio/mp4", None, client="visionos")
+    ytm._streams = {"abc": old}
+    assert ytm.stream("ytm:abc", fresh=True).client == "tvhtml5"
+    assert FakeYdl.opts[-1]["extractor_args"]["youtube"]["player_client"] == ["tv_samsung", "default", "-visionos"]
+    ytm.stream("ytm:other")
+    assert FakeYdl.opts[-1]["extractor_args"]["youtube"]["player_client"] == ["tv_samsung", "default", "-visionos"]
+
+    # With PO tokens the mobile web player stays behind it.
+    monkeypatch.setattr(core.pot, "_botguard", object())
+    ytm.stream("ytm:third")
+    assert FakeYdl.opts[-1]["extractor_args"]["youtube"]["player_client"] == ["tv_samsung", "mweb"]
+    monkeypatch.setattr(core.pot, "_botguard", None)
+
+    # An hour later the usual player is back.
+    monkeypatch.setattr(ytm._cut_off, "_until", core.time.time() - 1)
+    ytm.stream("ytm:fourth")
+    assert "player_client" not in FakeYdl.opts[-1]["extractor_args"]["youtube"]
+
+
+def test_two_asking_for_a_fresh_link_at_once_get_one_lookup(monkeypatch):
+    # The song cache and the player both hit the cut-off: the second gets the first's new link.
+    calls = []
+    started = core.threading.Event()
+
+    class SlowYdl(FakeYdl):
+        def extract_info(self, url, download):
+            calls.append(url)
+            started.set()
+            core.time.sleep(0.2)
+            return super().extract_info(url, download)
+
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", SlowYdl)
+    monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999&c=TVHTML5")
+    ytm = _bare_core()
+    ytm._streams = {"abc": core.StreamInfo("https://old", core.time.time() + 3600, "audio/mp4", None, client="visionos")}
+    answers = []
+    first = core.threading.Thread(target=lambda: answers.append(ytm.stream("ytm:abc", fresh=True).url))
+    first.start()
+    started.wait(5)
+    answers.append(ytm.stream("ytm:abc", fresh=True).url)
+    first.join(5)
+    assert answers == ["https://new?expire=9999999999&c=TVHTML5"] * 2
+    assert len(calls) == 1
+
+
+def test_without_the_tv_player_the_usual_one_still_plays(monkeypatch):
+    calls = []
+
+    class PickyYdl(FakeYdl):
+        def extract_info(self, url, download):
+            clients = self.params["extractor_args"]["youtube"].get("player_client", [])
+            calls.append(clients)
+            if "tv_samsung" in clients:
+                raise core.yt_dlp.utils.DownloadError("ERROR: [youtube] abc: Requested format is not available")
+            return super().extract_info(url, download)
+
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", PickyYdl)
+    monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999&c=VISIONOS")
+    ytm = _bare_core()
+    ytm._cut_off = core._CutOff()
+    ytm._cut_off.seen()
+    assert ytm.stream("ytm:abc").client == "visionos"
+    assert len(calls) == 2

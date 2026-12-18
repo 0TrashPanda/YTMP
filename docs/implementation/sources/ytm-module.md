@@ -37,6 +37,15 @@ on 2026-10-18 with only 8–16 lookups an hour, so it's not only about the rate.
   Without tokens (the desktop app) `visionos` goes first too (`_PLAYER_CLIENTS`: `visionos`,
   then yt-dlp's defaults): yt-dlp's own order asks the TV player first, whose links come
   with a ~5 s ad wait, so every song took ~7 s to look up instead of ~2 s.
+- **Links cut off after their first MB** (since late November 2026): YouTube often answers the
+  usual player's links with 403 for any range past the first MB, fresh links the same (it
+  wants a PO token there now, which yt-dlp can't give that player). When a `visionos` link is
+  refused (`stream(fresh=True)`), lookups go without it for an hour (`_CutOff`): the TV player
+  (`tv_samsung`, no token, yt-dlp's own first choice; needs the JavaScript engine, may wait a
+  few seconds for an ad), with `mweb` behind it where there are tokens. If the TV player can't
+  give a link, the usual one is used after all. The same format (140) is usually the same file for every
+  player, so the host's proxy goes on from the byte where the old link stopped; it checks the
+  size and stops (or a download starts over) when it isn't.
 - **Server:** the [bgutil](https://github.com/Brainicism/bgutil-ytdlp-pot-provider) plugin
   (`.[pot]` extra) asks the `pot` container (bgutil's server, ~180 MB of memory) for tokens:
   `YTMP_YTM_POT_URL=http://pot:4416` in [docker-compose.yml](../../../deploy/docker-compose.yml).

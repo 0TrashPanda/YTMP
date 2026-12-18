@@ -77,6 +77,13 @@ class OnDeviceAudioProxy(
                         Log.w(TAG, "audio $songId: YouTube answered ${connection.responseCode} at byte $position of $total, the stream stops here")
                         break
                     }
+                    val now = ByteRange.totalSize(connection.getHeaderField("Content-Range"))
+                    if (now != null && now != total) {
+                        // The fresh link (another YouTube player's) is another file: its bytes
+                        // don't go on from these (rare: the same format is the same file for every player).
+                        Log.w(TAG, "audio $songId: the fresh link is another file ($now bytes, not $total), the stream stops here")
+                        break
+                    }
                 }
             } catch (e: Exception) {
                 // Usually the listener stopped or skipped; nothing to report.
@@ -110,10 +117,19 @@ class OnDeviceAudioProxy(
                         Log.w(TAG, "download $songId: YouTube answered $status at byte $position of $total")
                         throw SourceException("YouTube answered $status")
                     }
+                    val size = ByteRange.totalSize(connection.getHeaderField("Content-Range"))
                     if (type == null) {
                         type = connection.contentType ?: SongFiles.MP4
-                        total = ByteRange.totalSize(connection.getHeaderField("Content-Range"))
+                        total = size
                         started(type!!, total)
+                    } else if (size != null && size != total) {
+                        // The fresh link (another YouTube player's) is another file: start over.
+                        Log.w(TAG, "download $songId: the fresh link is another file ($size bytes, not $total), starting over")
+                        out.channel.truncate(0)
+                        out.channel.position(0)
+                        position = 0
+                        total = size
+                        continue
                     }
                     val got = withContext(Dispatchers.IO) { connection.inputStream.use { it.copyTo(out) } }
                     position += got

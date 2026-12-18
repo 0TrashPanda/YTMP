@@ -139,6 +139,17 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A retry that asks the same way gets the same answer** (Dec 2026, 0.61.x). From late
+  November YouTube often refused the usual player's (`visionos`) links after their first MB
+  (403 for any later range): songs stopped after ~64 s and loaded again and again. The host
+  did ask for a fresh link on a 403, but the module resolved it the same way, so the fresh link
+  was cut off at the same byte, every ~13 s, until the listener skipped. The log said so 9 times
+  a song (*403 at byte 1048576, resolving again*), but nothing counted it as one failure.
+  *Lessons:* a retry after a refusal changes what it asks (here: another YouTube player for an
+  hour, `_CutOff` in `core.py`). When a log shows the same warning at the same spot over and
+  over, look for the retry loop around it. Splicing a stream from two links needs both to be
+  the same file (the proxies check the size).
+
 - **Loading a Python library twice in one process** (Dec 2026, 0.60.2). The desktop app's
   yt-dlp updater fell back to the bundled yt-dlp by removing it from `sys.modules` and
   importing it again. yt-dlp wraps urllib3's `_PERCENT_RE` when it loads, so the second load

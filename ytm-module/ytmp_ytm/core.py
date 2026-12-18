@@ -76,6 +76,14 @@ _PLAYER_SKIP = {"player_skip": ["initial_data"]}
 # player first, whose links come with an ad, so every song waited ~5 s for its link (the
 # desktop app). yt-dlp's other players stay behind it for songs it can't play.
 _PLAYER_CLIENTS = {"player_client": ["visionos", "default"]}
+# Since 2026-11 YouTube often cuts the usual player's links off after their first MB (403 for
+# any later range, a fresh link the same): it wants a PO token there too now, which yt-dlp can't
+# give that player. A refused link turns that player off for a while; the TV player (no token,
+# yt-dlp's own first choice; its links can come with a few seconds' ad wait) stands in, with
+# the mobile web player (with a token) behind it where there are tokens.
+_CUT_OFF_PAUSE_S = 60 * 60
+_CUT_OFF_CLIENTS = {"player_client": ["tv_samsung", "default", "-visionos"]}
+_CUT_OFF_PO_TOKEN_CLIENTS = {"player_client": ["tv_samsung", "mweb"]}
 # Waiting longer than this for an ad to end is not worth it: the song fails instead.
 _MAX_AD_WAIT_S = 60
 # After YouTube's bot check, no lookups for this long, longer each time it's still there:
@@ -141,6 +149,9 @@ class StreamInfo:
     # Exact, unlike some listings (podcasts say "3 hr 36 min"); the host uses it to end the song.
     duration_ms: int | None = None
     http_headers: dict[str, str] = field(default_factory=dict)
+    # The YouTube player the link is for (its `c`, e.g. "visionos").
+    client: str = ""
+    resolved_at: float = field(default_factory=time.time)
 
     def to_json(self) -> dict:
         return {
@@ -179,6 +190,7 @@ class YtmCore:
         if pot_url:
             self._ydl_opts["extractor_args"]["youtubepot-bgutilhttp"] = {"base_url": [pot_url]}
         self._bot_check = _BotCheck()
+        self._cut_off = _CutOff()
         self._streams: dict[str, StreamInfo] = {}
         self._lock = threading.Lock()
         # A lock per song being looked up: see stream().
@@ -750,18 +762,26 @@ class YtmCore:
         """Direct stream URL, resolved on demand and cached until shortly before it expires.
 
         [fresh] skips the cache, for when a cached URL stopped working before its expiry
-        (YouTube sometimes revokes them early).
+        (YouTube sometimes revokes them early, or cuts them off after their first MB).
         """
         vid = video_id(song_id)
         if not fresh and (cached := self._cached_stream(vid)):
             return cached
+        if fresh:
+            with self._lock:
+                refused = self._streams.get(vid)
+            if refused and refused.client == "visionos" and self._cut_off.seen():
+                log.warning("stream %s: YouTube refused the usual player's link: the TV player for %d min",
+                            vid, _CUT_OFF_PAUSE_S // 60)
         # The same song asked for twice at once (the room warming up its next song while the
         # phone fetches it into its song cache): one lookup, the other waits for its answer.
         with self._lock:
             resolving = self._resolving.setdefault(vid, threading.Lock())
+        asked = time.time()
         with resolving:
             try:
-                if not fresh and (cached := self._cached_stream(vid)):
+                if (cached := self._cached_stream(vid)) and (not fresh or cached.resolved_at >= asked):
+                    # Also when fresh: it was looked up while this call waited for that lookup.
                     return cached
                 return self._resolve(vid, fresh)
             finally:
@@ -774,12 +794,18 @@ class YtmCore:
             cached = self._streams.get(vid)
         return cached if cached and cached.expires_at - _EXPIRY_MARGIN_S > time.time() else None
 
-    def _resolve(self, vid: str, fresh: bool) -> StreamInfo:
+    def _resolve(self, vid: str, fresh: bool, usual_player: bool = False) -> StreamInfo:
         self._bot_check.check()
         steps = _YdlLog(vid)
         opts = dict(self._ydl_opts, logger=steps)
-        if self._pot_url or pot.available():
+        tokens = bool(self._pot_url or pot.available())
+        if tokens:
             opts["extractor_args"] = dict(opts.get("extractor_args") or {}, youtube={**_PLAYER_SKIP, **_PO_TOKEN_ARGS})
+        stand_in = self._cut_off.active() and not usual_player
+        if stand_in:
+            youtube = (opts.get("extractor_args") or {}).get("youtube") or {}
+            clients = _CUT_OFF_PO_TOKEN_CLIENTS if tokens else _CUT_OFF_CLIENTS
+            opts["extractor_args"] = dict(opts.get("extractor_args") or {}, youtube={**youtube, **clients})
         started = time.monotonic()
         try:
             with self._ydls.get(opts) as ydl:
@@ -790,6 +816,11 @@ class YtmCore:
                 pause = self._bot_check.seen()
                 log.warning("stream %s: YouTube's bot check: no lookups for %d min", vid, pause // 60)
                 raise Blocked(f"{_BOT_CHECK} Try again in {pause // 60} min.") from e
+            if stand_in:
+                # The TV player can't play it (or can't here: no JavaScript engine): the usual
+                # player's link at least plays its first minute.
+                log.warning("stream %s: the TV player failed, the usual player after all", vid)
+                return self._resolve(vid, fresh, usual_player=True)
             update.lookup_failed()
             raise Unavailable(_clean_error(str(e))) from e
         except Exception:
@@ -814,13 +845,14 @@ class YtmCore:
             bitrate=info.get("abr"),
             duration_ms=_exact_length(query, info),
             http_headers=dict(info.get("http_headers") or {}),
+            client=query.get("c", [""])[0].lower(),
         )
         self._bot_check.passed()
         took = time.monotonic() - started
         log.info(
             "stream %s: %s in %.1f s, format %s (%s, %s kbps, %s), host %s, expires in %d min%s",
             vid, "re-resolved" if fresh else "resolved", took, info.get("format_id"), info.get("ext"),
-            round(info["abr"]) if info.get("abr") else "?", query.get("c", ["?"])[0].lower(),
+            round(info["abr"]) if info.get("abr") else "?", stream.client or "?",
             urllib.parse.urlparse(url).hostname,
             (stream.expires_at - time.time()) // 60, f"\n{steps.text()}" if took > _SLOW_RESOLVE_S else "",
         )
@@ -1032,6 +1064,26 @@ class _BotCheck:
     def passed(self) -> None:
         with self._lock:
             self._times = 0
+
+
+class _CutOff:
+    """Until when the usual player's links count as cut off (see _CUT_OFF_PAUSE_S); shared by
+    a core's signed-in views."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._until = 0.0
+
+    def seen(self) -> bool:
+        """Turns the usual player off for a while; whether it was on."""
+        with self._lock:
+            was_on = self._until <= time.time()
+            self._until = time.time() + _CUT_OFF_PAUSE_S
+        return was_on
+
+    def active(self) -> bool:
+        with self._lock:
+            return self._until > time.time()
 
 
 def _exact_length(query: dict, info: dict) -> int | None:
