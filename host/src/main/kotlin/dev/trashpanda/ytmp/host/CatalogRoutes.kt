@@ -140,7 +140,13 @@ internal fun Route.catalogRoutes(host: HostContext) = with(host) {
     get("/local/art/{songId}") {
         val size = call.request.queryParameters["size"]?.toIntOrNull() ?: 544
         val songId = call.parameters["songId"]!!
-        if (sources.local?.respondArt(call, songId, size) != true && sources.cache?.respondArt(call, songId, size) != true) call.respond(HttpStatusCode.NotFound)
+        if (sources.local?.respondArt(call, songId, size) == true || sources.cache?.respondArt(call, songId, size) == true) return@get
+        // A music file without a cover of its own: the one of the YouTube Music song it is, when that's known.
+        val same = sources.local?.track(songId)?.let { track ->
+            sources.cache?.localMatch(track.key)?.song ?: sources.local.ytmIdOf(songId)?.let { Song(it, track.title, emptyList(), null, 0, emptyList()) }
+        }
+        if (same != null && sources.cache?.respondArt(call, same.id, size, same) == true) return@get
+        call.respond(HttpStatusCode.NotFound)
     }
     get("/local/{id}") {
         val page = sources.local?.pageBody(call.parameters["id"]!!) ?: throw ApiException(HttpStatusCode.NotFound, ErrorCode.NOT_FOUND, "That music isn't on the network now")

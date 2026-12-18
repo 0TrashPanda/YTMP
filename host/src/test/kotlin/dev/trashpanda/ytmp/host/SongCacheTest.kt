@@ -9,6 +9,7 @@ import dev.trashpanda.ytmp.protocol.HostKind
 import dev.trashpanda.ytmp.protocol.LocalLibraryKind
 import dev.trashpanda.ytmp.protocol.PodcastRef
 import dev.trashpanda.ytmp.protocol.Song
+import dev.trashpanda.ytmp.protocol.Thumbnail
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsBytes
@@ -490,5 +491,59 @@ class SongCacheTest {
         val local = LocalMusic()
         local.add(cache().library { "http://phone" })
         assertTrue(local.summaries().libraries.isEmpty())
+    }
+
+    @Test
+    fun `a kept song whose cover didn't come in gets it later, else YouTube's own`() = testApplication {
+        var online = false
+        val covers = CopyOnWriteArrayList<String>()
+        val youtube = FakeYoutube()
+        val cache = SongCache(dir, 10_000_000, youtube, youtube, scope, coverOf = { covers += it.id; if (online) byteArrayOf(1, 2, 3) else null }, clock = { now })
+        application {
+            ytmpModule(RoomManager(cache.streams, CoroutineScope(SupervisorJob())), HostSources(search = { _, _ -> error("no search") }, cache = cache), HostOptions(kind = HostKind.SERVER))
+        }
+        val art = listOf(Thumbnail("https://lh3.googleusercontent.com/x=w120-h120", 120, 120))
+        val song = song("c").copy(thumbnails = art)
+        assertTrue(cache.take(song) { it.writeBytes(bytesOf("c")) })
+        eventually { covers.isNotEmpty() }
+        val outside = createClient { followRedirects = false }
+        // Still no internet: YouTube's picture, asked once in a while only.
+        val first = outside.get("/api/local/art/ytm:c?size=120")
+        assertEquals(HttpStatusCode.Found, first.status)
+        assertEquals("https://lh3.googleusercontent.com/x=w120-h120", first.headers[HttpHeaders.Location])
+        outside.get("/api/local/art/ytm:c?size=120")
+        assertEquals(2, covers.size)
+        // Later, with internet: fetched and kept.
+        now += 11 * 60_000L
+        online = true
+        assertContentEquals(byteArrayOf(1, 2, 3), outside.get("/api/local/art/ytm:c?size=120").bodyAsBytes())
+        assertEquals(3, covers.size)
+        assertContentEquals(byteArrayOf(1, 2, 3), outside.get("/api/local/art/ytm:c?size=544").bodyAsBytes())
+        assertEquals(3, covers.size)
+    }
+
+    @Test
+    fun `a music file without a cover shows the one of the YouTube Music song it is`() = testApplication {
+        val cache = cache()
+        val local = LocalMusic()
+        local.add(object : LocalLibrary {
+            override val id = "phone"
+            override val name = "Phone"
+            override val kind = LocalLibraryKind.PHONE
+            override suspend fun tracks() = listOf(LocalTrack("7", "Dream On", "Aerosmith", "Aerosmith", "", null, null, null, 267_000))
+            override fun fileUrl(key: String) = "http://phone/$key"
+            override fun artUrl(key: String, size: Int) = "http://phone/api/local/art/local%3Aphone%3As%3A$key?size=$size"
+            override suspend fun respond(call: io.ktor.server.application.ApplicationCall, key: String, range: String?) = Unit
+        })
+        application {
+            ytmpModule(RoomManager(cache.streams, CoroutineScope(SupervisorJob())), HostSources(search = { _, _ -> error("no search") }, cache = cache, local = local), HostOptions(kind = HostKind.SERVER))
+        }
+        val outside = createClient { followRedirects = false }
+        assertEquals(HttpStatusCode.NotFound, outside.get("/api/local/art/local:phone:s:7").status)
+        val ytm = song("d").copy(thumbnails = listOf(Thumbnail("https://lh3.googleusercontent.com/d=w544-h544", 544, 544)))
+        cache.setLocalMatch("7", LocalMatch("sig", ytm))
+        val answer = outside.get("/api/local/art/local:phone:s:7?size=544")
+        assertEquals(HttpStatusCode.Found, answer.status)
+        assertEquals("https://lh3.googleusercontent.com/d=w544-h544", answer.headers[HttpHeaders.Location])
     }
 }

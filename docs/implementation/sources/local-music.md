@@ -42,6 +42,8 @@ the library for `local:` ids, to YouTube Music for the rest.
   `304` when nothing changed, or the new page, which replaces the one shown.
 - `GET /api/albums/{id}`, `GET /api/artists/{id}`: as for YouTube Music.
 - `GET /api/local/art/{songId}?size=N`: covers a library serves through the host (the phone).
+  A file without a cover of its own gets the one of the YouTube Music song it is (its tags,
+  its name, or the matcher's match), when that's known.
 - `GET /api/audio/{songId}`: the file through the host, with ranges.
 
 ## Playing

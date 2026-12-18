@@ -35,7 +35,9 @@ So nothing outside the audio path needs to know about the cache.
 
 Each cached song is one file named after its ID (`ytm_<video id>.m4a`: no `:`, which SD cards
 refuse), the audio as YouTube sent it, and its cover (`ytm_<video id>.jpg`, 544 px, for
-offline). What belongs to them is in `index.json` in the same folder: the song (title,
+offline). A cover that didn't come in with the song (no internet then) is fetched when a page
+asks for it (`/api/local/art/…`, at most every 10 minutes); until then that route sends
+YouTube's own picture (a redirect), so the song never shows without one. What belongs to them is in `index.json` in the same folder: the song (title,
 artists, album, length), its file, type and size, when it was saved and last played, and
 its [genre](genres.md). The
 index is in the folder rather than the host's database, so moving the folder moves everything,

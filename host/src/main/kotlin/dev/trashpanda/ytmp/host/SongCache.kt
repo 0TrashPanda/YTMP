@@ -16,6 +16,7 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondOutputStream
+import io.ktor.server.response.respondRedirect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -468,14 +469,35 @@ class SongCache(
     }
 
     /** Sends the cover kept with [songId]; false when there's none. */
-    suspend fun respondArt(call: ApplicationCall, songId: String, size: Int): Boolean {
+    suspend fun respondArt(call: ApplicationCall, songId: String, size: Int, song: Song? = null): Boolean {
         val cover = coverFile(songId)
-        if (cover.isFile) {
-            call.respondBytes(withContext(Dispatchers.IO) { cover.readBytes() }, ContentType.Image.JPEG)
-            return true
+        if (!cover.isFile) {
+            downloads?.find(songId)?.let { if (downloads.respondArt(call, it, size)) return true }
+            // Its cover didn't come in with it (no internet then, say): fetched now (now and then),
+            // else YouTube's own picture, so it doesn't show without one.
+            val best = (listOfNotNull(song) + synchronized(lock) { listOfNotNull(entries[songId]?.song, downloadedSongs[songId], known[songId]) })
+                .firstOrNull { it.thumbnails.isNotEmpty() } ?: return false
+            if (synchronized(lock) { songId in entries || songId in downloadedSongs }) coverAgain(best)
+            if (!cover.isFile) {
+                val url = SongFiles.coverUrl(best, size) ?: return false
+                call.respondRedirect(url)
+                return true
+            }
         }
-        val download = downloads?.find(songId) ?: return false
-        return downloads.respondArt(call, download, size)
+        call.respondBytes(withContext(Dispatchers.IO) { cover.readBytes() }, ContentType.Image.JPEG)
+        return true
+    }
+
+    /** When songs' covers were last asked again ([coverAgain]). */
+    private val coverAsked = ConcurrentHashMap<String, Long>()
+    private val covering = Mutex()
+
+    /** Fetches a kept song's missing cover, at most once in [COVER_RETRY_MS]: pages ask for it in a few sizes at once. */
+    private suspend fun coverAgain(song: Song) = covering.withLock {
+        val now = clock()
+        if (coverFile(song.id).isFile || now - (coverAsked[song.id] ?: 0L) < COVER_RETRY_MS) return@withLock
+        coverAsked[song.id] = now
+        saveCover(song)
     }
 
     // --- what a phone's own player plays ---
@@ -1414,6 +1436,8 @@ class SongCache(
         /** A skipped song counts as played after this long. */
         const val COUNTS_AFTER_MS = 30_000L
         private const val COVER_SIZE = 544
+        /** A missing cover is fetched again at most this often (ms). */
+        private const val COVER_RETRY_MS = 10 * 60_000L
         /** Genre lookups: the first a while after start, then one song every few seconds. */
         private const val GENRE_START_MS = 20_000L
         private const val GENRE_GAP_MS = 4_000L

@@ -263,6 +263,13 @@ What earlier bugs taught, so they aren't learned twice.
   the list it made at its start. The song cache's YouTube Music round did the same with
   settings turned down. *Lessons:* a long background job checks, before each step, that what it
   started for still holds.
+- **Fetched once, missing forever** (Dec 2026). Some cached songs and music files showed an
+  empty square in lists. A cached song's cover was fetched once, when the song was kept; when
+  that failed (no internet, a copy from another device) nothing asked again, and the art
+  route answered 404. Music files without a picture in them did the same, though most were
+  matched to a YouTube Music song with a cover. Now the route fetches a missing cover again
+  (now and then) and else sends YouTube's picture; a file falls back to its match's. *Lessons:* anything
+  kept "for offline" needs a way to come in later.
 
 ## Sources
 
