@@ -21,6 +21,7 @@ import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -170,15 +171,28 @@ class TrustedAuthServers(
         }.onFailure { log.warn("No songs from the song graph of {}: {}", claims.iss, it.message) }.getOrDefault(emptyList())
     }
 
+    /**
+     * Auth servers (by issuer) that couldn't be reached for a radio, until when they aren't
+     * asked again: radios meanwhile use the phone's copy of the graph at once, instead of
+     * waiting for the same timeout every time (mobile data, a server that's down).
+     */
+    private val unreachable = ConcurrentHashMap<String, Long>()
+
     /** Null: the server couldn't be asked (the phone then uses its copy of the graph). */
     override suspend fun radioHints(token: String, request: RadioHintsRequest): RadioHints? = withContext(Dispatchers.IO) {
         val claims = AccountTokens.verify(token, { trusted[it]?.key }, clock() / 1000) ?: return@withContext RadioHints(emptyList())
         if (claims.scope != null) return@withContext RadioHints(emptyList())
         val server = trusted[claims.iss]?.ref ?: return@withContext RadioHints(emptyList())
         val url = server.url ?: return@withContext RadioHints(ownSimilar?.invoke(claims.sub, request.seed).orEmpty())
+        if ((unreachable[claims.iss] ?: 0) > clock()) return@withContext null
         runCatching { fetchHints(url, token, request) }
             .recoverCatching { e -> if (e is NotThere) RadioHints(fetchSimilar(url, token, request.seed)) else throw e }
-            .onFailure { log.warn("No songs from the song graph of {}: {}", claims.iss, it.message) }
+            .onSuccess { unreachable.remove(claims.iss) }
+            .onFailure { e ->
+                // Not there (a timeout, no connection): not asked again for a while. An answer, even an error, was quick.
+                if (e is IOException) unreachable[claims.iss] = clock() + UNREACHABLE_MS
+                log.warn("No songs from the song graph of {}: {}", claims.iss, e.message)
+            }
             .getOrNull()
     }
 
@@ -275,6 +289,9 @@ class TrustedAuthServers(
 
     private companion object {
         val log = LoggerFactory.getLogger(TrustedAuthServers::class.java)
+
+        /** How long radios don't wait for an auth server that didn't answer one. */
+        const val UNREACHABLE_MS = 2 * 60_000L
     }
 }
 
@@ -318,8 +335,9 @@ private class NotThere(url: String) : SourceException("$url doesn't know this ye
 /** What the song graph of an auth server says about a radio, with a host token of one of its accounts. Blocking. */
 private fun fetchHints(url: String, token: String, request: RadioHintsRequest): RadioHints {
     val connection = URI("${url.trimEnd('/')}/api/auth/radio-hints").toURL().openConnection() as HttpURLConnection
-    connection.connectTimeout = 5_000
-    connection.readTimeout = 5_000
+    // A radio waits for this; without an answer soon the phone's copy of the graph does it.
+    connection.connectTimeout = 3_000
+    connection.readTimeout = 4_000
     connection.requestMethod = "POST"
     connection.doOutput = true
     connection.setRequestProperty("Authorization", "Bearer $token")
@@ -327,6 +345,8 @@ private fun fetchHints(url: String, token: String, request: RadioHintsRequest): 
     try {
         connection.outputStream.use { it.write(ProtocolJson.encodeToString(RadioHintsRequest.serializer(), request).toByteArray()) }
         if (connection.responseCode == 404 || connection.responseCode == 405) throw NotThere(url)
+        // Its reverse proxy answering for it: the server itself is down.
+        if (connection.responseCode in 502..504) throw IOException("$url answered ${connection.responseCode}")
         if (connection.responseCode != 200) throw SourceException("$url answered ${connection.responseCode}")
         return ProtocolJson.decodeFromString(RadioHints.serializer(), connection.inputStream.bufferedReader().readText())
     } finally {

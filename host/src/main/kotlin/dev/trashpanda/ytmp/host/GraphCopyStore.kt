@@ -112,13 +112,15 @@ class GraphCopyStore(
     /** The phone's songs by node, made again when they change. */
     @Volatile private var mine: Pair<Int, Map<String, List<Song>>> = 0 to emptyMap()
 
+    /** The copy, read from [file] the first time (at [start]); a radio asking meanwhile waits for it rather than getting nothing. */
+    @Synchronized
     private fun index(): Index? {
         if (!loaded) {
-            loaded = true
             index = runCatching {
                 val saved = ProtocolJson.decodeFromString(Saved.serializer(), file.readText())
                 Index(saved.graph, saved.madeAt)
             }.getOrNull()
+            loaded = true
         }
         return index
     }

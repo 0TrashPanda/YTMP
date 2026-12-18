@@ -138,6 +138,8 @@ The graph lives on your YTMP server, with your account. The app keeps a **copy o
 links, everyone's on your server, YouTube Music's), made again once a day when your server can
 be reached (about 5 MB for 10,000 songs). When it can't (no internet, the server is down),
 radios use the copy: *Song graph* and *On this device* still bring the songs you play together.
+A radio waits at most a few seconds for the server; when it didn't answer, the next radios
+use the copy at once for two minutes, then the server is asked again.
 
 - Your music files and saved songs are found in it by their ID, or else by title, artist and
   length, so a file you never played still gets the songs that go with it.
