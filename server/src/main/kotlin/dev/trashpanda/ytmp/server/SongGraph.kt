@@ -1009,17 +1009,22 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         }
     }
 
-    /** The songs' IDs by number: they stay the same, so they're read once (and again for new songs). */
-    @Volatile private var names = arrayOfNulls<String>(0)
+    /** The songs' IDs by number, and each one's place when the IDs are sorted. */
+    private class Names(val id: Array<String?>) {
+        val place = IntArray(id.size).also { p -> id.indices.filter { id[it] != null }.sortedBy { id[it] }.forEachIndexed { i, song -> p[song] = i } }
+    }
+
+    /** They stay the same, so they're read once (and again for new songs). */
+    @Volatile private var names = Names(emptyArray())
 
     /** The ID of [song]: what the graph view and the walk ([GraphRank]) call it. */
     private fun name(c: Connection, song: Int): String {
-        names.getOrNull(song)?.let { return it }
+        names.id.getOrNull(song)?.let { return it }
         val all = ArrayList<Pair<Int, String>>()
         c.createStatement().use { s -> s.executeQuery("SELECT n, id FROM songs").use { rows -> while (rows.next()) all += rows.getInt(1) to rows.getString(2) } }
         val read = arrayOfNulls<String>((all.maxOfOrNull { it.first } ?: 0) + 1)
         for ((n, id) in all) read[n] = id
-        names = read
+        names = Names(read)
         return read.getOrNull(song) ?: error("The graph has no song $song")
     }
 
@@ -1215,7 +1220,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             append(" AND kind IN ($wanted)")
         }
         val out = ArrayList<StoredEdge>()
-        val everyoneImported = HashMap<Pair<Int, Int>, StoredEdge>()
+        val everyoneImported = HashMap<Pair<String, String>, StoredEdge>()
         c.prepareStatement(sql).use { statement ->
             statement.executeQuery().use { rows ->
                 while (rows.next()) {
@@ -1231,11 +1236,25 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                         continue
                     }
                     if (account != null && use != HistoryRadio.OFF && whose == account) out += e
-                    everyoneImported.merge(e.from to e.to, e.copy(scope = SERVER_IMPORTED)) { a, b ->
+                    everyoneImported.merge(name(c, e.from) to name(c, e.to), e.copy(scope = SERVER_IMPORTED)) { a, b ->
                         a.copy(solo = a.solo + b.solo, skips = a.skips + b.skips, updatedAt = max(a.updatedAt, b.updatedAt), confirmed = a.confirmed || b.confirmed)
                     }
                 }
             }
+        }
+        // By the songs' IDs: what counts the same comes out in the order it's added up in, so a radio
+        // keeps its order whatever the songs' numbers are.
+        for (e in out) {
+            name(c, e.from)
+            name(c, e.to)
+        }
+        val place = names.place
+        val asked = nodes?.toHashSet()
+        out.sortWith { a, b ->
+            val onwards = asked == null || a.from in asked
+            if (onwards != (asked == null || b.from in asked)) return@sortWith if (onwards) -1 else 1
+            // Links from the songs asked, then links to them, the way the key and the index have them.
+            if (onwards) compareValuesBy(a, b, { place[it.from] }, { place[it.to] }, { it.scope }) else compareValuesBy(a, b, { place[it.to] }, { it.scope }, { place[it.from] })
         }
         return out + everyoneImported.values
     }
