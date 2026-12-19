@@ -49,7 +49,7 @@
 	aria-busy={pending !== null}
 	{disabled}
 	class="grid shrink-0 place-items-center rounded-[3px] disabled:cursor-not-allowed disabled:opacity-50
-		{small ? 'h-4 w-4' : 'h-5 w-5'} {shown ? 'bg-accent text-white' : 'bg-white'} {pending !== null ? 'animate-pulse' : ''}"
+		{small ? 'h-4 w-4' : 'h-5 w-5'} {shown ? 'bg-accent text-white' : 'border-2 border-muted'} {pending !== null ? 'animate-pulse' : ''}"
 	onclick={click}
 >
 	{#if shown}<Icon name="check" size={small ? 14 : 18} />{/if}

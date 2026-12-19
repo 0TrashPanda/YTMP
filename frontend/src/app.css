@@ -63,6 +63,11 @@
 	}
 }
 
+/* Tick boxes the browser draws: dark until ticked, like ours (SwitchBox). */
+input[type='checkbox'] {
+	color-scheme: dark;
+}
+
 html,
 body {
 	background: var(--color-bg);
