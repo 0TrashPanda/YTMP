@@ -171,6 +171,10 @@
 	/** Wide enough for Up next beside the page. Not just hidden on phones: an unseen list still costs time there. */
 	const beside = new MediaQuery('min-width: 1280px');
 
+	// Until it's known: as last time, so the bottom bar is there at once instead of pushing the player bar up.
+	const HAD_LIBRARY = 'ytmp.hadLibrary';
+	let hadLibrary = $state(localStorage.getItem(HAD_LIBRARY) === '1');
+
 	// Home, Library (in the app with YouTube Music sign-in, or with your YTMP history) and Local
 	// (when there's local music): the bottom bar, under the pages above.
 	const sections = $derived(
@@ -178,7 +182,7 @@
 			['home', 'Home'],
 			['library', 'Library'],
 			['local', 'Local']
-		] as const).filter(([value]) => value === 'home' || (value === 'library' ? youtube.available || listening.available : !!local.libraries?.length))
+		] as const).filter(([value]) => value === 'home' || (value === 'library' ? youtube.available || listening.available || hadLibrary : !!local.libraries?.length))
 	);
 	$effect(() => {
 		void loadLocal();
@@ -283,8 +287,11 @@
 		player = createPlayer(room);
 		sleepTimer.attach(room, player);
 		room.connect();
-		youtube.load();
-		void listening.load();
+		void Promise.allSettled([youtube.load(), listening.load()]).then(() => {
+			hadLibrary = false;
+			if (youtube.available || listening.available) localStorage.setItem(HAD_LIBRARY, '1');
+			else localStorage.removeItem(HAD_LIBRARY);
+		});
 		void loadSettings();
 	}
 	if (initialName.trim()) {
@@ -363,6 +370,14 @@
 		const [opened, playing] = [room, player];
 		app.onQuit((forUpdate) => leaveForQuit(opened, playing, forUpdate));
 		return () => app.onQuit?.(null);
+	});
+
+	// "Connecting…" only when it takes long: usually it's there before you could read it.
+	let slowToConnect = $state(false);
+	$effect(() => {
+		if (room?.status !== 'connecting') return;
+		const timer = setTimeout(() => (slowToConnect = true), 700);
+		return () => (clearTimeout(timer), (slowToConnect = false));
 	});
 
 	// Back after the connection dropped (a network hiccup): the host forgets this device plays
@@ -817,7 +832,7 @@
 						</div>
 					</header>
 
-					{#if room.status !== 'connected'}
+					{#if room.status !== 'connected' && (room.status !== 'connecting' || slowToConnect)}
 						<div class="bg-raised px-4 py-1 text-center text-sm text-muted">
 							{room.status === 'connecting' ? 'Connecting…' : 'Connection lost, reconnecting…'}
 							<!-- The host may be gone (a phone that left): this page still has the queue. -->
