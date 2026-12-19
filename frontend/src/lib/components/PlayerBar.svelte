@@ -258,6 +258,17 @@
 					</div>
 				</div>
 			</button>
+			{#if shows(room, 'cast') && current}
+				<!-- Where it plays, without opening the player first. -->
+				<button
+					class="shrink-0 rounded-full p-3 {activeOutputs ? 'text-white' : 'text-muted'}"
+					aria-label="Play on"
+					onclick={() => (showOutputs = true)}
+					use:hold={holds('playOn') ? () => void playOnLast(room, onToast).then((done) => done || (showOutputs = true)) : null}
+				>
+					<Icon name="cast" size={24} />
+				</button>
+			{/if}
 			<button
 				class="shrink-0 rounded-full disabled:opacity-40 p-2"
 				disabled={!current || (playing ? !canPause(room, player) : !room.can('play_pause'))}
