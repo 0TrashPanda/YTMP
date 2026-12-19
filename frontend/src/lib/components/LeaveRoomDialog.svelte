@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { modal } from '../modal';
+	import { swipeDown } from '../swipeDown';
 	// Leave Room. The owner of a party room picks who runs it after them (the person with the
 	// top role who's been here longest is suggested), or nobody (they stay the owner).
 	// Everyone else, and a solo room's owner, just leave: asked first, unless that's switched
@@ -41,7 +42,8 @@
 		<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<div
-			class="flex max-h-screen-90 w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+			class="sheet flex max-h-screen-90 w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+			use:swipeDown={onClose}
 			role="dialog"
 			aria-label="Leave room"
 			tabindex="-1"

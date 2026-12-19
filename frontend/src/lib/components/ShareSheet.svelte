@@ -7,6 +7,7 @@
 	import { setSoloHidden } from '../soloLook.svelte';
 	import { getHost } from '../api';
 	import TapShareHint from './TapShareHint.svelte';
+	import { swipeDown } from '../swipeDown';
 
 	let {
 		room,
@@ -74,7 +75,8 @@
 	<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="flex max-h-screen-90 w-full max-w-sm flex-col items-center gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		class="sheet flex max-h-screen-90 w-full max-w-sm flex-col items-center gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		use:swipeDown={onClose}
 		role="dialog"
 		aria-label="Share room"
 		tabindex="-1"

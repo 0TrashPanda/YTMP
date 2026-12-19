@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { modal } from '../modal';
+	import { swipeDown } from '../swipeDown';
 	// Recognize a song (docs/features/ui/README.md), like YouTube Music's song search: the microphone
 	// listens (listen.ts). Shazam's answer shows at once (its cover, title and artist), and the
 	// buttons come when the song is found on YouTube Music (Play, Play next, Add to queue);
@@ -57,7 +58,8 @@
 	<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="flex w-full max-w-sm flex-col items-center gap-5 rounded-t-2xl bg-surface p-6 pb-8 text-center ring-1 ring-line sm:rounded-2xl"
+		class="sheet flex w-full max-w-sm flex-col items-center gap-5 rounded-t-2xl bg-surface p-6 pb-8 text-center ring-1 ring-line sm:rounded-2xl"
+		use:swipeDown={onClose}
 		role="dialog"
 		aria-label="Recognize a song"
 		tabindex="-1"

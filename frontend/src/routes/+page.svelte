@@ -23,6 +23,7 @@
 	import PlayItIn, { type RoomChoice } from '../lib/components/PlayItIn.svelte';
 	import { onSharedSong, roomLinkWith, type SharedAction } from '../lib/share.svelte';
 	import type { Song } from '../lib/protocol.gen';
+	import { swipeDown } from '../lib/swipeDown';
 
 	let name = $state(saved.displayName);
 	let code = $state('');
@@ -470,7 +471,8 @@
 		<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<div
-			class="flex max-h-screen-90 w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+			class="sheet flex max-h-screen-90 w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+			use:swipeDown={() => (askingClose = null)}
 			role="dialog"
 			aria-label="Close {room.name}"
 			tabindex="-1"
@@ -527,7 +529,8 @@
 		<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<div
-			class="flex max-h-screen-90 w-full max-w-sm flex-col gap-3 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+			class="sheet flex max-h-screen-90 w-full max-w-sm flex-col gap-3 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+			use:swipeDown={() => (choosing = null)}
 			role="dialog"
 			aria-label="Open {room.name}"
 			tabindex="-1"

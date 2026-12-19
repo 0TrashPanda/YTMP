@@ -24,7 +24,9 @@ export function swipeDown(node: HTMLElement, onClose: () => void) {
 		node.style.transition = y ? 'none' : 'transform 150ms ease-out';
 	}
 	function start(e: TouchEvent) {
-		swipe = { y: e.touches[0].clientY, ok: !inScrolledList(e.target, node) };
+		// Not from a slider (a speaker's volume): that moves the slider.
+		const slider = (e.target as Element).closest?.('input[type=range]');
+		swipe = { y: e.touches[0].clientY, ok: !slider && !inScrolledList(e.target, node) };
 	}
 	function touchMove(e: TouchEvent) {
 		if (!swipe?.ok) return;

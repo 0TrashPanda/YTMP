@@ -43,6 +43,26 @@
 	transform: translate(-50%, -50%);
 }
 
+/* A sheet from the bottom on phones: as wide as the screen, with the handle that says it swipes
+   down (use:swipeDown). On wider screens it's a box in the middle, without one. */
+@media (max-width: 639.9px) {
+	.sheet {
+		position: relative;
+		max-width: none;
+	}
+	.sheet::before {
+		content: '';
+		position: absolute;
+		top: 6px;
+		left: 50%;
+		width: 36px;
+		height: 4px;
+		margin-left: -18px;
+		border-radius: 2px;
+		background: rgb(255 255 255 / 0.3);
+	}
+}
+
 html,
 body {
 	background: var(--color-bg);

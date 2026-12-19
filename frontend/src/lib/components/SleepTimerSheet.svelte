@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { modal } from '../modal';
+	import { swipeDown } from '../swipeDown';
 	// The sleep timer (docs/features/playback-and-outputs.md#sleep-timer-), like YouTube Music's:
 	// a few lengths, your own, or the end of the song; while it runs, how long is left and Turn off.
 	import { onDestroy } from 'svelte';
@@ -52,7 +53,8 @@
 	<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="flex max-h-screen-80 w-full max-w-sm flex-col rounded-t-2xl bg-surface ring-1 ring-line sm:rounded-2xl"
+		class="sheet flex max-h-screen-80 w-full max-w-sm flex-col rounded-t-2xl bg-surface ring-1 ring-line sm:rounded-2xl"
+		use:swipeDown={onClose}
 		role="dialog"
 		aria-label="Sleep timer"
 		tabindex="-1"

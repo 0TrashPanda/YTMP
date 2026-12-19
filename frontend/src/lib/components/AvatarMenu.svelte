@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { modal } from '../modal';
+	import { swipeDown } from '../swipeDown';
 	// The avatar (top right): who you are, what you do often in this room (share, play on,
 	// clone, its settings, leave), and Settings for the rest. Like YouTube Music's account menu.
 	import { identity } from '../account';
@@ -62,7 +63,8 @@
 	<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="flex max-h-[90%] w-full flex-col gap-1 overflow-y-auto rounded-t-2xl bg-surface p-3 ring-1 ring-line sm:mt-14 sm:mr-3 sm:w-80 sm:rounded-xl sm:shadow-2xl"
+		class="sheet flex max-h-[90%] w-full flex-col gap-1 overflow-y-auto rounded-t-2xl bg-surface p-3 ring-1 ring-line sm:mt-14 sm:mr-3 sm:w-80 sm:rounded-xl sm:shadow-2xl"
+		use:swipeDown={onClose}
 		role="dialog"
 		aria-label="Account and settings"
 		tabindex="-1"

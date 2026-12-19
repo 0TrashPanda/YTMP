@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { modal } from '../modal';
 	import { wheelAdjust } from '../wheel';
+	import { swipeDown } from '../swipeDown';
 	// "Play on": this device (with its sync adjustment and volume) and the speakers and TVs the host found.
 	import { MediaQuery } from 'svelte/reactivity';
 	import { rememberOutput } from '../playOn';
@@ -245,7 +246,8 @@
 	<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="flex max-h-screen-85 w-full max-w-sm flex-col gap-3 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		class="sheet flex max-h-screen-85 w-full max-w-sm flex-col gap-3 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		use:swipeDown={onClose}
 		role="dialog"
 		aria-label="Play on"
 		tabindex="-1"

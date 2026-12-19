@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { modal } from '../modal';
+	import { swipeDown } from '../swipeDown';
 	// "Show on a TV": the TV opens <host>/tv and shows a code; entering it here makes the TV
 	// this room's party screen (docs/features/ui/party-screen.md).
 	import { linkScreen } from '../api';
@@ -42,7 +43,8 @@
 	<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="max-h-screen-90 w-full max-w-sm overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		class="sheet max-h-screen-90 w-full max-w-sm overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		use:swipeDown={onClose}
 		role="dialog"
 		aria-label="Show on a TV"
 		tabindex="-1"

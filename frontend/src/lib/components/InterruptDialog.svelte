@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { modal } from '../modal';
+	import { swipeDown } from '../swipeDown';
 	// "Pause for everyone?": in a party room, what would interrupt the music for the others
 	// (pause, seek, skip, play something else) waits for this (room.asking). Always runs it and
 	// doesn't ask again (Settings → Playback switches it back on).
@@ -38,7 +39,8 @@
 	<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="flex w-full max-w-sm flex-col gap-4 rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		class="sheet flex w-full max-w-sm flex-col gap-4 rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		use:swipeDown={() => asking.answer(false)}
 		role="alertdialog"
 		aria-label={title}
 		tabindex="-1"

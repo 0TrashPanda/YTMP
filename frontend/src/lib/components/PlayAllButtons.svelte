@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { modal } from '../modal';
+	import { swipeDown } from '../swipeDown';
 	// Play, Play next and Add to queue for a whole album or playlist. A playlist goes into
 	// autoplay instead of the queue ([toAutoplay]): it plays when the queue is empty.
 	// A long one adds at most the set number of songs, or asks first above another, with the
@@ -178,7 +179,8 @@
 		<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<div
-			class="flex max-h-screen-90 w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+			class="sheet flex max-h-screen-90 w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+			use:swipeDown={() => answer(null)}
 			role="dialog"
 			aria-label="How many songs"
 			tabindex="-1"

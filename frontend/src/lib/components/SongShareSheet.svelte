@@ -13,6 +13,7 @@
 	import Art from './Art.svelte';
 	import Icon from './Icon.svelte';
 	import TapShareHint from './TapShareHint.svelte';
+	import { swipeDown } from '../swipeDown';
 
 	let { song, onClose, onToast, onFriends }: { song: Song; onClose: () => void; onToast: Toast; /** Opens your friends and groups. */ onFriends?: () => void } = $props();
 
@@ -62,7 +63,8 @@
 	<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="flex max-h-screen-90 w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ring-1 ring-line sm:rounded-2xl"
+		class="sheet flex max-h-screen-90 w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ring-1 ring-line sm:rounded-2xl"
+		use:swipeDown={onClose}
 		role="dialog"
 		aria-label="Share song"
 		tabindex="-1"

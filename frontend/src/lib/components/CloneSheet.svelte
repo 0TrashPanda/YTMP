@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { modal } from '../modal';
+	import { swipeDown } from '../swipeDown';
 	// "Clone room": a new room with a copy of this one (queue, history, autoplay, roles, where
 	// the song is), here, on this phone or on your server. Optionally everyone is invited or
 	// moved to it, and keeps their role (docs/features/rooms/room-lifecycle.md#cloning-a-room).
@@ -116,7 +117,8 @@
 	<!-- Keys: use:modal (Escape, Tab). The click only keeps it from reaching the backdrop. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="flex max-h-[90%] w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		class="sheet flex max-h-[90%] w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-t-2xl bg-surface p-6 ring-1 ring-line sm:rounded-2xl"
+		use:swipeDown={onClose}
 		role="dialog"
 		aria-label="Clone room"
 		tabindex="-1"
