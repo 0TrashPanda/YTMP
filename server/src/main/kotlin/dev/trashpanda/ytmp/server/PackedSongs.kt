@@ -145,7 +145,7 @@ internal class PackedSongs {
             val songs = PackedSongs()
             // In the order they were added: of two versions from one source, radios take the first.
             val order = if (c.metaData.databaseProductName == "SQLite") " ORDER BY song_sources.rowid" else ""
-            c.prepareStatement("INSERT INTO song_sources_new (source_id, song, data, updated_at) VALUES (?, ?, ?, ?)").use { insert ->
+            c.prepareStatement("INSERT INTO song_sources_new (source_id, song, data, updated_at, n) VALUES (?, ?, ?, ?, ?)").use { insert ->
                 c.createStatement().use { s ->
                     // PostgreSQL would otherwise send all of them at once.
                     s.fetchSize = BATCH
@@ -156,8 +156,9 @@ internal class PackedSongs {
                             insert.setInt(2, rows.getInt(2))
                             insert.setBytes(3, songs.packJson(c, rows.getString(1), rows.getString(3)))
                             insert.setLong(4, rows.getLong(4))
+                            insert.setInt(5, ++n)
                             insert.addBatch()
-                            if (++n % BATCH == 0) insert.executeBatch()
+                            if (n % BATCH == 0) insert.executeBatch()
                         }
                         insert.executeBatch()
                     }

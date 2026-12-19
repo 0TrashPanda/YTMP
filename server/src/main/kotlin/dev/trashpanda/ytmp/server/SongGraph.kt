@@ -25,8 +25,6 @@ import dev.trashpanda.ytmp.protocol.RadioHints
 import dev.trashpanda.ytmp.protocol.RadioOptions
 import dev.trashpanda.ytmp.protocol.RadioWay
 import dev.trashpanda.ytmp.protocol.Song
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
 import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.lang.ref.SoftReference
@@ -69,7 +67,6 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
     /** Radios learned lately (seed and account → when): a radio asked again isn't written again. */
     private val learnedRadios = ConcurrentHashMap<String, Long>()
-    private val ids = ListSerializer(String.serializer())
 
     /** One song heard by an account, as far as the graph cares. */
     private class Heard(val song: Song, val playedAt: Long, val heardMs: Long, val skipped: Boolean, val roomCode: String, val shared: Boolean, val imported: Boolean)
@@ -321,7 +318,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                             it.setString(4, way.name.lowercase())
                             it.setString(5, accountId.orEmpty())
                             it.setString(6, reportedBy.orEmpty())
-                            it.setString(7, ProtocolJson.encodeToString(ids, sourceIds))
+                            it.setBytes(7, RadioSongs.pack(sourceIds) { id -> number(c, id) })
                             it.executeUpdate()
                         }
                         // Its links are worked out from the radio when asked for (KeptRadios).
@@ -932,7 +929,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     /** Every version of every song (tools/graph-bench compares what the graph holds before and after a change). */
     internal fun eachSource(row: (Source) -> Unit) = db.use { c ->
         c.createStatement().use { s ->
-            s.executeQuery("SELECT source_id, song, match_key, duration_ms, data, updated_at FROM song_sources JOIN songs ON n = song").use { rows ->
+            s.executeQuery("SELECT source_id, song, match_key, duration_ms, data, updated_at FROM song_sources JOIN songs ON songs.n = song").use { rows ->
                 while (rows.next()) row(Source(rows.getString(1), rows.getInt(2), rows.getString(3), rows.getLong(4), packed.unpack(c, rows.getString(1), rows.getBytes(5)), rows.getLong(6)))
             }
         }
@@ -943,9 +940,11 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
 
     /** Every radio kept (tools/graph-bench). */
     internal fun eachFetch(row: (Fetch) -> Unit) = db.use { c ->
+        val names = HashMap<Int, String>()
+        c.createStatement().use { s -> s.executeQuery("SELECT n, source_id FROM song_sources").use { while (it.next()) names[it.getInt(1)] = it.getString(2) } }
         c.createStatement().use { s ->
             s.executeQuery("SELECT id, seed, fetched_at, way, account_id, reported_by, songs FROM radio_fetches").use { rows ->
-                while (rows.next()) row(Fetch(rows.getString(1), rows.getString(2), rows.getLong(3), rows.getString(4), rows.getString(5), rows.getString(6), ProtocolJson.decodeFromString(ids, rows.getString(7))))
+                while (rows.next()) row(Fetch(rows.getString(1), rows.getString(2), rows.getLong(3), rows.getString(4), rows.getString(5), rows.getString(6), RadioSongs.unpack(rows.getBytes(7), names::getValue) { it }))
             }
         }
     }
@@ -1109,7 +1108,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                 it.executeUpdate()
             }
         }
-        c.prepareStatement("INSERT INTO song_sources (source_id, song, data, updated_at) VALUES (?, ?, ?, ?)").use {
+        c.prepareStatement("INSERT INTO song_sources (source_id, song, data, updated_at, n) VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(n), 0) + 1 FROM song_sources))").use {
             it.setString(1, sourceId)
             it.setInt(2, id)
             it.setBytes(3, data)
@@ -1117,6 +1116,12 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             it.executeUpdate()
         }
         return id
+    }
+
+    /** The number of the version [sourceId] (`song_sources.n`). */
+    private fun number(c: Connection, sourceId: String): Int? = c.prepareStatement("SELECT n FROM song_sources WHERE source_id = ?").use {
+        it.setString(1, sourceId)
+        it.executeQuery().use { rows -> if (rows.next()) rows.getInt(1) else null }
     }
 
     private fun addEdge(c: Connection, edge: Edge, counts: Counts, at: Long) {

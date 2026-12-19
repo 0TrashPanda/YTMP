@@ -35,7 +35,7 @@ fun main(args: Array<String>) {
     db.transaction { c ->
         c.createStatement().use { s ->
             s.executeUpdate("INSERT INTO songs (n, id, match_key, duration_ms) ${numbers(50_000)} SELECT i, 'song-number-' || i, 'title ' || i || '|artist', 200000 FROM n")
-            s.executeUpdate("INSERT INTO song_sources (source_id, song, data, updated_at) ${numbers(50_000)} SELECT 'ytm:video' || i, i, x'00', 0 FROM n")
+            s.executeUpdate("INSERT INTO song_sources (n, source_id, song, data, updated_at) ${numbers(50_000)} SELECT i + 1, 'ytm:video' || i, i, x'00', 0 FROM n")
             s.executeUpdate("INSERT INTO song_edge_kinds (n, scope, account_id) VALUES (1, 'ytm', '')")
             s.executeUpdate(
                 """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum)

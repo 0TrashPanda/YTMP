@@ -62,6 +62,7 @@ class Database private constructor(private val url: String, private val user: St
                 for (statement in statements) {
                     when {
                         statement == PACK_SONGS -> PackedSongs.packAll(c)
+                        statement == PACK_RADIOS -> RadioSongs.packAll(c)
                         statement == KEEP_OLDER_LINKS -> KeptRadios.keepOlderLinks(c)
                         statement.startsWith(SQLITE_ONLY) -> if (sqlitePath != null) s.executeUpdate(statement.removePrefix(SQLITE_ONLY))
                         statement.startsWith(POSTGRES_ONLY) -> if (sqlitePath == null) s.executeUpdate(statement.removePrefix(POSTGRES_ONLY))
@@ -361,12 +362,21 @@ class Database private constructor(private val url: String, private val user: St
                 // The songs' JSON compressed, what songs share kept once (PackedSongs).
                 "${SQLITE_ONLY}CREATE TABLE song_parts (n INTEGER PRIMARY KEY, data BLOB NOT NULL)",
                 "${POSTGRES_ONLY}CREATE TABLE song_parts (n BIGINT PRIMARY KEY, data BYTEA NOT NULL)",
-                "${SQLITE_ONLY}CREATE TABLE song_sources_new (source_id VARCHAR(256) PRIMARY KEY, song INTEGER NOT NULL, data BLOB NOT NULL, updated_at BIGINT NOT NULL)",
-                "${POSTGRES_ONLY}CREATE TABLE song_sources_new (source_id VARCHAR(256) PRIMARY KEY, song INTEGER NOT NULL, data BYTEA NOT NULL, updated_at BIGINT NOT NULL)",
+                "${SQLITE_ONLY}CREATE TABLE song_sources_new (n INTEGER PRIMARY KEY, source_id VARCHAR(256) NOT NULL UNIQUE, song INTEGER NOT NULL, data BLOB NOT NULL, updated_at BIGINT NOT NULL)",
+                "${POSTGRES_ONLY}CREATE TABLE song_sources_new (n INTEGER PRIMARY KEY, source_id VARCHAR(256) NOT NULL UNIQUE, song INTEGER NOT NULL, data BYTEA NOT NULL, updated_at BIGINT NOT NULL)",
                 PACK_SONGS,
                 "DROP TABLE song_sources",
                 "ALTER TABLE song_sources_new RENAME TO song_sources",
                 "CREATE INDEX song_sources_song ON song_sources (song)",
+                // Radios' songs by those numbers (RadioSongs).
+                """${SQLITE_ONLY}CREATE TABLE radio_fetches_new (id VARCHAR(32) PRIMARY KEY, seed VARCHAR(256) NOT NULL, fetched_at BIGINT NOT NULL,
+                    way VARCHAR(16) NOT NULL, account_id VARCHAR(32) NOT NULL, reported_by VARCHAR(32) NOT NULL, songs BLOB NOT NULL)""",
+                """${POSTGRES_ONLY}CREATE TABLE radio_fetches_new (id VARCHAR(32) PRIMARY KEY, seed VARCHAR(256) NOT NULL, fetched_at BIGINT NOT NULL,
+                    way VARCHAR(16) NOT NULL, account_id VARCHAR(32) NOT NULL, reported_by VARCHAR(32) NOT NULL, songs BYTEA NOT NULL)""",
+                PACK_RADIOS,
+                "DROP TABLE radio_fetches",
+                "ALTER TABLE radio_fetches_new RENAME TO radio_fetches",
+                "CREATE INDEX radio_fetches_seed ON radio_fetches (seed, fetched_at)",
                 // The links radios make are worked out from the kept radios (KeptRadios).
                 KEEP_OLDER_LINKS,
                 "DROP TABLE song_edges",
@@ -393,8 +403,9 @@ class Database private constructor(private val url: String, private val user: St
         private const val COMPACTED_AT = 16
         private const val SQLITE_ONLY = "sqlite:"
         private const val POSTGRES_ONLY = "postgres:"
-        /** Steps SQL can't do: [PackedSongs.packAll] and [KeptRadios.keepOlderLinks]. */
+        /** Steps SQL can't do: [PackedSongs.packAll], [RadioSongs.packAll] and [KeptRadios.keepOlderLinks]. */
         private const val PACK_SONGS = "code:pack songs"
+        private const val PACK_RADIOS = "code:pack radios"
         private const val KEEP_OLDER_LINKS = "code:keep older links"
 
         fun open(config: DatabaseConfig): Database = when (config.type.lowercase()) {

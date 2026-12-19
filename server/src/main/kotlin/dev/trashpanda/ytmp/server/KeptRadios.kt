@@ -4,7 +4,70 @@ import dev.trashpanda.ytmp.core.RadioLinks
 import dev.trashpanda.ytmp.protocol.ProtocolJson
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import java.io.ByteArrayOutputStream
 import java.sql.Connection
+
+/**
+ * A radio's songs as `radio_fetches.songs` has them: [NUMBERS], and their versions' numbers
+ * (`song_sources.n`) in 7 bits a byte, small ones first; or JSON when one of them has no number.
+ */
+internal object RadioSongs {
+    private const val NUMBERS: Byte = 1
+    private val ids = ListSerializer(String.serializer())
+
+    fun pack(songIds: List<String>, number: (String) -> Int?): ByteArray {
+        val out = ByteArrayOutputStream(160)
+        out.write(NUMBERS.toInt())
+        for (id in songIds) {
+            var left = number(id) ?: return ProtocolJson.encodeToString(ids, songIds).toByteArray()
+            while (left > 0x7f) {
+                out.write(left and 0x7f or 0x80)
+                left = left ushr 7
+            }
+            out.write(left)
+        }
+        return out.toByteArray()
+    }
+
+    /** What [byNumber] and [byId] make of each song. */
+    fun <T> unpack(data: ByteArray, byNumber: (Int) -> T, byId: (String) -> T): List<T> {
+        if (data.firstOrNull() != NUMBERS) return runCatching { ProtocolJson.decodeFromString(ids, String(data)) }.getOrDefault(emptyList()).map(byId)
+        return buildList {
+            var value = 0
+            var shift = 0
+            for (i in 1 until data.size) {
+                value = value or ((data[i].toInt() and 0x7f) shl shift)
+                if (data[i] < 0) {
+                    shift += 7
+                } else {
+                    add(byNumber(value))
+                    value = 0
+                    shift = 0
+                }
+            }
+        }
+    }
+
+    /** Migration 16: the radios with numbers, after the songs' versions got theirs. */
+    fun packAll(c: Connection) {
+        val numbers = HashMap<String, Int>()
+        c.createStatement().use { s -> s.executeQuery("SELECT source_id, n FROM song_sources").use { while (it.next()) numbers[it.getString(1)] = it.getInt(2) } }
+        c.prepareStatement("INSERT INTO radio_fetches_new (id, seed, fetched_at, way, account_id, reported_by, songs) VALUES (?, ?, ?, ?, ?, ?, ?)").use { insert ->
+            c.createStatement().use { s ->
+                s.executeQuery("SELECT id, seed, fetched_at, way, account_id, reported_by, songs FROM radio_fetches ORDER BY fetched_at, id").use { rows ->
+                    while (rows.next()) {
+                        for (i in listOf(1, 2, 4, 5, 6)) insert.setString(i, rows.getString(i))
+                        insert.setLong(3, rows.getLong(3))
+                        // A list that can't be read stays as it is.
+                        val songs = rows.getString(7)
+                        insert.setBytes(7, runCatching { ProtocolJson.decodeFromString(ids, songs) }.getOrNull()?.let { pack(it, numbers::get) } ?: songs.toByteArray())
+                        insert.executeUpdate()
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * Every YouTube Music radio kept (`radio_fetches`), as songs' numbers (about 130 bytes a radio):
@@ -15,7 +78,6 @@ internal class KeptRadios private constructor(val links: RadioLinks, private val
     private val lastAt = links.radios.maxOfOrNull { it.at } ?: 0
 
     companion object {
-        private val songIds = ListSerializer(String.serializer())
         /** Radios learned since all were read are added one by one, up to this many. */
         private const val MAX_ADDED = 200
 
@@ -28,31 +90,36 @@ internal class KeptRadios private constructor(val links: RadioLinks, private val
                 if (have.ids.size == count && have.times == times) return have
                 if (count - have.ids.size in 1..MAX_ADDED - have.links.added) {
                     val known = have.ids.filterIndexed { i, _ -> have.links.radios[i].at == have.lastAt }.toSet()
-                    val new = c.prepareStatement("SELECT song FROM song_sources WHERE source_id = ?").use {
-                        load(c, "WHERE fetched_at >= ${have.lastAt}", known) { id ->
-                            it.setString(1, id)
+                    val new = c.prepareStatement("SELECT song FROM song_sources WHERE n = ?").use {
+                        load(c, "WHERE fetched_at >= ${have.lastAt}", known) { n ->
+                            it.setInt(1, n)
                             it.executeQuery().use { rows -> if (rows.next()) rows.getInt(1) else UNKNOWN }
                         }
                     }
                     if (have.ids.size + new.size == count && have.times + new.sumOf { it.second.at } == times) return KeptRadios(have.links + new.map { it.second }, have.ids + new.map { it.first })
                 }
             }
-            val songs = HashMap<String, Int>()
-            c.createStatement().use { s -> s.executeQuery("SELECT source_id, song FROM song_sources").use { while (it.next()) songs[it.getString(1)] = it.getInt(2) } }
+            val songs = HashMap<Int, Int>()
+            c.createStatement().use { s -> s.executeQuery("SELECT n, song FROM song_sources").use { while (it.next()) songs[it.getInt(1)] = it.getInt(2) } }
             val all = load(c, "", emptySet()) { songs[it] ?: UNKNOWN }
             return KeptRadios(RadioLinks(all.map { it.second }), all.map { it.first })
         }
 
         private const val UNKNOWN = -1
 
-        private fun load(c: Connection, where: String, known: Set<String>, song: (String) -> Int): List<Pair<String, RadioLinks.Radio>> = c.createStatement().use { s ->
+        private fun load(c: Connection, where: String, known: Set<String>, song: (Int) -> Int): List<Pair<String, RadioLinks.Radio>> = c.createStatement().use { s ->
             val accounts = HashMap<String, String>()
-            s.executeQuery("SELECT id, seed, account_id, fetched_at, songs FROM radio_fetches $where ORDER BY fetched_at, id").use { rows ->
+            fun byId(id: String) = c.prepareStatement("SELECT song FROM song_sources WHERE source_id = ?").use {
+                it.setString(1, id)
+                it.executeQuery().use { rows -> if (rows.next()) rows.getInt(1) else UNKNOWN }
+            }
+            s.executeQuery("SELECT f.id, s.song, f.account_id, f.fetched_at, f.songs FROM radio_fetches f LEFT JOIN song_sources s ON s.source_id = f.seed $where ORDER BY f.fetched_at, f.id").use { rows ->
                 buildList {
                     while (rows.next()) {
                         if (rows.getString(1) in known) continue
-                        val placed = runCatching { ProtocolJson.decodeFromString(songIds, rows.getString(5)) }.getOrDefault(emptyList())
-                        add(rows.getString(1) to RadioLinks.Radio(song(rows.getString(2)), rows.getString(3).let { accounts.getOrPut(it) { it } }, rows.getLong(4), IntArray(placed.size) { song(placed[it]) }))
+                        val placed = RadioSongs.unpack(rows.getBytes(5), song, ::byId)
+                        val seed = rows.getInt(2).takeUnless { rows.wasNull() } ?: UNKNOWN
+                        add(rows.getString(1) to RadioLinks.Radio(seed, rows.getString(3).let { accounts.getOrPut(it) { it } }, rows.getLong(4), placed.toIntArray()))
                     }
                 }
             }
