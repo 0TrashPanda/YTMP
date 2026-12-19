@@ -32,6 +32,7 @@
 	import SkipButtons from './SkipButtons.svelte';
 	import SpeedButton from './SpeedButton.svelte';
 	import { sleepTimer } from '../sleepTimer.svelte';
+	import { playerPull, pullOpens } from '../playerPull';
 
 	let {
 		room,
@@ -104,6 +105,38 @@
 	// Sideways skips (Settings → Taps and swipes → Swipe to skip): the first clear direction decides.
 	let slide = $state(0);
 	let axis: 'x' | 'y' | null = null;
+	/** The first move was up (opens the player), not down (clears the room). */
+	let upward = false;
+	/** Phones: the bar swiped up, the full player following the finger from the bar's top. */
+	let pull: { from: number; y: number; t: number; v: number } | null = null;
+	let bar = $state<HTMLElement>();
+
+	function pullMove(e: TouchEvent) {
+		const touchY = e.touches[0].clientY;
+		if (!pull) {
+			const from = bar?.getBoundingClientRect().top ?? window.innerHeight;
+			pull = { from, y: from, t: e.timeStamp, v: 0 };
+			playerPull.from = playerPull.y = from;
+			tap = null;
+			onExpand(true);
+		}
+		const y = Math.min(pull.from, Math.max(0, pull.from - ((swipeStart ?? touchY) - touchY)));
+		pull.v = (y - pull.y) / Math.max(1, e.timeStamp - pull.t);
+		pull.y = y;
+		pull.t = e.timeStamp;
+		playerPull.y = y;
+		playerPull.move?.(y);
+	}
+
+	/** Let go of the pull: the player settles open, or slides back down. */
+	function pullEnd() {
+		if (!pull) return;
+		const open = pullOpens(pull.y, pull.from, pull.v);
+		pull = null;
+		playerPull.from = null;
+		if (playerPull.end) playerPull.end(open);
+		else if (!open) onExpand(false);
+	}
 	const swipeSkips = $derived(['both', 'mini'].includes(settings.swipeSkips.value));
 
 	// Desktop, like YTM: "Artist • Album • Year". Songs don't carry their year, so it comes
@@ -178,6 +211,12 @@
 	function tapEnd(event: TouchEvent) {
 		const t = tap;
 		tap = null;
+		if (pull) {
+			pullEnd();
+			swipeStart = null;
+			axis = null;
+			return;
+		}
 		swipeStart = null;
 		axis = null;
 		if (slide) {
@@ -211,32 +250,36 @@
 <footer class="relative z-40 border-line sm:border-t bg-surface">
 	<!-- Phones: YTM's mini player. The song (tap or swipe up for the full player), play/pause, next. -->
 	<div
-		class="sm:hidden"
+		class="sm:hidden touch-none"
 		role="presentation"
+		bind:this={bar}
 		ontouchstart={(e) => {
 			swipeStart = e.touches[0].clientY;
 			startX = e.touches[0].clientX;
 			axis = null;
+			upward = false;
 			tap = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp };
 		}}
 		ontouchmove={(e) => {
 			const dx = e.touches[0].clientX - startX;
 			const dy = e.touches[0].clientY - (swipeStart ?? e.touches[0].clientY);
 			if (tap && Math.hypot(e.touches[0].clientX - tap.x, e.touches[0].clientY - tap.y) > 10) tap = null;
-			if (axis === null && Math.hypot(dx, dy) > 10) axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+			if (axis === null && Math.hypot(dx, dy) > 10) {
+				axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+				upward = axis === 'y' && dy < 0;
+			}
 			if (axis === 'x') {
 				if (swipeSkips && current) slide = dx;
 				return;
 			}
-			if (swipeStart !== null && swipeStart - e.touches[0].clientY > 30) {
-				swipeStart = null;
-				drop = 0;
-				if (current) onExpand(true);
-			} else if (swipeStart !== null && swipeClears && current) {
+			// Up: the full player comes along with the finger.
+			if (pull || (upward && current && !expanded)) pullMove(e);
+			else if (swipeStart !== null && swipeClears && current) {
 				drop = Math.max(0, e.touches[0].clientY - swipeStart);
 			}
 		}}
 		ontouchcancel={() => {
+			pullEnd();
 			drop = 0;
 			slide = 0;
 			axis = null;

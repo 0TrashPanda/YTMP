@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { genrePageOf, loadYtmGenres } from '../ytmGenres.svelte';
 	import { motionMs } from '../motion.svelte';
+	import { playerPull, pullOpens } from '../playerPull';
 	// The full player, like YTM's. Phones (and tablets): the whole screen, with the album art,
 	// the song, the position, the controls and where it plays; "Up next" and "Related" slide up
 	// over it. Swipe down (or the chevron, or Back) closes it. Desktop: above the player bar,
@@ -174,7 +175,11 @@
 		let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => (filled = true))));
 		return () => (cancelAnimationFrame(frame), (filled = false));
 	});
-	let tabsSwipe: { x: number; y: number } | null = null;
+	/** Swiping the tabs up: the sheet comes along with the finger from where the tabs are (`from`, once it moves). */
+	let tabsSwipe: { x: number; y: number; from: number | null; t: number; v: number } | null = null;
+	let tabsBox = $state<HTMLElement>();
+	/** The sheet is being pulled up: no slide in of its own. */
+	let sheetPulled = $state(false);
 	let showOutputs = $state(false);
 
 	/** The room's speakers and TVs that are on, and those this device plays the room on itself (Near this phone / computer). */
@@ -185,12 +190,32 @@
 	// early, and slides on down from where it is when far enough or flicked. Sideways (the
 	// seek bar, the art) doesn't move it.
 	let swipe: { x: number; y: number; t: number; start: number; down: boolean | null; art: boolean; onArt: boolean } | null = null;
-	let dragY = $state(0);
+	// Opened by swiping the mini player up: it starts where the bar is and follows the finger (the bar tells it).
+	let dragY = $state(playerPull.from === null ? 0 : playerPull.y);
 	// Sideways on the art: next (left) or back (right), like YTM (Settings → Taps and swipes → Swipe to skip).
 	let artX = $state(0);
 	const artSkips = $derived(['both', 'art'].includes(settings.swipeSkips.value));
-	let dragging = $state(false);
+	let dragging = $state(playerPull.from !== null);
 	let closing = false;
+	$effect(() => {
+		playerPull.move = (y) => {
+			dragging = true;
+			dragY = y;
+		};
+		playerPull.end = (open) => {
+			dragging = false;
+			if (open) dragY = 0;
+			else {
+				// Slides back down from where the finger left it.
+				closing = true;
+				onClose();
+			}
+		};
+		return () => {
+			playerPull.move = null;
+			playerPull.end = null;
+		};
+	});
 
 	function onTouchStart(e: TouchEvent) {
 		if (closing) return;
@@ -271,6 +296,8 @@
 
 	/** Slides in from below the screen, and out from where it was dragged to. */
 	function slideUp(_node: HTMLElement) {
+		// Pulled up by the finger: it is already where it should be.
+		if (playerPull.from !== null) return { duration: 0 };
 		const from = dragY;
 		const to = window.innerHeight;
 		return { duration: motionMs(250), easing: cubicOut, css: (t: number) => `transform: translateY(${from + (1 - t) * (to - from)}px)` };
@@ -280,6 +307,41 @@
 	// while it is scrolled to the top (like YTM). Not while dragging a song in the queue.
 	let sheetSwipe: { x: number; y: number; ok: boolean } | null = null;
 	let sheetY = $state(0);
+
+	function tabsMove(e: TouchEvent) {
+		if (!tabsSwipe) return;
+		const up = tabsSwipe.y - e.touches[0].clientY;
+		if (tabsSwipe.from === null) {
+			const sideways = Math.abs(e.touches[0].clientX - tabsSwipe.x);
+			if (Math.hypot(up, sideways) < 10) return;
+			if (up <= sideways) {
+				tabsSwipe = null;
+				return;
+			}
+			// The tab under the finger.
+			const label = (document.elementFromPoint(tabsSwipe.x, tabsSwipe.y) as HTMLElement | null)?.closest('[role=tab]');
+			// Or always Up next (a setting).
+			tab = images.swipeOpens === 'upnext' ? 'queue' : (TABS.find(([, name]) => name.toLowerCase() === label?.textContent?.trim().toLowerCase())?.[0] ?? 'queue');
+			// The sheet's top (under the player's header) at the top of the tabs.
+			const sheetTop = (tabsBox?.offsetParent?.getBoundingClientRect().top ?? 0) + 3.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+			tabsSwipe.from = Math.max(0, (tabsBox?.getBoundingClientRect().top ?? sheetTop) - sheetTop);
+			sheetPulled = true;
+			sheet = true;
+		}
+		const y = Math.min(tabsSwipe.from, Math.max(0, tabsSwipe.from - up));
+		tabsSwipe.v = (y - sheetY) / Math.max(1, e.timeStamp - tabsSwipe.t);
+		tabsSwipe.t = e.timeStamp;
+		sheetY = y;
+	}
+
+	function tabsEnd() {
+		const pulled = tabsSwipe?.from != null ? tabsSwipe : null;
+		tabsSwipe = null;
+		if (!pulled) return;
+		sheetPulled = false;
+		if (pullOpens(sheetY, pulled.from!, pulled.v)) sheetY = 0;
+		else sheet = false;
+	}
 
 	function sheetTouchStart(e: TouchEvent) {
 		const target = e.target as HTMLElement;
@@ -309,6 +371,7 @@
 		if (sheet && tab === next) sheet = false;
 		else {
 			tab = next;
+			if (!sheet) sheetY = 0;
 			sheet = true;
 		}
 	}
@@ -611,22 +674,11 @@
 	<div
 		class="shrink-0 lg:hidden mx-2 mb-2 touch-none rounded-2xl bg-white/10"
 		role="presentation"
-		ontouchstart={(e) => (tabsSwipe = { y: e.touches[0].clientY, x: e.touches[0].clientX })}
-		ontouchmove={(e) => {
-			if (!tabsSwipe) return;
-			const dy = tabsSwipe.y - e.touches[0].clientY;
-			if (dy > 30 && dy > Math.abs(e.touches[0].clientX - tabsSwipe.x)) {
-				// The tab under the finger.
-				const label = (document.elementFromPoint(tabsSwipe.x, tabsSwipe.y) as HTMLElement | null)?.closest('[role=tab]');
-				// Or always Up next (a setting).
-				const pick =
-					images.swipeOpens === 'upnext' ? 'queue' : (TABS.find(([, name]) => name.toLowerCase() === label?.textContent?.trim().toLowerCase())?.[0] ?? 'queue');
-				tabsSwipe = null;
-				tab = pick;
-				sheet = true;
-			}
-		}}
-		ontouchend={() => (tabsSwipe = null)}
+		bind:this={tabsBox}
+		ontouchstart={(e) => (tabsSwipe = { y: e.touches[0].clientY, x: e.touches[0].clientX, from: null, t: e.timeStamp, v: 0 })}
+		ontouchmove={tabsMove}
+		ontouchend={tabsEnd}
+		ontouchcancel={tabsEnd}
 	>
 		<!-- What's next, always in view: Up next is what this app is about. -->
 		<NextPeek {room} onOpen={() => pickTab('queue')} />
@@ -636,7 +688,7 @@
 		<div
 			class="absolute inset-x-0 top-14 bottom-0 z-10 flex flex-col rounded-t-2xl bg-surface shadow-2xl lg:hidden {sheetY ? '' : 'transition-transform'}"
 			style:transform={sheetY ? `translateY(${sheetY}px)` : undefined}
-			transition:fly={{ y: 600, duration: motionMs(200), opacity: 1 }}
+			transition:fly={{ y: 600, duration: sheetPulled ? 0 : motionMs(200), opacity: 1 }}
 			role="presentation"
 			ontouchstart={sheetTouchStart}
 			ontouchmove={sheetTouchMove}
