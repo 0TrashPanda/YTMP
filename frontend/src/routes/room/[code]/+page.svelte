@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { hasComputerSpeakers, watchComputerSpeakerNotices } from '../../../lib/computerSpeakers';
 	import type { NearbyState } from '../../../lib/native';
 	import { SpeakerMediaSession } from '../../../lib/speakerMediaSession';
@@ -166,6 +167,9 @@
 			homeVersion++;
 		} else pickSection('home');
 	}
+
+	/** Wide enough for Up next beside the page. Not just hidden on phones: an unseen list still costs time there. */
+	const beside = new MediaQuery('min-width: 1280px');
 
 	// Home, Library (in the app with YouTube Music sign-in, or with your YTMP history) and Local
 	// (when there's local music): the bottom bar, under the pages above.
@@ -993,9 +997,9 @@
 					{/key}
 				{/if}
 			</div>
-			{#if !expanded && (room.state?.nowPlaying || room.state?.queue.length)}
+			{#if beside.current && !expanded && (room.state?.nowPlaying || room.state?.queue.length)}
 				<!-- Wide screens: what's next stays beside the page (the open player has its own). -->
-				<div class="hidden w-96 shrink-0 border-l border-line pt-2 xl:block">
+				<div class="w-96 shrink-0 border-l border-line pt-2">
 					<QueuePanel {room} onMenu={openMenu} title />
 				</div>
 			{/if}
