@@ -776,7 +776,11 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     /** The parts of the whole graph a map can be laid out and grouped by. */
     enum class MapPart { MINE, OTHERS, RADIOS }
 
-    private class Kept(val map: GraphMap, val madeFrom: MadeFrom)
+    /** Softly held: maps are big, and when memory runs out they go first (made again when asked for). */
+    private class Kept(map: GraphMap, val madeFrom: MadeFrom) {
+        private val ref = java.lang.ref.SoftReference(map)
+        val map: GraphMap? get() = ref.get()
+    }
     private val maps = ConcurrentHashMap<String, Kept>()
     private val mapLock = Any()
 

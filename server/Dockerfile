@@ -32,6 +32,10 @@ USER ytmp
 ENV YTMP_CONFIG=/config/ytmp.toml
 ENV YTMP_DB_PATH=/var/lib/ytmp/ytmp.db
 ENV YTMP_LOG_DIR=/var/lib/ytmp/logs
+# Without a limit Java takes a quarter of the memory it sees, in an LXC that can be the whole
+# computer's. Out of memory: write down what filled it (once, the file isn't replaced) and stop,
+# so Docker starts it again. The same as in deploy/docker-compose.yml.
+ENV JAVA_OPTS="-Xmx1g -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/lib/ytmp/out-of-memory.hprof"
 VOLUME /var/lib/ytmp
 EXPOSE 8080
 ENTRYPOINT ["/app/bin/server"]

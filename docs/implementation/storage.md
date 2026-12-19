@@ -258,7 +258,7 @@ lays out all of it once with `server/GraphLayout` (ForceAtlas2 with Barnes-Hut, 
 pushing on all cores; songs start near the spot of their group at resolution 1, about a dozen big
 areas that come apart fast, with the finer groups finding their place inside them): about
 2–3 s for 10,000 songs and 60,000 links. It's made only when someone opens the view (it's seldom
-looked at), and kept in memory (at most 8) as long as the graph is about the same (`MadeFrom`, as
+looked at), and kept in memory (at most 8, fewer when memory runs out) as long as the graph is about the same (`MadeFrom`, as
 for groups; a rebuild drops it). A new one starts from the last one's places: songs stay where
 they were, new ones start among their linked songs or in their group, and half the steps do. Groups are named after their most played artists. The page adds up
 the parts shown and hides links and songs without them, so switching parts needs no new layout
