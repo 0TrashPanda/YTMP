@@ -113,8 +113,8 @@
 			{:else}
 				{#each playlists as playlist (playlist.id)}
 					<button class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-raised disabled:opacity-50" disabled={busy} onclick={() => save(playlist)}>
-						<span class="h-10 w-10 shrink-0 overflow-hidden rounded bg-raised">
-							{#if playlist.thumbnails.at(-1)}<img src={thumbUrl(playlist.thumbnails, 120)} alt="" referrerpolicy="no-referrer" class="h-full w-full object-cover" />{/if}
+						<span class="grid place-items-center h-10 w-10 shrink-0 overflow-hidden rounded bg-raised">
+							{#if playlist.thumbnails.at(-1)}<img src={thumbUrl(playlist.thumbnails, 120)} alt="" referrerpolicy="no-referrer" class="h-full w-full object-cover" />{:else}<Icon name="note" size={20} class="text-muted" />{/if}
 						</span>
 						<span class="min-w-0 flex-1 truncate">{playlist.title}</span>
 					</button>
