@@ -6,8 +6,8 @@ const playlist = (id: string) => ({ kind: 'playlist', id, title: id, author: nul
 const podcast = (id: string) => ({ kind: 'podcast', id, title: id, author: null, thumbnails: [] }) as unknown as SearchItem;
 const library = (): HomePage => ({
 	sections: [
-		{ title: 'Playlists', items: [playlist('LM'), playlist('PLone'), playlist('PLtwo')], strapline: null },
-		{ title: 'Podcasts', items: [podcast('PLone')], strapline: null }
+		{ title: 'Playlists', items: [playlist('LM'), playlist('PLone'), playlist('PLtwo')], strapline: null, madeHere: false },
+		{ title: 'Podcasts', items: [podcast('PLone')], strapline: null, madeHere: false }
 	]
 });
 const ids = (page: HomePage) => page.sections.map((s) => s.items.map((i) => (i as { id: string }).id));

@@ -294,6 +294,13 @@ What earlier bugs taught, so they aren't learned twice.
   matched to a YouTube Music song with a cover. Now the route fetches a missing cover again
   (now and then) and else sends YouTube's picture; a file falls back to its match's. *Lessons:* anything
   kept "for offline" needs a way to come in later.
+- **A row that never showed** (Dec 2026). *Listen again* made from your YouTube Music history
+  (when its Home leaves the row out) asked for songs played at least twice in 30 days, and never
+  showed: that history lists a replayed song once (it moves to the top), so nothing counts
+  twice. The tests' made-up history had repeats. Now the count comes from the YTMP history,
+  which has every play; YouTube Music's gives the newest songs. *Lessons:* a fake of an outside
+  service copies what it really sends, not what the code hopes for; check a rule against real
+  data once before relying on it.
 
 ## Sources
 

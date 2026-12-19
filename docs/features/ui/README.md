@@ -57,9 +57,12 @@ Like YTM:
   mixes and playlists (cards that scroll sideways and open their page). A row with songs and
   albums or artists mixed shows them all as cards, in YouTube Music's order (a song's card
   plays it like a tap). With your YouTube Music, *Listen again* and *Quick picks* are there
-  even when YouTube Music leaves them out (it does for some accounts): made from your YouTube
-  Music history: *Listen again* has the songs you played at least twice in the last 30 days,
-  most played first (none: no row); *Quick picks* is the radio of the song you played last.
+  even when YouTube Music leaves them out (it does for some accounts). *Listen again* then has
+  the songs you played at least twice in the last 30 days, most played first, from your
+  [YTMP listening history](../music/history-and-recommendations.md#listening-history) (it has
+  every play, Takeout imports too). Without that history, or nothing played twice, it's the
+  songs you played lately in YouTube Music (its history lists a replayed song only once, so it
+  can't count replays). *Quick picks* is the radio of the song you played last.
   A row's small line above its title shows too, like *Similar to* over an
   artist's name. Without a linked
   YouTube account these are YTM's general suggestions for the host's country; with one,

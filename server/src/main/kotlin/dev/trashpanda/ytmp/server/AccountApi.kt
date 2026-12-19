@@ -68,6 +68,7 @@ import dev.trashpanda.ytmp.protocol.HistoryImportList
 import dev.trashpanda.ytmp.protocol.OwnDeviceRequest
 import dev.trashpanda.ytmp.protocol.OwnHostAnswer
 import dev.trashpanda.ytmp.protocol.OwnHostCheck
+import dev.trashpanda.ytmp.protocol.PlayedOften
 import dev.trashpanda.ytmp.protocol.PlayedSongs
 import dev.trashpanda.ytmp.protocol.RadioFetchReport
 import dev.trashpanda.ytmp.protocol.GenreAnswer
@@ -634,6 +635,16 @@ class AccountService(
                 val limit = (params["limit"]?.toIntOrNull() ?: 50).coerceIn(1, 200)
                 val (plays, more) = io { history.page(account.id, params["before"]?.toLongOrNull(), limit, params["q"]) }
                 call.respond(HistoryPage(plays, more))
+            }
+
+            // Home's Listen again: the songs you played most lately (see PlayedOften).
+            get("/often") {
+                val account = call.historyAccount()
+                val params = call.request.queryParameters
+                val days = (params["days"]?.toIntOrNull() ?: 30).coerceIn(1, 365)
+                val min = (params["min"]?.toIntOrNull() ?: 2).coerceIn(1, 100)
+                val limit = (params["limit"]?.toIntOrNull() ?: 20).coerceIn(1, 100)
+                call.respond(PlayedOften(io { history.playedOften(account.id, clock() - days * 86_400_000L, min, limit) }))
             }
 
             get("/export") {

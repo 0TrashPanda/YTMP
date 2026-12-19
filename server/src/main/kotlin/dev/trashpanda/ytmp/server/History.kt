@@ -92,6 +92,34 @@ class History(private val db: Database) {
         }
     }
 
+    /**
+     * The songs [accountId] played since [since] and didn't skip, at least [minPlays] times, most
+     * played first (then the last one played first), at most [limit]: Home's *Listen again*.
+     * Music only: podcast episodes are left out.
+     */
+    fun playedOften(accountId: String, since: Long, minPlays: Int, limit: Int): List<Song> = db.use { c ->
+        val counted = c.prepareStatement(
+            "SELECT song_id, COUNT(*) AS n, MAX(played_at) AS last FROM plays WHERE account_id = ? AND played_at >= ? AND skipped = ?" +
+                " GROUP BY song_id HAVING COUNT(*) >= ? ORDER BY n DESC, last DESC",
+        ).use {
+            it.setString(1, accountId)
+            it.setLong(2, since)
+            it.setBoolean(3, false)
+            it.setInt(4, minPlays)
+            it.executeQuery().use { rows -> buildList { while (rows.next()) add(rows.getString(1) to rows.getLong(3)) } }
+        }
+        // The song as it was last heard (the newest title and pictures); episodes are skipped
+        // here, so there may be more counted than shown.
+        c.prepareStatement("SELECT song FROM plays WHERE account_id = ? AND song_id = ? AND played_at = ?").use { stmt ->
+            counted.asSequence().mapNotNull { (id, last) ->
+                stmt.setString(1, accountId)
+                stmt.setString(2, id)
+                stmt.setLong(3, last)
+                stmt.executeQuery().use { rows -> if (rows.next()) ProtocolJson.decodeFromString(Song.serializer(), rows.getString(1)) else null }
+            }.filter { it.podcast == null }.take(limit).toList()
+        }
+    }
+
     fun all(accountId: String): List<HistoryEntry> = db.use { c ->
         c.prepareStatement("SELECT * FROM plays WHERE account_id = ? ORDER BY played_at").use {
             it.setString(1, accountId)

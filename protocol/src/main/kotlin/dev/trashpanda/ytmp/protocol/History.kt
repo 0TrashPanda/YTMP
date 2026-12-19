@@ -56,6 +56,15 @@ data class HistoryEntry(
 @SerialName("HistoryPage")
 data class HistoryPage(val plays: List<HistoryEntry>, val more: Boolean)
 
+/**
+ * `GET /api/account/history/often?days=&min=&limit=`: the songs you played (and didn't skip) at
+ * least `min` times in the last `days`, most played first: Home's *Listen again* when YouTube
+ * Music leaves it out. Music only, no podcast episodes. Reached like [HistoryPage].
+ */
+@Serializable
+@SerialName("PlayedOften")
+data class PlayedOften(val songs: List<Song>)
+
 /** `GET`/`PUT /api/account/settings` */
 @Serializable
 @SerialName("AccountSettings")

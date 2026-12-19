@@ -44,7 +44,9 @@ import dev.trashpanda.ytmp.protocol.EpisodeProgress
 import dev.trashpanda.ytmp.protocol.EpisodeProgressList
 import dev.trashpanda.ytmp.protocol.EpisodeProgressReport
 import dev.trashpanda.ytmp.protocol.MarkEpisodeRequest
+import dev.trashpanda.ytmp.protocol.PlayedOften
 import dev.trashpanda.ytmp.protocol.PlayReport
+import dev.trashpanda.ytmp.protocol.PodcastRef
 import dev.trashpanda.ytmp.protocol.SearchResponse
 import io.ktor.client.request.header
 import io.ktor.client.request.options
@@ -372,6 +374,35 @@ class AccountApiTest {
         val first = client.get("/api/account/history") { bearerAuth(phone) }.body<HistoryPage>().plays.first()
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/account/history/${first.id}") { bearerAuth(scoped) }.status)
         assertEquals(1, client.get("/api/account/history") { bearerAuth(phone) }.body<HistoryPage>().plays.size)
+    }
+
+    @Test
+    fun `listen again is the songs you played at least twice lately, most played first`() = testApplication {
+        val service = setup(SignupMode.OPEN)
+        val client = jsonClient()
+        val anna = client.postJson("/api/account/signup", SignupRequest("anna", "password123", "Anna")).body<SessionResponse>().sessionToken
+        fun song(id: String, title: String = "Song $id") = Song(id, title, listOf(ArtistRef(null, "Artist")), null, 200_000, emptyList())
+        val now = System.currentTimeMillis()
+        var at = now - 20 * 86_400_000L
+        fun play(song: Song, skipped: Boolean = false, whenPlayed: Long = at.also { at += 300_000 }) =
+            service.recordPlay("anna", PlayReport(song, whenPlayed, 200_000, skipped, "SOLO", "Mine", true, "Anna", emptyList(), false))
+        play(song("ytm:twice"))
+        repeat(3) { play(song("ytm:thrice")) }
+        play(song("ytm:once"))
+        play(song("ytm:skipped"))
+        play(song("ytm:skipped"), skipped = true)
+        repeat(2) { play(song("ytm:old"), whenPlayed = now - 40 * 86_400_000L - it) }
+        repeat(2) { play(song("ytm:ep").copy(podcast = PodcastRef("MPSPx", "Talk"))) }
+        // Its second play: the newest title it was heard with shows.
+        play(song("ytm:twice", "New title"))
+
+        val often = client.get("/api/account/history/often") { bearerAuth(anna) }.body<PlayedOften>().songs
+        assertEquals(listOf("ytm:thrice", "ytm:twice"), often.map { it.id })
+        assertEquals("New title", often[1].title)
+        // Pages elsewhere may call it, with the token for your history.
+        val scoped = client.post("/api/account/history-token") { bearerAuth(anna) }.body<HostTokenResponse>().token
+        assertEquals(2, client.get("/api/account/history/often?limit=5") { bearerAuth(scoped) }.body<PlayedOften>().songs.size)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/account/history/often").status)
     }
 
     @Test

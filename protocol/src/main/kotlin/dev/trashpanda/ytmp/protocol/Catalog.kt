@@ -209,6 +209,12 @@ data class HomeSection(
     val items: List<SearchItem>,
     /** The small line YouTube Music shows above [title], e.g. "Similar to" over an artist's name. */
     val strapline: String? = null,
+    /**
+     * Made by YTMP from your YouTube Music history, because YouTube Music's Home left this row
+     * out (*Listen again*, *Quick picks*): pages put the one from your YTMP history in its place
+     * when they have it.
+     */
+    val madeHere: Boolean = false,
 )
 
 /** A signed-in YouTube Music account. */

@@ -1179,6 +1179,10 @@ export interface HistoryPage {
   more: boolean;
 }
 
+export interface PlayedOften {
+  songs: Song[];
+}
+
 export interface Person {
   username: string;
   displayName: string;
@@ -1514,6 +1518,7 @@ export interface HomeSection {
   title: string;
   items: SearchItem[];
   strapline: string | null;
+  madeHere: boolean;
 }
 
 export interface HomePage {

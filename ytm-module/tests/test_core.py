@@ -656,20 +656,24 @@ def test_listen_again_and_quick_picks_come_from_history_when_youtube_leaves_them
     ytm.new_episodes = lambda: []
     home = ytm.home(personal=True)
     assert [s["title"] for s in home["sections"]] == ["Listen again", "Quick picks", "Forgotten favorites"]
+    # Pages know these are YTMP's own (they put the Listen again of your YTMP history in its place).
+    assert [s.get("madeHere", False) for s in home["sections"]] == [True, True, False]
     ids = lambda s: [i["song"]["id"] for i in s["items"]]
-    # Only songs played more than once lately, most played first; no episodes, not a song played
-    # once, nor one played often long ago.
-    assert ids(home["sections"][0]) == ["ytm:often", "ytm:new"]
+    # Songs played lately, most played first, then the newest; no episodes, nor one played often long ago.
+    assert ids(home["sections"][0]) == ["ytm:often", "ytm:new", "ytm:once"]
     # The newest song's radio, without what's in Listen again.
-    assert ids(home["sections"][1]) == ["ytm:once", "ytm:fresh"]
+    assert ids(home["sections"][1]) == ["ytm:fresh"]
 
 
-def test_no_listen_again_without_songs_played_more_than_once_lately():
+def test_listen_again_is_your_newest_songs_when_the_history_has_no_replays():
+    # YouTube Music lists a replayed song once (it moves to the top): there's nothing to count.
     ytm = core.YtmCore()
     account = ytm._user = FakeHomeWithoutYourRows()
     account.get_history = lambda: [{"videoId": v, "title": v, "artists": [], "thumbnails": [], "played": "Today"} for v in ("new", "once")]
     ytm.new_episodes = lambda: []
-    assert [s["title"] for s in ytm.home(personal=True)["sections"]] == ["Quick picks", "Forgotten favorites"]
+    home = ytm.home(personal=True)
+    assert [s["title"] for s in home["sections"]] == ["Listen again", "Quick picks", "Forgotten favorites"]
+    assert [i["song"]["id"] for i in home["sections"][0]["items"]] == ["ytm:new", "ytm:once"]
 
 
 def test_subscribing_rates_the_podcasts_playlist():

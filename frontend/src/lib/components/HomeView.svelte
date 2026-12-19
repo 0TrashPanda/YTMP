@@ -16,6 +16,8 @@
 	import { arrange, home as prefs, nudge, seen, setHidden, setLayout, setPinContents, togglePin, type Block, type Layout, type Pin } from '../home.svelte';
 	import { friends, onHome } from '../friends.svelte';
 	import { settings } from '../settings.svelte';
+	import { listening } from '../listening.svelte';
+	import { wantsListenAgain, withListenAgain } from '../listenAgain';
 	import FriendShares from './FriendShares.svelte';
 	import type { HomePage, SearchItem, Song } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
@@ -75,10 +77,12 @@
 		const asked = homeRefreshAsked();
 		const since = Date.now();
 		const shown = asked ? ((loading = true), undefined) : setTimeout(() => (loading = true), 150);
+		const asOf = ++loads;
 		getHome()
 			.then((h) => {
 				home = h;
 				seen(h.sections, homeShares);
+				void listenAgain(h, asOf);
 			})
 			.catch((e) => (error = e instanceof Error ? e.message : 'Could not load suggestions'))
 			.finally(() => {
@@ -86,6 +90,22 @@
 				loadingAgain = false;
 				setTimeout(() => (loading = false), asked ? Math.max(0, SHOWN_AT_LEAST_MS - (Date.now() - since)) : 0);
 			});
+	}
+	/** Which load of Home is the newest (an older one's Listen again comes too late). */
+	let loads = 0;
+	/** When YouTube Music sent no Listen again: yours from your YTMP history (listenAgain.ts), when this page may read it. */
+	async function listenAgain(page: HomePage, asOf: number) {
+		if (!wantsListenAgain(page)) return;
+		try {
+			if (!listening.available) await listening.load();
+			if (!listening.available) return;
+			const songs = await listening.playedOften();
+			if (asOf !== loads) return;
+			home = withListenAgain(page, songs);
+			seen(home.sections, homeShares);
+		} catch {
+			// Your server can't be reached: the one made from YouTube Music's history stays.
+		}
 	}
 	load();
 	// What friends shared with you: each time Home shows.

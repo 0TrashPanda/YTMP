@@ -5,7 +5,7 @@
 // this, from /connect. See docs/implementation/auth.md#your-history-on-other-pages.
 import { answer, ApiRequestError, getHost } from './api';
 import { APP_HOME_ORIGIN, identity, session } from './account';
-import type { EpisodeProgress, EpisodeProgressList, GraphBuildStatus, GraphMap, GraphTuning, GraphView, HistoryPage, HostInfo, MarkEpisodeRequest } from './protocol.gen';
+import type { EpisodeProgress, EpisodeProgressList, GraphBuildStatus, GraphMap, GraphTuning, GraphView, HistoryPage, HostInfo, MarkEpisodeRequest, PlayedOften, Song } from './protocol.gen';
 
 interface Access {
 	/** Your server's address. */
@@ -64,6 +64,11 @@ class ListeningHistory {
 		if (before !== null) params.set('before', String(before));
 		if (query.trim()) params.set('q', query.trim());
 		return this.call<HistoryPage>(`/api/account/history?${params}`);
+	}
+
+	/** The songs you played at least twice in the last 30 days, most played first: Home's Listen again. */
+	async playedOften(): Promise<Song[]> {
+		return (await this.call<PlayedOften>('/api/account/history/often?days=30&min=2&limit=20')).songs;
 	}
 
 	async remove(id: string): Promise<void> {

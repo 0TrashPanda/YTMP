@@ -43,8 +43,7 @@ _HOME_SECTIONS = 12
 _LISTEN_AGAIN = "Listen again"
 _QUICK_PICKS = "Quick picks"
 _FROM_HISTORY = 20
-# Listen again made from your history: the songs played at least this often in this many days.
-_LISTEN_AGAIN_PLAYS = 2
+# Listen again made from your history: the songs played in this many days.
 _LISTEN_AGAIN_DAYS = 30
 _GENRES_KEPT_S = 24 * 3600
 _LIBRARY_ITEMS = 200
@@ -671,8 +670,12 @@ class YtmCore:
 
     def _from_history(self, played: list[dict], ytm: YTMusic, listen_again: bool, quick_picks: bool) -> list[dict]:
         """Listen again and Quick picks made from your history, for when YouTube's Home leaves
-        them out (it does for some accounts): Listen again, the songs you played more than once
-        lately (most played first); Quick picks, the radio of the newest one without those."""
+        them out (it does for some accounts): Listen again, the songs you played lately, most
+        played first, then the newest; Quick picks, the radio of the newest one without those.
+
+        YouTube Music's history lists a song you replay once (it moves to the top), so mostly
+        there's nothing to count: pages replace this Listen again with the one from your YTMP
+        history, which has every play (madeHere)."""
         counts: dict[str, int] = {}
         items: dict[str, dict] = {}
         today = time.localtime()
@@ -690,11 +693,11 @@ class YtmCore:
         if not items:
             return []
         newest = list(items)
-        again = [k for k in newest if counts.get(k, 0) >= _LISTEN_AGAIN_PLAYS]
-        often = sorted(again, key=lambda k: (-counts[k], newest.index(k)))[:_FROM_HISTORY]
+        lately = [k for k in newest if k in counts]
+        often = sorted(lately, key=lambda k: (-counts[k], newest.index(k)))[:_FROM_HISTORY]
         out = []
         if listen_again and often:
-            out.append({"title": _LISTEN_AGAIN, "items": [items[k] for k in often]})
+            out.append({"title": _LISTEN_AGAIN, "items": [items[k] for k in often], "madeHere": True})
         if quick_picks:
             try:
                 skip = set(often) if listen_again else set()
@@ -705,7 +708,7 @@ class YtmCore:
                     if (s := parse.song_from_watch(t)) and s["id"] not in skip and s["id"] != newest[0]
                 ]
                 if picks:
-                    out.append({"title": _QUICK_PICKS, "items": parse.once(picks, parse.item_key)[:_FROM_HISTORY]})
+                    out.append({"title": _QUICK_PICKS, "items": parse.once(picks, parse.item_key)[:_FROM_HISTORY], "madeHere": True})
             except Exception as e:
                 log.info("No Quick picks from history: %s", e)
         return out
