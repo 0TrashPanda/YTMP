@@ -104,7 +104,7 @@
 </script>
 
 <div class="flex flex-col gap-6">
-	<header class="flex items-center gap-5 px-2">
+	<header class="flex items-center gap-4 px-2 sm:gap-5">
 		<div class="h-28 w-28 shrink-0 overflow-hidden rounded-full bg-raised sm:h-40 sm:w-40">
 			{#if artist?.thumbnails.at(-1)}
 				<Picture src={thumbUrl(artist.thumbnails, 400)!} small={smallUrl(artist.thumbnails, 400)} lazy={false} class="h-full w-full object-cover" />
