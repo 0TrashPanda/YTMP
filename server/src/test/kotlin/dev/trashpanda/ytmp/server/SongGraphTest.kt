@@ -308,6 +308,16 @@ class SongGraphTest {
     }
 
     @Test
+    fun `the same song from two sources is one, also with letters that take two places in Java`() {
+        fun odd(id: String) = song(id).copy(title = "\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B same")
+        for (id in listOf("ytm:one", "local:m:song:one")) {
+            play("anna", song("ytm:a"))
+            play("anna", odd(id))
+        }
+        assertEquals(1, db.use { c -> c.createStatement().use { s -> s.executeQuery("SELECT COUNT(DISTINCT song) FROM song_sources WHERE source_id LIKE '%one'").use { it.next(); it.getInt(1) } } })
+    }
+
+    @Test
     fun `a play reported twice is kept once, and the graph learns it once`() {
         play("anna", song("ytm:a"))
         val report = PlayReport(song("ytm:b"), at + 1_000, 200_000, false, "SOLO", "Room", true, "Me", emptyList(), false)

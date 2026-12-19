@@ -1091,8 +1091,9 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             return id
         }
         val key = SongMatch.key(song).take(600)
-        val same = c.prepareStatement("SELECT n, duration_ms FROM songs WHERE match_key = ? ORDER BY n").use {
+        val same = c.prepareStatement("SELECT n, duration_ms FROM songs WHERE substr(match_key, 1, 10) = substr(?, 1, 10) AND match_key = ? ORDER BY n").use {
             it.setString(1, key)
+            it.setString(2, key)
             it.executeQuery().use { rows ->
                 var found: Int? = null
                 while (found == null && rows.next()) if (SongMatch.sameLength(rows.getLong(2), song.durationMs)) found = rows.getInt(1)

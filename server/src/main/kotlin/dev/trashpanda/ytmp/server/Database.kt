@@ -395,7 +395,8 @@ class Database private constructor(private val url: String, private val user: St
                 "DROP INDEX songs_new_id",
                 "DROP TABLE songs",
                 "ALTER TABLE songs_new RENAME TO songs",
-                "CREATE INDEX songs_match_key ON songs (match_key)",
+                // The key's start finds it among a few: a whole second copy of every key was most of the index.
+                "CREATE INDEX songs_match_key ON songs (substr(match_key, 1, 10))",
             ),
         )
 
