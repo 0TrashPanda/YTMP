@@ -65,7 +65,8 @@
 								<button class="hit font-medium text-white hover:underline" onclick={() => onArtist(artist)}>{artist.name}</button>
 							{:else}{artist.name}{/if}
 						{/each}
-						{#if album.year}{` • ${album.year}`}{/if} • {album.songs.length} songs • {formatTime(total)}
+						<!-- Phones: the artists on their own line, beside the cover there's no room for both. -->
+						<span class="max-sm:hidden">{' • '}</span><span class="whitespace-nowrap max-sm:block">{album.year ? `${album.year} • ` : ''}{album.songs.length} songs • {formatTime(total)}</span>
 					</p>
 				{/if}
 			</div>
