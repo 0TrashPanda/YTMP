@@ -60,7 +60,7 @@
 					{#each album.artists as artist, i (i)}
 						{#if i > 0}{', '}{/if}
 						{#if artist.id}
-							<button class="font-medium text-white hover:underline" onclick={() => onArtist(artist)}>{artist.name}</button>
+							<button class="hit font-medium text-white hover:underline" onclick={() => onArtist(artist)}>{artist.name}</button>
 						{:else}{artist.name}{/if}
 					{/each}
 					{#if album.year}{` • ${album.year}`}{/if} • {album.songs.length} songs • {formatTime(total)}

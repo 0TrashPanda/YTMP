@@ -624,7 +624,7 @@
 					<p class="truncate font-medium">{me.account.displayName}</p>
 					<p class="truncate text-sm text-muted">{me.account.id}</p>
 				</div>
-				<button class="text-sm text-muted underline" onclick={logout}>Log out</button>
+				<button class="hit text-sm text-muted underline" onclick={logout}>Log out</button>
 			</div>
 		{:else}
 			<label class="flex flex-col gap-2">

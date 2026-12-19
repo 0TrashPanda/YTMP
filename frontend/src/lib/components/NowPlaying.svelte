@@ -476,7 +476,8 @@
 					<div class="flex min-w-0 items-center gap-1">
 						<div class="min-w-0 flex-1">
 							<!-- The album shortens ("…"), the names stay whole (unless one is longer than the line). Not one truncated line: a too-long button in it vanishes whole. -->
-							<p class="flex min-w-0 overflow-hidden whitespace-pre text-muted">
+							<!-- The space around the line is theirs to press too (more above it: the genre is close below). -->
+							<p class="-mt-3 -mb-1 flex min-w-0 overflow-hidden whitespace-pre text-muted [&>button]:pt-3 [&>button]:pb-1 [&>span]:pt-3">
 								{#if song.podcast}
 									{@const podcast = song.podcast}
 									<button class="max-w-full shrink-0 truncate hover:text-white hover:underline" onclick={() => open.onPodcast(podcast)} onpointerenter={() => prefetch('podcast', podcast.id)}>{podcast.name}</button>

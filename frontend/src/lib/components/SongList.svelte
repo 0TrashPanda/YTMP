@@ -187,7 +187,7 @@
 			</div>
 		{/if}
 	<div
-		class="group relative flex touch-pan-y items-center gap-3 rounded-md px-2 py-2 {away?.[i] ? 'opacity-40' : ''} {dragging ? 'bg-raised' : offset !== 0 ? 'bg-surface' : 'hover:bg-raised'} {offset !== 0 ? '' : 'transition-transform duration-200'}"
+		class="group relative flex touch-pan-y items-center gap-3 rounded-md pr-2 {away?.[i] ? 'opacity-40' : ''} {dragging ? 'bg-raised' : offset !== 0 ? 'bg-surface' : 'hover:bg-raised'} {offset !== 0 ? '' : 'transition-transform duration-200'}"
 		style:transform="translateX({offset}px)"
 		role="listitem"
 		onpointerdown={(e) => rows.pressed(e)}
@@ -197,7 +197,7 @@
 		ontouchend={(e) => rows.swiped({ song, index: i }, e.currentTarget as HTMLElement)}
 		ontouchcancel={() => swipe.cancel()}
 	>
-		<button class="flex min-w-0 flex-1 items-center gap-3 text-left" onclick={(e) => rows.act('tap', { song, index: i }, e, e.currentTarget.parentElement)} title={ACTION_NAMES[rows.of({ song, index: i }).tap]}>
+		<button class="flex min-w-0 flex-1 items-center gap-3 py-2 pl-2 text-left" onclick={(e) => rows.act('tap', { song, index: i }, e, e.currentTarget.parentElement)} title={ACTION_NAMES[rows.of({ song, index: i }).tap]}>
 			{#if numbered}
 				{@const mark = playingMark(room, song.id)}
 				{#if mark}

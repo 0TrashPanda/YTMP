@@ -305,7 +305,7 @@
 				<p class="text-muted">Couldn't load Home: {error}</p>
 			{/if}
 			<button
-				class="rounded-full bg-raised px-5 py-2 text-sm font-medium hover:bg-line disabled:opacity-40"
+				class="hit rounded-full bg-raised px-5 py-2 text-sm font-medium hover:bg-line disabled:opacity-40"
 				disabled={loadingAgain}
 				onclick={() => ((loadingAgain = true), load())}
 			>
