@@ -750,43 +750,29 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         return made
     }
 
-    private fun loadGroups(c: Connection, account: String, variant: String): Groups? {
-        val from = c.prepareStatement("SELECT made_from FROM graph_groups_made WHERE account_id = ? AND variant = ?").use {
+    private fun loadGroups(c: Connection, account: String, variant: String): Groups? =
+        c.prepareStatement("SELECT made_from, song_groups FROM graph_groups WHERE account_id = ? AND variant = ?").use {
             it.setString(1, account)
             it.setString(2, variant)
-            it.executeQuery().use { rows -> if (rows.next()) MadeFrom.parse(rows.getString(1)) else null }
-        } ?: return null
-        val of = HashMap<Int, Int>()
-        c.prepareStatement("SELECT song, grp FROM graph_groups WHERE account_id = ? AND variant = ?").use {
-            it.setString(1, account)
-            it.setString(2, variant)
-            it.executeQuery().use { rows -> while (rows.next()) of[rows.getInt(1)] = rows.getInt(2) }
-        }
-        return Groups(from, of)
-    }
-
-    /** Keeps [groups] as [account]'s only ones: the ones of another way of weighing go. */
-    private fun saveGroups(account: String, variant: String, from: MadeFrom, groups: Map<Int, Int>) = db.transaction { t ->
-        for (table in listOf("graph_groups", "graph_groups_made")) {
-            t.prepareStatement("DELETE FROM $table WHERE account_id = ?").use { it.setString(1, account); it.executeUpdate() }
-        }
-        t.prepareStatement("INSERT INTO graph_groups (account_id, variant, song, grp) VALUES (?, ?, ?, ?)").use { insert ->
-            var n = 0
-            for ((song, group) in groups) {
-                insert.setString(1, account)
-                insert.setString(2, variant)
-                insert.setInt(3, song)
-                insert.setInt(4, group)
-                insert.addBatch()
-                if (++n % 1_000 == 0) insert.executeBatch()
+            it.executeQuery().use { rows ->
+                val from = (if (rows.next()) MadeFrom.parse(rows.getString(1)) else null) ?: return null
+                val of = HashMap<Int, Int>()
+                rows.getString(2).splitToSequence(',').forEachIndexed { i, group -> group.toIntOrNull()?.takeIf { g -> g >= 0 }?.let { g -> of[i + 1] = g } }
+                Groups(from, of)
             }
-            insert.executeBatch()
         }
-        t.prepareStatement("INSERT INTO graph_groups_made (account_id, variant, made_from, made_at) VALUES (?, ?, ?, ?)").use {
+
+    /** Keeps [groups] as [account]'s only ones (the ones of another way of weighing go): each song's in order, from the first, -1 for none. */
+    private fun saveGroups(account: String, variant: String, from: MadeFrom, groups: Map<Int, Int>) = db.use { c ->
+        c.prepareStatement(
+            """INSERT INTO graph_groups (account_id, variant, made_from, made_at, song_groups) VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT (account_id) DO UPDATE SET variant = excluded.variant, made_from = excluded.made_from, made_at = excluded.made_at, song_groups = excluded.song_groups""",
+        ).use {
             it.setString(1, account)
             it.setString(2, variant)
             it.setString(3, from.toString())
             it.setLong(4, clock())
+            it.setString(5, (1..(groups.keys.maxOrNull() ?: 0)).joinToString(",") { song -> (groups[song] ?: -1).toString() })
             it.executeUpdate()
         }
     }

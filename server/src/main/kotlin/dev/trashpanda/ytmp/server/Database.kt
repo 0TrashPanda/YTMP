@@ -364,9 +364,15 @@ class Database private constructor(private val url: String, private val user: St
                 "DROP TABLE song_sources",
                 "ALTER TABLE song_sources_new RENAME TO song_sources",
                 "CREATE INDEX song_sources_song ON song_sources (song)",
-                "CREATE TABLE graph_groups_new (account_id VARCHAR(32) NOT NULL, variant VARCHAR(64) NOT NULL, song INTEGER NOT NULL, grp INTEGER NOT NULL, PRIMARY KEY (account_id, variant, song))",
-                "INSERT INTO graph_groups_new (account_id, variant, song, grp) SELECT account_id, variant, s.n, grp FROM graph_groups g JOIN songs_new s ON s.id = g.song_id",
+                // The groups as one list per account, in the songs' order (-1: none), not a row per song.
+                "CREATE TABLE graph_groups_new (account_id VARCHAR(32) PRIMARY KEY, variant VARCHAR(64) NOT NULL, made_from VARCHAR(64) NOT NULL, made_at BIGINT NOT NULL, song_groups TEXT NOT NULL)",
+                """INSERT INTO graph_groups_new (account_id, variant, made_from, made_at, song_groups)
+                    SELECT account_id, variant, made_from, made_at, COALESCE((
+                        SELECT STRING_AGG(CAST(COALESCE(g.grp, -1) AS VARCHAR(12)), ',' ORDER BY s.n) FROM songs_new s
+                        LEFT JOIN graph_groups g ON g.account_id = m.account_id AND g.variant = m.variant AND g.song_id = s.id
+                    ), '') FROM graph_groups_made m""",
                 "DROP TABLE graph_groups",
+                "DROP TABLE graph_groups_made",
                 "ALTER TABLE graph_groups_new RENAME TO graph_groups",
                 "DROP INDEX songs_new_id",
                 "DROP TABLE songs",
