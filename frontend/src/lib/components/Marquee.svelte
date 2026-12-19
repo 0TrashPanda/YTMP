@@ -17,9 +17,9 @@
 		const box = outer;
 		const line = inner;
 		if (!box || !line) return;
-		const measure = () => (shift = Math.max(0, line.scrollWidth - box.clientWidth));
-		measure();
-		const resize = new ResizeObserver(measure);
+		// It measures once by itself, after the page's layout: measuring here would do that layout twice
+		// (a sixth of the time it took the player to open).
+		const resize = new ResizeObserver(() => (shift = Math.max(0, line.scrollWidth - box.clientWidth)));
 		resize.observe(box);
 		return () => resize.disconnect();
 	});
