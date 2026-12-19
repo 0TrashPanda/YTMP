@@ -51,12 +51,15 @@ fun main(args: Array<String>) {
     exitProcess(0)
 }
 
+/** The database in [file], or the PostgreSQL one in `YTMP_TEST_POSTGRES` (then [file] only has to have a name). */
+private fun open(file: File) = Database.open(System.getenv("YTMP_TEST_POSTGRES")?.let { DatabaseConfig(type = "postgres", url = it) } ?: DatabaseConfig(path = file.path))
+
 private fun say(name: String, value: Any) = println("$name\t$value")
 
 /** Brings a database of an older version up to date and compacts it: what the sizes are measured of. */
 private fun prepare(file: File) {
     val start = System.nanoTime()
-    val db = Database.open(DatabaseConfig(path = file.path))
+    val db = open(file)
     say("migrate ms", (System.nanoTime() - start) / 1_000_000)
     db.use { c -> c.createStatement().use { it.execute("VACUUM") } }
     db.close()
@@ -93,7 +96,7 @@ private class Lines {
 }
 
 private class Bench(file: File) : AutoCloseable {
-    val db = Database.open(DatabaseConfig(path = file.path))
+    val db = open(file)
     val history = History(db)
     val graph = SongGraph(db) { BENCH_NOW }
 

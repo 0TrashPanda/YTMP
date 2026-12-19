@@ -2,6 +2,8 @@ package dev.trashpanda.ytmp.server
 
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.net.URLDecoder
 import java.sql.Connection
 import java.sql.DriverManager
@@ -42,18 +44,50 @@ class Database private constructor(private val url: String, private val user: St
 
     /** Brings the schema up to date: runs every migration newer than the stored version, in order. */
     private fun migrate() {
-        val from = migrateInTransaction()
-        // SQLite keeps freed space in the file until it's compacted, which can't happen in a transaction.
-        if (sqlitePath != null && from < COMPACTED_AT && MIGRATIONS.size >= COMPACTED_AT) {
-            use { c -> c.createStatement().use { it.executeUpdate("VACUUM") } }
-            log.info("Database compacted")
+        sqlitePath?.let(::keepBefore)
+        migrateInTransaction()
+        if (sqlitePath != null) compact()
+    }
+
+    private fun version(c: Connection): Int = c.createStatement().use { s ->
+        s.executeUpdate("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
+        s.executeQuery("SELECT MAX(version) FROM schema_version").use { if (it.next()) it.getInt(1) else 0 }
+    }
+
+    /**
+     * Versions of YTMP from before migration [ONE_WAY] can't read the database after it: it's kept
+     * as it was, next to it, for [KEPT_DAYS] days (it also holds what's deleted from the history since).
+     */
+    private fun keepBefore(path: String) {
+        val kept = beforeFile(path)
+        if (use(::version) !in 1 until ONE_WAY) {
+            if (kept.isFile && System.currentTimeMillis() - kept.lastModified() > KEPT_DAYS * 24 * 3_600_000L) kept.delete()
+            return
+        }
+        // The copy, and the migration's own (its journal, and compacting): less than once more.
+        val size = File(path).length()
+        val free = kept.absoluteFile.parentFile.usableSpace
+        check(free > size * 2) { "Updating the database needs ${size * 2 / 1_000_000} MB free on its disk, and there's ${free / 1_000_000} MB. Nothing was changed: make room and start again" }
+        val part = File("$kept.part")
+        backupTo(part)
+        Files.move(part.toPath(), kept.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        log.info("The database as it was is kept in {}", kept.name)
+    }
+
+    /** SQLite keeps freed space in the file until it's compacted, which can't happen in a transaction: done when it's over half of it. */
+    private fun compact() = use { c ->
+        c.createStatement().use { s ->
+            fun count(pragma: String) = s.executeQuery("PRAGMA $pragma").use { it.next(); it.getLong(1) }
+            if (count("freelist_count") * 2 <= count("page_count")) return@use
+            // Without it everything works, the file is only bigger: tried again at the next start.
+            runCatching { s.executeUpdate("VACUUM") }
+                .onSuccess { log.info("Database compacted") }
+                .onFailure { log.warn("Couldn't compact the database: {}", it.message) }
         }
     }
 
-    /** Runs the migrations; returns the version it was at before. */
-    private fun migrateInTransaction(): Int = transaction { c ->
-        c.createStatement().use { it.executeUpdate("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)") }
-        val current = c.createStatement().use { s -> s.executeQuery("SELECT MAX(version) FROM schema_version").use { if (it.next()) it.getInt(1) else 0 } }
+    private fun migrateInTransaction() = transaction { c ->
+        val current = version(c)
         for ((index, statements) in MIGRATIONS.withIndex()) {
             val version = index + 1
             if (version <= current) continue
@@ -73,7 +107,6 @@ class Database private constructor(private val url: String, private val user: St
             c.prepareStatement("INSERT INTO schema_version (version) VALUES (?)").use { it.setInt(1, version); it.executeUpdate() }
             log.info("Database migrated to version {}", version)
         }
-        current
     }
 
     /** Closes the connection (SQLite then folds its journal into the file). */
@@ -95,6 +128,9 @@ class Database private constructor(private val url: String, private val user: St
 
         /** What a backup file holds. */
         data class BackupInfo(val accounts: Int, val rooms: Int)
+
+        /** The database from before the last migration that can't be undone (SQLite). */
+        fun beforeFile(path: String) = File("$path.before-$ONE_WAY")
 
         /** The file a restore waits in until the server starts again. */
         fun restoreFile(path: String) = File("$path.restore")
@@ -136,7 +172,7 @@ class Database private constructor(private val url: String, private val user: St
         }
 
         /** Add new migrations at the end; never change one that has shipped. */
-        private val MIGRATIONS: List<List<String>> = listOf(
+        internal val MIGRATIONS: List<List<String>> = listOf(
             // 1: rooms (may already exist from before migrations were tracked)
             listOf("CREATE TABLE IF NOT EXISTS rooms (code VARCHAR(16) PRIMARY KEY, data TEXT NOT NULL, updated_at BIGINT NOT NULL)"),
             // 2: accounts
@@ -400,8 +436,9 @@ class Database private constructor(private val url: String, private val user: St
             ),
         )
 
-        /** Migrations 11 and 16 freed a lot of space: compact the file once after them. */
-        private const val COMPACTED_AT = 16
+        /** The last migration that older versions of YTMP can't read the database after ([keepBefore]). */
+        private const val ONE_WAY = 16
+        private const val KEPT_DAYS = 30
         private const val SQLITE_ONLY = "sqlite:"
         private const val POSTGRES_ONLY = "postgres:"
         /** Steps SQL can't do: [PackedSongs.packAll], [RadioSongs.packAll] and [KeptRadios.keepOlderLinks]. */
