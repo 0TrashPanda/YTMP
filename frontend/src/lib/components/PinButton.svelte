@@ -15,11 +15,11 @@
 </script>
 
 <button
-	class="hit flex items-center gap-2 rounded-full px-4 py-2 text-sm hover:bg-line disabled:opacity-40 {pinned ? 'bg-white font-medium text-black hover:bg-white/90' : 'bg-raised'}"
+	class="hit flex items-center gap-2 rounded-full px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40 {pinned ? 'bg-white font-medium text-black hover:bg-white/90' : 'bg-raised'}"
 	disabled={!pin}
 	aria-pressed={pinned}
 	onclick={toggle}
 >
 	<Icon name="pin" size={18} />
-	{pinned ? 'Pinned' : 'Pin to Home'}
+	<span class="max-sm:sr-only">{pinned ? 'Pinned' : 'Pin to Home'}</span>
 </button>
