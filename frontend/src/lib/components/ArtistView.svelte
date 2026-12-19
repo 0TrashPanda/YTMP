@@ -113,15 +113,15 @@
 		<div class="min-w-0">
 			<p class="text-xs font-medium tracking-wide text-muted uppercase">Artist</p>
 			<h1 class="truncate text-3xl font-black sm:text-5xl">{artist?.name ?? name}</h1>
-			<div class="mt-3 flex flex-wrap gap-2">
+			<div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3">
 				{#if room.can('start_radio')}
-					<button class="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40" disabled={!artist} onclick={radio}>
+					<button class="hit flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40" disabled={!artist} onclick={radio}>
 						<Icon name="radio" size={18} /> Radio
 					</button>
 				{/if}
 				{#if room.can('add_songs')}
-					<button class="flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!artist} onclick={() => addAll('end')}>
-						<Icon name="playlistAdd" size={18} /> Add top songs
+					<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40" disabled={!artist} onclick={() => addAll('end')}>
+						<Icon name="playlistAdd" size={18} /> <span class="max-sm:sr-only">Add top songs</span>
 					</button>
 				{/if}
 				<PinButton pin={artist ? { kind: 'artist', id, title: artist.name, art: thumbUrl(artist.thumbnails, 120) } : null} {onToast} />
