@@ -19,8 +19,9 @@ class GraphLinks(graph: GraphFull) {
     private val first = IntArray(songs + 1)
     private val rowsOf: IntArray
 
-    /** Null from an older server: all links are rows. */
-    private val radios = if (graph.radios.isEmpty()) null else RadioLinks(graph.radios.map { RadioLinks.Radio(it.seed, if (it.own) OWN else "", it.at, it.songs.toIntArray()) })
+    /** From an older server all links are rows, in order. */
+    private val complete = graph.order.isEmpty()
+    private val radios = RadioLinks(graph.radios.map { RadioLinks.Radio(it.seed, if (it.own) OWN else "", it.at, it.songs.toIntArray()) })
     private val order = IntArray(songs) { graph.order.getOrElse(it) { it } }
 
     init {
@@ -43,7 +44,7 @@ class GraphLinks(graph: GraphFull) {
     fun of(song: Int, both: Boolean = true): List<LongArray> {
         val out = ArrayList<LongArray>()
         for (i in first[song] until first[song + 1]) if (both || rows.value(rowsOf[i], 0).toInt() == song) out += row(rowsOf[i])
-        if (radios == null) return out
+        if (complete) return out
         val sent = out.size
         radios.links(listOf(song), both, listOf("", OWN)) { l ->
             val kind = (if (l.near) EdgeKind.RADIO_NEAR else if (l.account.isEmpty()) EdgeKind.YTM else EdgeKind.YTM_ACCOUNT).ordinal.toLong()
@@ -58,26 +59,22 @@ class GraphLinks(graph: GraphFull) {
                 old[9] = max(old[9], l.at)
             }
         }
-        // Everyone's Takeout links come last, as they were sent (this keeps what's equal in order).
-        out.sortWith { a, b ->
-            val last = a[2] == LAST
-            if (last || b[2] == LAST) last.compareTo(b[2] == LAST)
-            else compareValuesBy(a, b, { order[it[0].toInt()] }, { order[it[1].toInt()] }, { SCOPES[it[2].toInt()] })
-        }
+        // Everyone's Takeout links come last.
+        out.sortWith(compareBy({ it[2] == LAST }, { order[it[0].toInt()] }, { order[it[1].toInt()] }, { SCOPES[it[2].toInt()] }))
         return out
     }
 
     private fun row(row: Int) = LongArray(GraphRows.COLUMNS) { rows.value(row, it) }
 
     /** How many links there are. */
-    val count: Int by lazy { if (radios == null) rows.size else (0 until songs).sumOf { of(it, both = false).size } }
+    val count: Int by lazy { if (complete) rows.size else (0 until songs).sumOf { of(it, both = false).size } }
 
     /** All of them, for an app that doesn't know radios. */
     fun all(): GraphRows {
-        if (radios == null) return rows
+        if (complete) return rows
         val all = GraphRows()
-        for (song in (0 until songs).sortedBy { order[it] }) for (link in of(song, both = false)) if (link[2] != LAST) all.add(link)
-        for (i in rows.indices) if (rows.value(i, 2) == LAST) all.add(row(i))
+        val inOrder = (0 until songs).sortedBy { order[it] }
+        for (last in listOf(false, true)) for (song in inOrder) for (link in of(song, both = false)) if ((link[2] == LAST) == last) all.add(link)
         return all
     }
 

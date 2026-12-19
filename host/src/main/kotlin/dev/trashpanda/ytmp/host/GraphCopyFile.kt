@@ -21,7 +21,8 @@ import java.util.zip.InflaterInputStream
  * A copy of the song graph in a fraction of the space of its JSON: [MAGIC], then compressed, column
  * after column (all first songs, all second songs, …), because numbers that mean the same compress
  * well together. Numbers are 7 bits a byte, small ones first. What isn't a song or a link is JSON, so new
- * settings need nothing here. Songs and links keep their order: radios with equal songs depend on it.
+ * settings need nothing here. Songs keep their order, links only those from an older server (without
+ * [GraphFull.order]): radios with equal songs depend on it.
  */
 internal object GraphCopyFile {
     private val MAGIC = byteArrayOf('Y'.code.toByte(), 'G'.code.toByte(), 1)
@@ -58,10 +59,11 @@ internal object GraphCopyFile {
             to.number(graph.order.size.toLong())
             to.songs(graph.order.toIntArray())
 
-            val rows = GraphRows.of(graph.edges)
+            val rows = GraphRows.of(graph.edges).let { if (graph.order.isEmpty()) it else it.sorted() }
             to.number(rows.size.toLong())
             for (column in 0 until GraphRows.COLUMNS) when (column) {
-                GraphRows.TO -> to.songs(IntArray(rows.size) { rows.value(it, column).toInt() })
+                // The difference with the link before, from the same song.
+                GraphRows.TO -> to.songs(IntArray(rows.size) { (rows.value(it, column) - if (rows.sameFrom(it)) rows.value(it - 1, column) else 0).toInt() })
                 // Many links are from the same moment (a radio): which one of the moments.
                 GraphRows.UPDATED_AT -> {
                     val times = LongArray(rows.size) { rows.value(it, column) }.apply { sort() }
@@ -71,12 +73,21 @@ internal object GraphCopyFile {
                     for (i in 0 until count) to.signed(times[i] - if (i == 0) 0 else times[i - 1])
                     for (row in rows.indices) to.number(times.binarySearch(rows.value(row, column), 0, count).toLong())
                 }
+                GraphRows.FROM -> for (row in rows.indices) to.signed(rows.value(row, column) - if (row == 0) 0 else rows.value(row - 1, column))
                 else -> for (row in rows.indices) to.signed(rows.value(row, column))
             }
             to.finish()
         } finally {
             deflater.end()
         }
+    }
+
+    private fun GraphRows.sameFrom(row: Int) = row > 0 && value(row, GraphRows.FROM) == value(row - 1, GraphRows.FROM)
+
+    /** By first song, second song and kind: that compresses best, and [GraphFull.order] says the order they count in. */
+    private fun GraphRows.sorted(): GraphRows {
+        val order = indices.sortedWith { a, b -> (0..2).firstNotNullOfOrNull { c -> value(a, c).compareTo(value(b, c)).takeIf { it != 0 } } ?: 0 }
+        return GraphRows(size).also { new -> order.forEachIndexed { to, from -> for (c in 0 until GraphRows.COLUMNS) new.set(to, c, value(from, c)) } }
     }
 
     /** Reads what [write] wrote, or the JSON an older version saved. */
@@ -113,12 +124,13 @@ internal object GraphCopyFile {
         val order = from.songs(from.count()).asList()
         val rows = GraphRows(from.count())
         for (column in 0 until GraphRows.COLUMNS) when (column) {
-            GraphRows.TO -> from.songs(rows.size).forEachIndexed { row, song -> rows.set(row, column, song.toLong()) }
+            GraphRows.TO -> from.songs(rows.size).forEachIndexed { row, more -> rows.set(row, column, more + if (rows.sameFrom(row)) rows.value(row - 1, column) else 0) }
             GraphRows.UPDATED_AT -> {
                 val times = LongArray(from.count())
                 for (i in times.indices) times[i] = from.signed() + if (i == 0) 0 else times[i - 1]
                 for (row in rows.indices) rows.set(row, column, times[from.count()])
             }
+            GraphRows.FROM -> for (row in rows.indices) rows.set(row, column, from.signed() + if (row == 0) 0 else rows.value(row - 1, column))
             else -> for (row in rows.indices) rows.set(row, column, from.signed())
         }
         return Saved(madeAt, rest.copy(nodes = nodes, edges = rows, groups = groups, radios = radios, order = order))

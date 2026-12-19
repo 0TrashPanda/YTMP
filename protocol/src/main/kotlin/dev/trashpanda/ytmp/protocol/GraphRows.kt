@@ -58,6 +58,7 @@ class GraphRows(rows: Int = 0) : AbstractList<List<Long>>(), RandomAccess {
 
     companion object {
         const val COLUMNS = 11
+        const val FROM = 0
         const val TO = 1
         const val UPDATED_AT = 9
         private const val CELLS = COLUMNS + 1

@@ -143,8 +143,10 @@ class GraphCopyStoreTest {
     fun `numbers of any size survive the copy's file`() {
         val odd = listOf(listOf(2L, 1L, 7, 0, 127, 128, 300, -1, Int.MAX_VALUE.toLong(), 0, 1), listOf(0L, 65_536L, 99, 1, 2, 3, 4, 5, 6, -5, 0), listOf(1L, -1L, 0, 0, 0, 0, 0, 0, 0, Long.MAX_VALUE, 0))
         val odder = graph.copy(nodes = listOf(GraphFullNode(listOf("ytm:é", "local:夜"), "", -1), GraphFullNode(emptyList(), "x".repeat(700), Long.MAX_VALUE)), edges = odd, radios = listOf(GraphFullRadio(-1, true, 5, listOf(1, -1, 70_000)), GraphFullRadio(0, false, 3, emptyList())), order = listOf(1, 0))
-        val bytes = java.io.ByteArrayOutputStream().also { GraphCopyFile.write(GraphCopyFile.Saved(7, odder), it) }.toByteArray()
-        assertEquals(odder, GraphCopyFile.read(bytes.inputStream().buffered()).graph)
+        fun again(graph: GraphFull) = java.io.ByteArrayOutputStream().also { GraphCopyFile.write(GraphCopyFile.Saved(7, graph), it) }.toByteArray().let { GraphCopyFile.read(it.inputStream().buffered()).graph }
+        // With an order the links are kept sorted, without one as they came.
+        assertEquals(odder.copy(edges = odd.sortedBy { it[0] }), again(odder))
+        assertEquals(odder.copy(order = emptyList()), again(odder.copy(order = emptyList())))
     }
 
     @Test

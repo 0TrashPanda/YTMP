@@ -1178,7 +1178,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         // Null: all of them (the phone's copy).
         if (nodes != null && nodes.isEmpty()) return emptyList()
         val out = ArrayList<StoredEdge>()
-        val everyoneImported = HashMap<Pair<String, String>, StoredEdge>()
+        val everyoneImported = HashMap<Pair<Int, Int>, StoredEdge>()
         fun wanted(kind: Kind) = when (kind.scope) {
             // Every account's imported links: they're everyone's too (and the account's own, when it may).
             IMPORTED -> true
@@ -1187,13 +1187,13 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         }
         eachLink(c, nodes, both, if (radios) listOfNotNull("", account) else emptyList(), ::wanted) { e, whose ->
             if (e.scope != IMPORTED || (account != null && use != HistoryRadio.OFF && whose == account)) out += e
-            if (e.scope == IMPORTED) everyoneImported.merge(name(c, e.from) to name(c, e.to), e.copy(scope = SERVER_IMPORTED)) { a, b ->
+            if (e.scope == IMPORTED) everyoneImported.merge(e.from to e.to, e.copy(scope = SERVER_IMPORTED)) { a, b ->
                 a.copy(solo = a.solo + b.solo, skips = a.skips + b.skips, updatedAt = max(a.updatedAt, b.updatedAt), confirmed = a.confirmed || b.confirmed)
             }
         }
         // By the songs' IDs: what counts the same comes out in the order it's added up in, so a radio
         // keeps its order whatever the songs' numbers are.
-        for (e in out) {
+        for (e in out + everyoneImported.values) {
             name(c, e.from)
             name(c, e.to)
         }
@@ -1205,7 +1205,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             // Links from the songs asked, then links to them, the way the key and the index have them.
             if (onwards) compareValuesBy(a, b, { place[it.from] }, { place[it.to] }, { it.scope }) else compareValuesBy(a, b, { place[it.to] }, { it.scope }, { place[it.from] })
         }
-        return out + everyoneImported.values
+        return out + everyoneImported.values.sortedWith(compareBy({ place[it.from] }, { place[it.to] }))
     }
 
     /**
