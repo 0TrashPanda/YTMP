@@ -203,7 +203,7 @@
 		bind:this={input}
 		bind:value={text}
 		data-search
-		class="min-w-0 flex-1 bg-transparent outline-none {full ? 'text-lg' : ''}"
+		class="min-w-0 flex-1 bg-transparent outline-none {full ? 'h-12 text-lg' : ''}"
 		enterkeyhint="search"
 		autocomplete="off"
 		spellcheck="false"
@@ -220,13 +220,13 @@
 		onkeydown={keydown}
 	/>
 	{#if text}
-		<button class="rounded-full p-1 text-muted hover:text-white" aria-label="Clear search" onpointerdown={(e) => e.preventDefault()} onclick={() => ((text = ''), input?.focus())}>
+		<button class="shrink-0 rounded-full text-muted hover:text-white {full ? 'p-[13px]' : 'p-1'}" aria-label="Clear search" onpointerdown={(e) => e.preventDefault()} onclick={() => ((text = ''), input?.focus())}>
 			<Icon name="close" size={22} />
 		</button>
 	{/if}
 	<!-- Recognize a song with the microphone, like YouTube Music's song search. -->
 	{#if onlisten && !library}
-		<button class="shrink-0 rounded-full p-1 text-muted hover:text-white" aria-label="Recognize a song" title="Recognize a song" onpointerdown={(e) => e.preventDefault()} onclick={() => (close(), onlisten())}>
+		<button class="shrink-0 rounded-full text-muted hover:text-white {full ? 'p-[13px]' : 'p-1'}" aria-label="Recognize a song" title="Recognize a song" onpointerdown={(e) => e.preventDefault()} onclick={() => (close(), onlisten())}>
 			<Icon name="mic" size={22} />
 		</button>
 	{/if}
@@ -259,7 +259,7 @@
 						<Icon name="close" size={18} />
 					</button>
 				{:else if full}
-					<button class="-my-2 rounded-full p-2 text-muted hover:text-white" aria-label="Edit {row.text}" onpointerdown={(e) => e.preventDefault()} onclick={(e) => (e.stopPropagation(), fill(row.text))}>
+					<button class="-my-3 -mr-3 rounded-full p-3.5 text-muted hover:text-white" aria-label="Edit {row.text}" onpointerdown={(e) => e.preventDefault()} onclick={(e) => (e.stopPropagation(), fill(row.text))}>
 						<Icon name="fill" size={20} />
 					</button>
 				{/if}
@@ -292,8 +292,8 @@
 	{/if}
 	{#if active}
 		<div class="fixed inset-0 z-50 flex flex-col bg-bg pt-[env(safe-area-inset-top)]" use:portal>
-			<div class="flex items-center gap-2 border-b border-line px-2 py-2">
-				<button class="rounded-full p-2 hover:bg-raised" aria-label="Close search" onclick={close}>
+			<div class="flex items-center border-b border-line px-1 py-1">
+				<button class="mr-2 rounded-full p-3 hover:bg-raised" aria-label="Close search" onclick={close}>
 					<Icon name="back" size={24} />
 				</button>
 				{@render field(true)}

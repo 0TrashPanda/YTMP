@@ -71,7 +71,7 @@
 	>
 		<div class="flex items-center justify-between">
 			<h2 class="font-bold">Share song</h2>
-			<button class="rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
+			<button class="hit rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
 		</div>
 		<div class="flex items-center gap-3">
 			<Art {song} size={96} class="h-12 w-12" />

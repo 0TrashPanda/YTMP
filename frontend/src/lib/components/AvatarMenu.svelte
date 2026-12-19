@@ -51,7 +51,7 @@
 
 {#snippet item(icon: IconName, label: string, action: (() => void) | undefined, danger = false)}
 	{#if action}
-		<button class="flex items-center gap-4 rounded-lg px-3 py-2.5 text-left hover:bg-raised {danger ? 'text-accent' : ''}" onclick={() => run(action)}>
+		<button class="flex items-center gap-4 rounded-lg px-3 py-3 text-left hover:bg-raised {danger ? 'text-accent' : ''}" onclick={() => run(action)}>
 			<Icon name={icon} size={20} class={danger ? '' : 'text-muted'} />
 			<span class="flex-1">{label}</span>
 		</button>

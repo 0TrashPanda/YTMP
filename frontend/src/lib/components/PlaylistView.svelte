@@ -223,7 +223,7 @@
 					<h1 class="text-3xl font-black break-words sm:text-4xl">{playlist?.title ?? title}</h1>
 					{#if editable}
 						<div class="relative mt-1">
-							<button class="rounded-full p-1.5 text-muted hover:bg-raised hover:text-white" aria-label="Playlist options" onclick={() => (menuOpen = !menuOpen)}>
+							<button class="hit rounded-full p-1.5 text-muted hover:bg-raised hover:text-white" aria-label="Playlist options" onclick={() => (menuOpen = !menuOpen)}>
 								<Icon name="more" />
 							</button>
 							{#if menuOpen}

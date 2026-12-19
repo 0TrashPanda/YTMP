@@ -83,7 +83,7 @@
 	>
 		<div class="flex w-full items-center justify-between">
 			<h2 class="text-lg font-bold">{info?.name}</h2>
-			<button class="rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
+			<button class="hit rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
 		</div>
 
 		{#if isPrivate}
@@ -123,7 +123,7 @@
 			<p class="text-center text-sm text-muted">Scan with a phone camera, or open the link in a browser.</p>
 			<TapShareHint url={link} what="this room" />
 			<button class="w-full truncate rounded-lg bg-raised px-3 py-2 font-mono text-sm" onclick={() => copy(link, 'Link')}>{link}</button>
-			<button class="flex items-center gap-2 font-mono text-3xl tracking-[0.3em]" onclick={() => copy(info?.code ?? '', 'Room code')}>
+			<button class="hit flex items-center gap-2 font-mono text-3xl tracking-[0.3em]" onclick={() => copy(info?.code ?? '', 'Room code')}>
 				{info?.code}
 				<Icon name="copy" size={20} class="text-muted" />
 			</button>
@@ -135,7 +135,7 @@
 			{/if}
 		{/if}
 		{#if onClone}
-			<button class="text-sm text-muted underline hover:text-white" onclick={onClone}>Clone this room somewhere else</button>
+			<button class="hit text-sm text-muted underline hover:text-white" onclick={onClone}>Clone this room somewhere else</button>
 		{/if}
 	</div>
 </div>

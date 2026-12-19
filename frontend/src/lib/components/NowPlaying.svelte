@@ -325,7 +325,7 @@
 			{#if room.can('change_settings') && shows(room, 'karaoke')}
 				<div class="flex shrink-0 justify-end px-3 pt-3">
 					<button
-						class="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium {karaoke ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20'}"
+						class="hit flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium {karaoke ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20'}"
 						aria-pressed={karaoke}
 						title="Karaoke mode: the lyrics large on the party screen and in everyone's player"
 						onclick={() => setKaraoke(!karaoke)}
@@ -624,7 +624,7 @@
 			<!-- Like YTM: the song playing stays in reach above the tabs (Settings → Player can leave it out). -->
 			{#if settings.upNextSongRow.value && current && song}
 				<div class="flex shrink-0 items-center gap-1 pr-1 pb-1 pl-4">
-					<button class="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label="Back to the player" onclick={() => (sheet = false)}>
+					<button class="hit flex min-w-0 flex-1 items-center gap-3 text-left" aria-label="Back to the player" onclick={() => (sheet = false)}>
 						<Art {song} size={96} class="h-10 w-10" />
 						<span class="min-w-0 flex-1">
 							<span class="block truncate text-sm font-medium">{song.title}</span>

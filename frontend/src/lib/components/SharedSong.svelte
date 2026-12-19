@@ -161,7 +161,7 @@
 		transition:fly|global={{ y: 80, duration: motionMs(200) }}
 	>
 		<div class="flex shrink-0 items-center gap-2 px-2 py-2">
-			<button class="rounded-full p-2 hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
+			<button class="hit rounded-full p-2 hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
 			<p class="flex-1 text-center text-sm text-muted">Shared with you</p>
 			<span class="w-10"></span>
 		</div>

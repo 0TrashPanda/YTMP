@@ -88,7 +88,7 @@
 				<p class="text-xs text-muted">Save to playlist</p>
 				<p class="truncate font-medium">{title}</p>
 			</div>
-			<button class="rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
+			<button class="hit rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
 		</div>
 
 		<div class="min-h-0 flex-1 overflow-y-auto py-2">

@@ -254,11 +254,11 @@
 	>
 		<div class="flex items-center justify-between">
 			<h2 class="text-lg font-bold">Play on</h2>
-			<button class="rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
+			<button class="hit rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
 		</div>
 
 		<div class="flex flex-col gap-2 rounded-xl bg-raised p-3">
-			<label class="flex items-center gap-3" data-listen-toggle>
+			<label class="-mx-3 -my-1 flex min-h-12 items-center gap-3 px-3.5" data-listen-toggle>
 				<Icon name="headphones" size={20} class={player.enabled ? 'text-accent' : 'text-muted'} />
 				<span class="min-w-0 flex-1 truncate">{phone.current ? 'This phone' : onDesktop ? 'This computer' : 'This device'}</span>
 				<SwitchBox checked={player.enabled} onchange={(on) => (on ? player.enable() : player.disable())} />
@@ -280,7 +280,7 @@
 						<NumberField value={Math.round(player.volume * 100)} min={0} max={100} unit="%" label="Volume in percent" class="bg-surface py-1.5" onchange={(v) => player.setVolume(v / 100)} />
 					</div>
 				{/if}
-				<button class="flex items-center gap-2 self-start text-sm text-muted hover:text-white" onclick={() => (showSync = !showSync)}>
+				<button class="-my-1 flex min-h-12 items-center gap-2 self-start text-sm text-muted hover:text-white" onclick={() => (showSync = !showSync)}>
 					<Icon name="tune" size={16} />
 					Sync adjustment: {player.syncOffsetMs === 0 ? 'none' : `${Math.abs(player.syncOffsetMs)} ms ${player.syncOffsetMs > 0 ? 'earlier' : 'later'}`}
 				</button>
@@ -328,7 +328,7 @@
 		{#each myDevices as device (device.id)}
 			{@const name = device.device || 'Another device'}
 			<div class="flex flex-col gap-2 rounded-xl bg-raised p-3">
-				<label class="flex items-center gap-3">
+				<label class="-mx-3 -my-1 flex min-h-12 items-center gap-3 px-3.5">
 					<Icon name={/ on (Windows|Mac|Linux|ChromeOS)$/.test(name) ? 'computer' : 'phone'} size={20} class={device.listening ? 'text-accent' : 'text-muted'} />
 					<span class="min-w-0 flex-1 truncate">{name}</span>
 					{#if device.remotePlay}
@@ -360,7 +360,7 @@
 
 		{#each outputs as output (output.id)}
 			<div class="flex flex-col gap-2 rounded-xl bg-raised p-3">
-				<label class="flex items-center gap-3">
+				<label class="-mx-3 -my-1 flex min-h-12 items-center gap-3 px-3.5">
 					<Icon name={output.kind === 'chromecast' ? 'cast' : output.kind === 'youtube_tv' ? 'tv' : 'speaker'} size={20} class={output.active ? 'text-accent' : 'text-muted'} />
 					<span class="min-w-0 flex-1 truncate">{output.name}</span>
 					<SwitchBox checked={output.active} disabled={!room.can('change_outputs')} onchange={(on) => toggle(output.id, on, false)} />
@@ -409,14 +409,14 @@
 			{@const plays = playingOn(device.id)}
 			<div class="flex flex-col gap-2 rounded-xl bg-raised p-3">
 				{#if canPlayNear}
-					<label class="flex items-center gap-3">
+					<label class="-mx-3 -my-1 flex min-h-12 items-center gap-3 px-3.5">
 						<Icon name={device.kind === 'chromecast' ? 'cast' : device.kind === 'youtube_tv' ? 'tv' : 'speaker'} size={20} class={plays?.here || showsHere ? 'text-accent' : 'text-muted'} />
 						<span class="min-w-0 flex-1 truncate">{device.name}</span>
 						<SwitchBox checked={!!plays?.here} disabled={starting === device.id} onchange={(on) => playNear(device, on)} />
 					</label>
 				{/if}
 				{#if device.kind === 'chromecast' && canShowScreen}
-					<label class="flex items-center gap-3 {canPlayNear ? 'pl-8 text-sm' : ''}">
+					<label class="-mx-3 -my-1 flex min-h-12 items-center gap-3 {canPlayNear ? 'pr-4 pl-11.5 text-sm' : 'px-3.5'}">
 						{#if !canPlayNear}<Icon name="tv" size={20} class={showsHere ? 'text-accent' : 'text-muted'} />{/if}
 						<span class="min-w-0 flex-1 {canPlayNear ? (showsHere ? 'text-white' : 'text-muted') : 'truncate'}">
 							{canPlayNear ? 'Show the party screen (TVs and displays)' : device.name}

@@ -125,7 +125,7 @@
 	>
 		<div class="flex items-center justify-between">
 			<h2 class="text-lg font-bold">Clone room</h2>
-			<button class="rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
+			<button class="hit rounded-full p-1 text-muted hover:bg-raised" aria-label="Close" onclick={onClose}><Icon name="close" /></button>
 		</div>
 		<p class="text-sm text-muted">
 			A new room with this one's queue, what played, autoplay and roles. It starts paused where this one is. This room stays as it is.

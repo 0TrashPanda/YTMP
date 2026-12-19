@@ -68,13 +68,13 @@
 	{#if listening.available || youtube.account}
 		<div class="flex gap-2 px-2">
 			{#if listening.available}
-				<button class="flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium hover:bg-line" onclick={onHistory}>
+				<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium hover:bg-line" onclick={onHistory}>
 					<Icon name="history" size={20} />
 					History
 				</button>
 			{/if}
 			{#if youtube.account}
-				<button class="flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium hover:bg-line" onclick={onImport}>
+				<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium hover:bg-line" onclick={onImport}>
 					<Icon name="playlistAdd" size={20} />
 					Import
 				</button>

@@ -865,7 +865,7 @@
 						{#if view}
 							<!-- Outside the Android app (no Back button there, and a browser's leaves the room): on every page opened from another. -->
 							{#if stack.hasBackLink || (!nativeBridge && stack.pages.length > 1)}
-								<button class="mb-2 flex items-center gap-1 rounded-full px-2 py-1 text-sm text-muted hover:bg-raised hover:text-white" onclick={back}>
+								<button class="hit mb-2 flex items-center gap-1 rounded-full px-2 py-1 text-sm text-muted hover:bg-raised hover:text-white" onclick={back}>
 									<Icon name="back" size={20} />
 									Back
 								</button>
