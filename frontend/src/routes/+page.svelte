@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { resumePending } from '../lib/appQuit';
 	import { modal } from '../lib/modal';
 	import { goto } from '$app/navigation';
@@ -42,6 +43,12 @@
 
 	let host = $state<HostInfo | null>(null);
 	let myRooms = $state<RoomInfo[]>([]);
+	const wide = new MediaQuery('min-width: 1024px');
+	/** On phones your rooms are above Join and Host: only the first few, so those stay near. */
+	const FIRST_ROOMS = 4;
+	let allRooms = $state(false);
+	/** Your rooms came in (or couldn't, or take too long to wait for). */
+	let roomsKnown = $state(false);
 	let nearby = $state<NearbyRoom[]>([]);
 	// The desktop app on your server's page finds them with its own host; on a phone's page it goes back to your server.
 	const computerRooms = hasComputerRooms();
@@ -111,6 +118,7 @@
 		if (await reopen()) return;
 		// Not when the app went back into a room: that room shows it.
 		stopShared = onSharedSong((songId) => (shared = { kind: 'song', songId }));
+		setTimeout(() => (roomsKnown = true), 1500);
 		try {
 			host = await getHost();
 			me = await logInOnce(host);
@@ -121,6 +129,7 @@
 		} catch (e) {
 			error = e instanceof Error ? e.message : "Can't reach the host";
 		}
+		roomsKnown = true;
 		if (nativeBridge) {
 			nearby = JSON.parse(nativeBridge.nearbyRooms());
 			// The room list is the app's first page: Back from here puts the app away.
@@ -577,14 +586,15 @@
 	</label>
 {/snippet}
 
-{#snippet roomList(title: string)}
+{#snippet myRoomList()}
+	{@const rooms = myRooms.filter((r) => r.code !== closing?.room.code)}
 	{#if myRooms.length > 0}
 		<section class={roomGrid}>
-			<h2 class={roomGridTitle}>{title}</h2>
-			{#each myRooms.filter((r) => r.code !== closing?.room.code) as room (room.code)}
+			<h2 class={roomGridTitle}>{onThisPhone ? 'Your rooms on this phone' : onThisComputer ? 'Your rooms on this computer' : 'Your rooms'}</h2>
+			{#each allRooms || wide.current ? rooms : rooms.slice(0, FIRST_ROOMS) as room (room.code)}
 				{@const line = roomLine(room.name, room.summary)}
-				<div class="group relative {roomItem}">
-					<a href="/room/{room.code}" class="flex min-w-0 flex-1 items-center gap-3 lg:flex-col lg:items-stretch lg:gap-2" title="{room.name} · {room.code}">
+				<div class="group relative {roomItem} max-lg:!p-0 max-lg:!pr-3">
+					<a href="/room/{room.code}" class="flex min-w-0 flex-1 items-center gap-3 max-lg:py-2 max-lg:pl-3 lg:flex-col lg:items-stretch lg:gap-2" title="{room.name} · {room.code}">
 						<RoomCovers covers={room.summary?.covers ?? []} party={room.visibility !== 'private'} class={roomCover} />
 						<span class="min-w-0 flex-1">
 							<span class={roomTitleCls}>{roomTitle(room.name, room.summary)}</span>
@@ -601,6 +611,11 @@
 					</button>
 				</div>
 			{/each}
+			{#if rooms.length > FIRST_ROOMS && !allRooms && !wide.current}
+				<button class="hit self-start rounded-full px-3 py-1.5 text-sm text-muted hover:bg-raised hover:text-white" onclick={() => (allRooms = true)}>
+					Show all {rooms.length} rooms
+				</button>
+			{/if}
 		</section>
 	{/if}
 {/snippet}
@@ -659,7 +674,12 @@
 			{/if}
 		{/if}
 
-		{#if onThisPhone}
+		<!-- Phones: your rooms first, as coming back to one is what you open this page for most (computers have room to show them under Join and Host). -->
+		{#if !wide.current}{@render myRoomList()}{/if}
+
+		{#if !wide.current && !roomsKnown}
+			<!-- A moment: your rooms go above what's below, which would jump down when they come in. -->
+		{:else if onThisPhone}
 			<!-- On the phone itself: host here, see your rooms, find rooms nearby. -->
 			<section class="flex flex-col gap-3 rounded-xl bg-surface p-5 ring-1 ring-line">
 				<h2 class="text-lg font-bold">Host a room on this phone</h2>
@@ -727,7 +747,7 @@
 				{/if}
 			</section>
 
-			{@render roomList('Your rooms on this phone')}
+			{#if wide.current}{@render myRoomList()}{/if}
 			{@render elsewhereList()}
 		{:else if onThisComputer}
 			<!-- The desktop app offline: this computer's own page, with a solo room of its own. -->
@@ -744,7 +764,7 @@
 					{tryingServer ? 'Trying your server…' : 'Try your server again'}
 				</button>
 			</section>
-			{@render roomList('Your rooms on this computer')}
+			{#if wide.current}{@render myRoomList()}{/if}
 		{:else if host}
 			<div class="flex flex-col gap-6 {host.canCreateRooms ? 'lg:grid lg:grid-cols-2' : ''}">
 				<form class="flex flex-col gap-3 rounded-xl bg-surface p-5 ring-1 ring-line" onsubmit={join}>
@@ -813,7 +833,7 @@
 				{/if}
 			</div>
 
-			{@render roomList('Your rooms')}
+			{#if wide.current}{@render myRoomList()}{/if}
 			{@render elsewhereList()}
 		{/if}
 
