@@ -669,10 +669,10 @@
 		{/if}
 	</div>
 
-	<!-- Phones: the tabs at the bottom; tapping one slides it up over the player. -->
+	<!-- Phones: the tabs at the bottom, edge to edge, a card that fades into the player; tapping one slides it up over the player. -->
 	<!-- Swipe them up to open, like YTM (a tap works too). -->
 	<div
-		class="shrink-0 lg:hidden mx-2 mb-2 touch-none rounded-2xl bg-white/10"
+		class="shrink-0 lg:hidden touch-none rounded-t-[20px] border-t border-white/10 bg-gradient-to-b from-white/10 to-transparent to-85%"
 		role="presentation"
 		bind:this={tabsBox}
 		ontouchstart={(e) => (tabsSwipe = { y: e.touches[0].clientY, x: e.touches[0].clientX, from: null, t: e.timeStamp, v: 0 })}
@@ -680,6 +680,8 @@
 		ontouchend={tabsEnd}
 		ontouchcancel={tabsEnd}
 	>
+		<!-- A handle: it's a sheet you pull up. -->
+		<div class="mx-auto mt-2 h-1 w-8 rounded-full bg-white/30"></div>
 		<!-- What's next, always in view: Up next is what this app is about. -->
 		<NextPeek {room} onOpen={() => pickTab('queue')} />
 		{@render tabs(true)}
