@@ -145,24 +145,27 @@
 </script>
 
 {#if row}
-<div class="mt-3 flex flex-wrap gap-2">
+<div class="mt-3 flex flex-wrap gap-x-2 gap-y-3">
 	{#if room.can('play_now')}
-		<button class="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40" disabled={!songs?.length} onclick={() => playNow()}>
+		<button class="hit flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40" disabled={!songs?.length} onclick={() => playNow()}>
 			<Icon name="play" size={18} /> Play
+		</button>
+		<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={() => shufflePlay()}>
+			<Icon name="shuffle" size={18} /> Shuffle
 		</button>
 	{/if}
 	{#if room.can('add_songs')}
-		<button class="flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={() => addAll('next')}>
+		<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={() => addAll('next')}>
 			<Icon name="playNext" size={18} /> Play next
 		</button>
 		{#if !toAutoplay || !room.can('autoplay_from_here')}
-			<button class="flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={() => addAll('end')}>
+			<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={() => addAll('end')}>
 				<Icon name="playlistAdd" size={18} /> Add to queue
 			</button>
 		{/if}
 	{/if}
 	{#if toAutoplay && room.can('autoplay_from_here')}
-		<button class="flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={addToAutoplay}>
+		<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={addToAutoplay}>
 			<Icon name="autoplay" size={18} /> Add to autoplay
 		</button>
 	{/if}
