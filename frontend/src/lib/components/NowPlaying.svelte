@@ -158,6 +158,13 @@
 	const rating = $derived(likes.rating(song?.id));
 	/** Phones: Up next / Related slid up over the player. */
 	let sheet = $state(false);
+	/** What's in it comes after the sheet itself is on the screen: a press shouldn't wait for a whole list of songs. */
+	let filled = $state(false);
+	$effect(() => {
+		if (!sheet) return;
+		let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => (filled = true))));
+		return () => (cancelAnimationFrame(frame), (filled = false));
+	});
 	let tabsSwipe: { x: number; y: number } | null = null;
 	let showOutputs = $state(false);
 
@@ -643,7 +650,7 @@
 				</div>
 			{/if}
 			{@render tabs()}
-			<div class="min-h-0 flex-1">{@render tabContent()}</div>
+			<div class="min-h-0 flex-1">{#if filled}{@render tabContent()}{/if}</div>
 		</div>
 	{/if}
 
