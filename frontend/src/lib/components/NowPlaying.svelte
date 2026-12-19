@@ -16,7 +16,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { settings } from '../settings.svelte';
-	import { skipBySwipe, SKIP_SWIPE_PX } from '../songActions';
+	import { skipBySwipe, SKIP_SWIPE_PX, startRadio } from '../songActions';
 	import { getLyrics, prefetch } from '../api';
 	import { images } from '../images.svelte';
 	import { likes } from '../likes.svelte';
@@ -573,16 +573,24 @@
 							<RepeatButton {room} size={26} class="p-[11px]" />
 						{/if}
 					</div>
-					{#if shows(room, 'playingOn')}
-						<button
-							class="flex items-center justify-center gap-2 self-center rounded-full text-sm h-12 px-4 text-white"
-							onclick={() => (showOutputs = true)}
-							use:hold={holds('playOn') ? () => void playOnLast(room, onToast).then((done) => done || (showOutputs = true)) : null}
-						>
-							<Icon name={player.enabled ? 'headphones' : 'cast'} size={18} />
-							{playingOn ? `Playing on ${playingOn}` : 'Not playing here. Tap to listen'}
-						</button>
-					{/if}
+					<div class="flex items-center justify-center gap-2">
+						{#if shows(room, 'playingOn')}
+							<button
+								class="flex h-12 min-w-0 items-center justify-center gap-2 rounded-full px-4 text-sm text-white"
+								onclick={() => (showOutputs = true)}
+								use:hold={holds('playOn') ? () => void playOnLast(room, onToast).then((done) => done || (showOutputs = true)) : null}
+							>
+								<Icon name={player.enabled ? 'headphones' : 'cast'} size={18} class="shrink-0" />
+								<span class="truncate">{playingOn ? `Playing on ${playingOn}` : 'Not playing here. Tap to listen'}</span>
+							</button>
+						{/if}
+						{#if !song.podcast && room.can('start_radio')}
+							<button class="flex h-12 shrink-0 items-center justify-center gap-2 rounded-full px-4 text-sm text-white" aria-label="Start radio" title="Start radio: songs like this one" onclick={() => void startRadio(room, song, onToast)}>
+								<Icon name="radio" size={18} />
+								Radio
+							</button>
+						{/if}
+					</div>
 				</div>
 			{:else}
 				<p class="text-muted">Nothing playing. Search for a song to start the music.</p>
