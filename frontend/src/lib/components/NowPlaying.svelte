@@ -6,6 +6,7 @@
 	// over it. Swipe down (or the chevron, or Back) closes it. Desktop: above the player bar,
 	// which keeps the controls and the song; the art on the left, Up next and Related on the right.
 	import { hold } from '../hold';
+	import NextPeek from './NextPeek.svelte';
 	import { toggleDislike } from '../dislike';
 	import LikeButton from './LikeButton.svelte';
 	import { playOnLast } from '../playOn';
@@ -307,7 +308,7 @@
 	<div class="flex shrink-0 {bottom ? 'pb-2' : 'border-b border-white/10'}" role="tablist">
 		{#each TABS as [value, label] (value)}
 			<button
-				class="flex-1 {bottom ? 'py-5' : 'py-4'} text-sm font-medium tracking-wide uppercase {tab === value && (sheet || wide.current) ? 'border-b-2 border-white text-white' : 'text-muted'}"
+				class="flex-1 py-4 text-sm font-bold {tab === value && (sheet || wide.current) ? 'border-b-2 border-white text-white' : 'text-muted'}"
 				role="tab"
 				aria-selected={tab === value}
 				onclick={() => pickTab(value)}>{label}</button
@@ -370,7 +371,7 @@
 		<button class="tap rounded-full p-2 hover:bg-white/10" aria-label="Close the player" onclick={onClose}>
 			<Icon name="collapse" size={28} />
 		</button>
-		<div class="min-w-0 flex-1 truncate text-center text-sm text-muted lg:hidden">{shows(room, 'roomName') ? room.state?.room.name : ''}</div>
+		<div class="min-w-0 flex-1 truncate text-center text-sm text-white lg:hidden">{shows(room, 'roomName') ? room.state?.room.name : ''}</div>
 		{#if sleepTimer.active}
 			<!-- While the sleep timer runs: how long is left (it opens the timer). -->
 			<button class="flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-sm hover:bg-white/20 lg:ml-auto" aria-label="Sleep timer" onclick={onSleepTimer}>
@@ -379,7 +380,8 @@
 			</button>
 		{/if}
 		<div class="ml-auto flex items-center lg:hidden">
-			{#if shows(room, 'cast')}
+			{#if shows(room, 'cast') && !shows(room, 'playingOn')}
+				<!-- "Playing on" under the controls does the same, closer to the thumb. -->
 				<button
 					class="tap rounded-full p-2 hover:bg-white/10 {activeOutputs.length ? 'text-accent' : ''}"
 					aria-label="Play on"
@@ -404,7 +406,7 @@
 	>
 		<!-- The song: everything on phones, only the art on desktop (the player bar has the rest, like YTM). -->
 		<div
-			class="flex min-h-0 min-w-0 flex-1 touch-pan-x flex-col items-center justify-center gap-5 px-6 pb-2 max-[360px]:px-3"
+			class="flex min-h-0 min-w-0 flex-1 touch-pan-x flex-col items-center justify-center pb-2 gap-5 px-4"
 			role="presentation"
 			ontouchstart={onTouchStart}
 			ontouchmove={onTouchMove}
@@ -441,7 +443,7 @@
 						{/key}
 					</button>
 				{:else}
-					<div bind:this={artBox} class="relative size-[min(100cqw,100cqh,36rem)] overflow-hidden rounded-lg shadow-2xl">
+					<div bind:this={artBox} class="relative overflow-hidden size-[min(100cqw,100cqh,36rem)] rounded-lg shadow-2xl">
 						<Art {song} size={1200} class="h-full w-full rounded-lg" />
 						<!-- Double tap: how far it went, on the side tapped (like YouTube). -->
 						{#key seekTaps}
@@ -500,7 +502,7 @@
 						{#if youtube.account && isYoutubeSong(song.id)}
 							{@const shown = song}
 							<!-- Held: Dislike (and leave it out of radios). -->
-							<LikeButton {room} song={shown} {onToast} size={26} class="shrink-0 rounded-full p-2.5 hover:bg-white/10 disabled:opacity-40" />
+							<LikeButton {room} song={shown} {onToast} size={26} class="shrink-0 rounded-full p-[11px] hover:bg-white/10 disabled:opacity-40" />
 							<!-- Settings → Player: dimmed, or hidden (the default: hold thumbs up). -->
 							{#if images.dislikeButton !== 'hidden'}
 								<button
@@ -513,7 +515,7 @@
 									<Icon name={rating === 'dislike' ? 'disliked' : 'dislike'} size={26} />
 								</button>
 							{/if}
-							<button class="shrink-0 rounded-full p-2.5 hover:bg-white/10" aria-label="Save to playlist" onclick={() => onSave(shown)}>
+							<button class="shrink-0 rounded-full p-[11px] hover:bg-white/10" aria-label="Save to playlist" onclick={() => onSave(shown)}>
 								<Icon name="save" size={26} />
 							</button>
 						{/if}
@@ -526,7 +528,7 @@
 					<div class="flex items-center justify-between">
 						{#if !song.podcast}
 							<!-- Like YTM: shuffle and repeat on either side of the controls. -->
-							<ShuffleButton {room} {onToast} size={26} class="p-2" />
+							<ShuffleButton {room} {onToast} size={26} class="p-[11px]" />
 						{:else}
 							<!-- Episodes: the speed instead. -->
 							<SpeedButton {room} {onToast} up />
@@ -551,13 +553,14 @@
 						{/if}
 						<NextButton {room} size={36} class="p-2" />
 						{#if !song.podcast}
-							<RepeatButton {room} size={26} class="p-2" />
+							<RepeatButton {room} size={26} class="p-[11px]" />
 						{/if}
 					</div>
 					{#if shows(room, 'playingOn')}
 						<button
-							class="flex items-center justify-center gap-2 self-center rounded-full px-3 py-1.5 text-sm {playingOn ? 'text-accent' : 'bg-white/10 text-white'}"
+							class="flex items-center justify-center gap-2 self-center rounded-full text-sm h-12 px-4 text-white"
 							onclick={() => (showOutputs = true)}
+							use:hold={holds('playOn') ? () => void playOnLast(room, onToast).then((done) => done || (showOutputs = true)) : null}
 						>
 							<Icon name={player.enabled ? 'headphones' : 'cast'} size={18} />
 							{playingOn ? `Playing on ${playingOn}` : 'Not playing here. Tap to listen'}
@@ -581,7 +584,7 @@
 	<!-- Phones: the tabs at the bottom; tapping one slides it up over the player. -->
 	<!-- Swipe them up to open, like YTM (a tap works too). -->
 	<div
-		class="shrink-0 touch-none lg:hidden"
+		class="shrink-0 lg:hidden mx-2 mb-2 touch-none rounded-2xl bg-white/10"
 		role="presentation"
 		ontouchstart={(e) => (tabsSwipe = { y: e.touches[0].clientY, x: e.touches[0].clientX })}
 		ontouchmove={(e) => {
@@ -600,6 +603,8 @@
 		}}
 		ontouchend={() => (tabsSwipe = null)}
 	>
+		<!-- What's next, always in view: Up next is what this app is about. -->
+		<NextPeek {room} onOpen={() => pickTab('queue')} />
 		{@render tabs(true)}
 	</div>
 	{#if sheet && !wide.current}
@@ -613,7 +618,7 @@
 			ontouchend={sheetTouchEnd}
 			ontouchcancel={sheetTouchEnd}
 		>
-			<button class="flex shrink-0 justify-center pt-2" aria-label="Close" onclick={() => (sheet = false)}>
+			<button class="flex shrink-0 justify-center hit h-6 items-center" aria-label="Close" onclick={() => (sheet = false)}>
 				<span class="h-1 w-10 rounded-full bg-white/30"></span>
 			</button>
 			<!-- Like YTM: the song playing stays in reach above the tabs (Settings → Player can leave it out). -->
