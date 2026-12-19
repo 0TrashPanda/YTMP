@@ -4,6 +4,7 @@ import dev.trashpanda.ytmp.host.AccountTokens
 import dev.trashpanda.ytmp.host.ApiException
 import dev.trashpanda.ytmp.host.bearerToken
 import dev.trashpanda.ytmp.host.normalizeOrigin
+import dev.trashpanda.ytmp.core.GraphLinks
 import dev.trashpanda.ytmp.protocol.AccountInfo
 import dev.trashpanda.ytmp.protocol.MyPhone
 import kotlinx.coroutines.flow.first
@@ -283,10 +284,15 @@ class AccountService(
         // A phone's copy of the whole graph as the account sees it (radios without this server).
         get("/auth/graph") {
             val claims = call.ownToken() ?: throw notLoggedIn()
-            // ?known= its copy's version: 304 while that's still about the same.
+            // ?known= its copy's version: 304 while that's still about the same. ?radios=1: it works out the radios' links itself.
             val full = io { graphFull(claims.sub, personal = mayReadHistory(claims), known = call.request.queryParameters["known"]) }
             // Tens of MB: streamed (and gzipped), not one string Netty may cut off partway.
-            if (full == null) call.respond(HttpStatusCode.NotModified) else call.respondJsonStream(GraphFull.serializer(), full)
+            when {
+                full == null -> call.respond(HttpStatusCode.NotModified)
+                call.request.queryParameters["radios"] == "1" -> call.respondJsonStream(GraphFull.serializer(), full)
+                // An older app: it knows links only.
+                else -> call.respondJsonStream(GraphFull.serializer(), io { full.copy(edges = GraphLinks(full).all(), radios = emptyList(), order = emptyList()) })
+            }
         }
 
         // A phone's radio crawl: the songs its owner played in the last ?days= (most played first).

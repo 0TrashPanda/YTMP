@@ -70,6 +70,7 @@ class DesktopAccount(private val file: File, private val http: HttpClient) {
                 header(HttpHeaders.Authorization, "Bearer ${me.token}")
                 // Tens of MB of JSON: gzipped, and read while it comes in (not into one string first).
                 header(HttpHeaders.AcceptEncoding, "gzip")
+                parameter("radios", "1")
                 known?.let { parameter("known", it) }
                 timeout { requestTimeoutMillis = 300_000; socketTimeoutMillis = 120_000 }
             }.execute { response ->

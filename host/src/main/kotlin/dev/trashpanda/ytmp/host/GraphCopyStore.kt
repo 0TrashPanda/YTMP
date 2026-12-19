@@ -2,11 +2,11 @@ package dev.trashpanda.ytmp.host
 
 import dev.trashpanda.ytmp.core.GraphGroups
 import dev.trashpanda.ytmp.core.GraphRank
+import dev.trashpanda.ytmp.core.GraphLinks
 import dev.trashpanda.ytmp.core.SongMatch
 import dev.trashpanda.ytmp.protocol.EdgeKind
 import dev.trashpanda.ytmp.protocol.GraphEdge
 import dev.trashpanda.ytmp.protocol.GraphFull
-import dev.trashpanda.ytmp.protocol.GraphRows
 import dev.trashpanda.ytmp.protocol.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -73,37 +73,18 @@ class GraphCopyStore(
 
     /** The copy, ready to rank: links by song (both ways round), songs by version and by key. */
     private class Index(val graph: GraphFull, val madeAt: Long) {
-        private val rows = GraphRows.of(graph.edges)
+        private val links = GraphLinks(graph)
+        val count get() = links.count
 
-        /** The links of node n are [links] from [first] (n) up to [first] (n + 1): numbers, not a list per song (a big graph filled the desktop host). */
-        private val first = IntArray(graph.nodes.size + 1)
-        private val links: IntArray
-
-        init {
-            fun eachEnd(row: Int, end: (Int) -> Unit) {
-                val from = rows.value(row, 0).toInt()
-                val to = rows.value(row, 1).toInt()
-                // A kind or song this version doesn't know: left out.
-                if (from !in graph.nodes.indices || to !in graph.nodes.indices || rows.value(row, 2).toInt() !in EdgeKind.entries.indices) return
-                end(from)
-                if (to != from) end(to)
-            }
-            for (row in rows.indices) eachEnd(row) { first[it + 1]++ }
-            for (n in graph.nodes.indices) first[n + 1] += first[n]
-            links = IntArray(first.last())
-            val next = first.copyOf()
-            for (row in rows.indices) eachEnd(row) { links[next[it]++] = row }
-        }
-
-        private fun edge(row: Int): GraphEdge {
-            fun n(column: Int) = rows.value(row, column).toInt()
-            return GraphEdge(n(0).toString(), n(1).toString(), EdgeKind.entries[n(2)], n(3), n(4), n(5), n(6), n(7).takeIf { it >= 0 }, n(8), rows.value(row, 9), n(10) == 1)
+        private fun edge(row: LongArray): GraphEdge {
+            fun n(column: Int) = row[column].toInt()
+            return GraphEdge(n(0).toString(), n(1).toString(), EdgeKind.entries[n(2)], n(3), n(4), n(5), n(6), n(7).takeIf { it >= 0 }, n(8), row[9], n(10) == 1)
         }
 
         /** The links of [node], both ways round. */
         fun around(node: String): List<GraphEdge> {
             val n = node.toIntOrNull()?.takeIf { it in graph.nodes.indices } ?: return emptyList()
-            return (first[n] until first[n + 1]).map { edge(links[it]) }
+            return links.of(n).map(::edge)
         }
 
         private val bySource: Map<String, Int> = HashMap<String, Int>().also { m -> graph.nodes.forEachIndexed { i, n -> for (id in n.sources) m[id] = i } }
@@ -114,11 +95,11 @@ class GraphCopyStore(
             val n = graph.nodes.size
             if (graph.groups.size == n) return@lazy graph.groups.withIndex().filter { it.value >= 0 }.associate { it.index.toString() to it.value }
             // Each link once: by its first song.
-            val known = (0 until n).flatMap { node -> (first[node] until first[node + 1]).map { links[it] }.filter { rows.value(it, 0).toInt() == node } }.toIntArray()
+            val known = (0 until n).flatMap { node -> links.of(node, both = false) }
             val group = GraphGroups.find(
                 n,
-                IntArray(known.size) { rows.value(known[it], 0).toInt() },
-                IntArray(known.size) { rows.value(known[it], 1).toInt() },
+                IntArray(known.size) { known[it][0].toInt() },
+                IntArray(known.size) { known[it][1].toInt() },
                 DoubleArray(known.size) { GraphRank.weight(edge(known[it]), graph.use, graph.tuning, graph.now) },
             )
             (0 until n).associate { it.toString() to group[it] }
@@ -167,7 +148,7 @@ class GraphCopyStore(
 
     fun status(): GraphCopyStatus {
         val i = if (enabled) index() else null
-        return GraphCopyStatus(enabled, i?.madeAt ?: 0, i?.graph?.nodes?.size ?: 0, i?.graph?.edges?.size ?: 0, if (file.isFile) file.length() else 0)
+        return GraphCopyStatus(enabled, i?.madeAt ?: 0, i?.graph?.nodes?.size ?: 0, i?.count ?: 0, if (file.isFile) file.length() else 0)
     }
 
     /** Keep a copy, or not (off: the copy is deleted). */
@@ -264,11 +245,12 @@ class GraphCopyStore(
             temp.delete()
             return false
         }
-        index = Index(graph, saved.madeAt)
+        val made = Index(graph, saved.madeAt)
+        index = made
         loaded = true
         mine = 0 to emptyMap()
         if (answer == GraphCopyAnswer.Unchanged) log.info("Copy of the song graph: still the same")
-        else log.info("Copy of the song graph: {} songs, {} links, {} KB", graph.nodes.size, graph.edges.size, file.length() / 1024)
+        else log.info("Copy of the song graph: {} songs, {} links, {} KB", graph.nodes.size, made.count, file.length() / 1024)
         return true
     }
 

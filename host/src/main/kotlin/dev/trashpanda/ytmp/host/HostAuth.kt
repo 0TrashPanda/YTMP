@@ -200,8 +200,8 @@ class TrustedAuthServers(
         val (claims, server) = ownerOf(token) ?: return@withContext null
         val url = server.url ?: return@withContext null
         runCatching {
-            val ask = known?.let { "?known=${java.net.URLEncoder.encode(it, Charsets.UTF_8)}" }.orEmpty()
-            val connection = URI("${url.trimEnd('/')}/api/auth/graph$ask").toURL().openConnection() as HttpURLConnection
+            val ask = known?.let { "&known=${java.net.URLEncoder.encode(it, Charsets.UTF_8)}" }.orEmpty()
+            val connection = URI("${url.trimEnd('/')}/api/auth/graph?radios=1$ask").toURL().openConnection() as HttpURLConnection
             connection.connectTimeout = 10_000
             connection.readTimeout = 120_000
             connection.setRequestProperty("Authorization", "Bearer $token")

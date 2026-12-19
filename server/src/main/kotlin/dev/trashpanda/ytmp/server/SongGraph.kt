@@ -1,7 +1,9 @@
 package dev.trashpanda.ytmp.server
 
 import dev.trashpanda.ytmp.core.GraphGroups
+import dev.trashpanda.ytmp.core.GraphLinks
 import dev.trashpanda.ytmp.core.GraphRank
+import dev.trashpanda.ytmp.core.RadioLinks
 import dev.trashpanda.ytmp.core.SongMatch
 import dev.trashpanda.ytmp.protocol.EdgeKind
 import dev.trashpanda.ytmp.protocol.GraphBuildStatus
@@ -9,6 +11,7 @@ import dev.trashpanda.ytmp.protocol.GraphEdge
 import dev.trashpanda.ytmp.protocol.GraphFull
 import dev.trashpanda.ytmp.protocol.GraphRows
 import dev.trashpanda.ytmp.protocol.GraphFullNode
+import dev.trashpanda.ytmp.protocol.GraphFullRadio
 import dev.trashpanda.ytmp.protocol.GraphMap
 import dev.trashpanda.ytmp.protocol.GraphMapGroup
 import dev.trashpanda.ytmp.protocol.GraphMapNode
@@ -209,7 +212,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** Before building them again: all links go, but those from radios from before they were kept, that none of [radios] made since. */
-    private fun forgetLinks(c: Connection, radios: KeptRadios) {
+    private fun forgetLinks(c: Connection, radios: RadioLinks) {
         val kinds = kinds(c)
         c.createStatement().use { s ->
             s.executeUpdate("DELETE FROM song_edges WHERE kind NOT IN (${kinds.numbers { it.scope == YTM || it.scope == YTM_ACCOUNT }}) OR seen > 0")
@@ -225,7 +228,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      * radio also puts the two songs together, or they were heard soon after each other twice: a
      * one-off from metal to lo-fi rarely is. This does it for all of them.
      */
-    private fun confirmAll(c: Connection, radios: KeptRadios) {
+    private fun confirmAll(c: Connection, radios: RadioLinks) {
         val kinds = kinds(c)
         c.createStatement().use { s ->
             for ((imported, kind) in kinds) if (kind.scope == IMPORTED) s.executeUpdate(confirmSql(kinds, kind.account, "kind = $imported", "song_edges.from_song", "song_edges.to_song"))
@@ -322,7 +325,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                             it.executeUpdate()
                         }
                         // Its links are worked out from the radio when asked for (KeptRadios).
-                        confirmTogether(c, KeptRadios.pairs(seed ?: 0, music.map { nodeOf(c, it.id) ?: 0 }))
+                        confirmTogether(c, RadioLinks.pairs(RadioLinks.Radio(seed ?: -1, accountId.orEmpty(), now, IntArray(music.size) { nodeOf(c, music[it].id) ?: -1 })))
                     }
                 }
             }.onFailure { log.warn("Couldn't learn from a radio: {}", it.message) }
@@ -380,6 +383,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     /**
      * The whole graph as [accountId] sees it (their own links, everyone's, YouTube Music's), for a
      * phone's copy ([GraphFull]): every song with its versions, title-and-artist key and length.
+     * With YouTube Music's radios rather than the links they make ([GraphLinks] adds those).
      */
     fun full(accountId: String?, use: HistoryRadio, tuning: GraphTuning): GraphFull = synchronized(copies) {
         // One at a time, and asked again soon it's the same one: making it takes seconds and a lot of memory.
@@ -406,12 +410,20 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     private fun full(c: Connection, accountId: String?, use: HistoryRadio, tuning: GraphTuning, groupOf: Map<Int, Int>): GraphFull {
-        val edges = edges(c, null, accountId, use, both = false)
+        val edges = edges(c, null, accountId, use, both = false, radios = false)
+        val radios = radios(c).radios.filter { it.account.isEmpty() || it.account == accountId }
         val used = BitSet()
         for (e in edges) {
             used.set(e.from)
             used.set(e.to)
         }
+        for (r in radios) for ((a, b) in RadioLinks.pairs(r)) {
+            used.set(a)
+            used.set(b)
+        }
+        // The order links are in ([edges]).
+        if (!used.isEmpty) name(c, used.length() - 1)
+        val place = names.place
         val sources = HashMap<Int, MutableList<String>>()
         c.createStatement().use { s -> s.executeQuery("SELECT source_id, song FROM song_sources").use { rows -> while (rows.next()) if (used[rows.getInt(2)]) sources.getOrPut(rows.getInt(2)) { mutableListOf() } += rows.getString(1) } }
         val nodes = ArrayList<GraphFullNode>()
@@ -428,6 +440,9 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         }
         val kinds = EdgeKind.entries
         val groups = IntArray(nodes.size) { -1 }.also { g -> index.forEachIndexed { id, i -> if (i >= 0) g[i] = groupOf[id] ?: -1 } }
+        fun indexOf(song: Int) = if (song in index.indices) index[song] else -1
+        val order = IntArray(nodes.size)
+        index.indices.filter { index[it] >= 0 }.sortedBy { place[it] }.forEachIndexed { i, song -> order[index[song]] = i }
         return GraphFull(
             now = clock(),
             tuning = tuning,
@@ -435,6 +450,8 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             nodes = nodes,
             groups = groups.toList(),
             version = copyVersion(use, tuning),
+            radios = radios.map { r -> GraphFullRadio(indexOf(r.seed), r.account.isNotEmpty(), r.at, r.placed.map(::indexOf)) },
+            order = order.toList(),
             edges = GraphRows().also { rows ->
                 for (e in edges) {
                     val from = index[e.from]
@@ -1149,9 +1166,10 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
 
     /**
      * Edges from [nodes] (and, with [both], to them): the server's and YouTube Music's, and
-     * [account]'s own (their listening as far as [use] allows, and their account's radios).
+     * [account]'s own (their listening as far as [use] allows, and their account's radios). Without
+     * [radios]: not the links the kept radios make.
      */
-    private fun edges(c: Connection, nodes: List<Int>?, account: String?, use: HistoryRadio, both: Boolean): List<StoredEdge> {
+    private fun edges(c: Connection, nodes: List<Int>?, account: String?, use: HistoryRadio, both: Boolean, radios: Boolean = true): List<StoredEdge> {
         // Null: all of them (the phone's copy).
         if (nodes != null && nodes.isEmpty()) return emptyList()
         val out = ArrayList<StoredEdge>()
@@ -1162,7 +1180,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             PERSONAL, PERSONAL_NEAR, IMPORTED_NEAR -> kind.account == account && use != HistoryRadio.OFF
             else -> kind.account.isEmpty() || kind.account == account
         }
-        eachLink(c, nodes, both, listOfNotNull("", account), ::wanted) { e, whose ->
+        eachLink(c, nodes, both, if (radios) listOfNotNull("", account) else emptyList(), ::wanted) { e, whose ->
             if (e.scope != IMPORTED || (account != null && use != HistoryRadio.OFF && whose == account)) out += e
             if (e.scope == IMPORTED) everyoneImported.merge(name(c, e.from) to name(c, e.to), e.copy(scope = SERVER_IMPORTED)) { a, b ->
                 a.copy(solo = a.solo + b.solo, skips = a.skips + b.skips, updatedAt = max(a.updatedAt, b.updatedAt), confirmed = a.confirmed || b.confirmed)
@@ -1229,7 +1247,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     /** The radios kept, as they were last read: read again (or only the new ones) when there are others. */
     @Volatile private var keptRadios: KeptRadios? = null
 
-    private fun radios(c: Connection): KeptRadios = KeptRadios.read(c, keptRadios).also { keptRadios = it }
+    private fun radios(c: Connection): RadioLinks = KeptRadios.read(c, keptRadios).also { keptRadios = it }.links
 
     /** A song for each of [nodes], in order: from the [prefer]red source (`ytm`, `local`, …) when there is one, else YouTube Music's. */
     private fun songs(c: Connection, nodes: List<Int>, prefer: String): List<Song> {
@@ -1306,8 +1324,6 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         private const val RADIO_RELEARN_MS = 6 * 3_600_000L
         /** A YouTube Music radio's first this many songs are kept (all it sends at once). */
         const val MAX_RADIO_SONGS = 50
-        /** In a radio, each song goes with this many after it. */
-        const val NEAR_WINDOW = 3
         /** In listening, a song goes with the ones up to this many songs after it ("soon after": 2 and 3). */
         const val NEAR_LISTEN = 3
         // The progress bar: how much of a rebuild reading the plays and saving the links take.

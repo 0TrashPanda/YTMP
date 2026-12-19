@@ -4,6 +4,7 @@ import dev.trashpanda.ytmp.host.GraphCopyAnswer
 import dev.trashpanda.ytmp.host.GraphCopyStore
 import dev.trashpanda.ytmp.host.decodeJsonStream
 import dev.trashpanda.ytmp.protocol.ArtistRef
+import dev.trashpanda.ytmp.core.GraphLinks
 import dev.trashpanda.ytmp.protocol.GraphFull
 import dev.trashpanda.ytmp.protocol.GraphTuning
 import dev.trashpanda.ytmp.protocol.HistoryRadio
@@ -42,6 +43,7 @@ fun main(args: Array<String>) {
         "time" -> Bench(file).use { it.times() }
         "time-rebuild" -> Bench(file).use { b -> Times("rebuild").let { t -> repeat(if (args.size > 2) 1 else 2) { t { b.graph.rebuild() } }; t.say() } }
         "time-copy" -> timeCopy(answer = file, File(args[2]))
+        "time-phone" -> Bench(file).use { it.timePhone(File(args[2])) }
         else -> error("Unknown part ${args[0]}")
     }
     // The graph's own thread and the database may still be there.
@@ -131,7 +133,7 @@ private class Bench(file: File) : AutoCloseable {
             val full = graph.full(account, HistoryRadio.ALL, GraphTuning())
             val names = full.nodes.map { it.sources.min() }
             full.nodes.forEachIndexed { i, n -> groupLines.add("$account|${names[i]}|${n.sources.sorted()}|${n.key}|${n.durationMs}|${if (groups) full.groups[i] else 0}") }
-            for (e in full.edges) links.add("$account|${names[e[0].toInt()]}|${names[e[1].toInt()]}|${e.subList(2, e.size)}")
+            for (e in GraphLinks(full).all()) links.add("$account|${names[e[0].toInt()]}|${names[e[1].toInt()]}|${e.subList(2, e.size)}")
         }
         say("$name: links", links)
         say("$name: groups", groupLines)
@@ -222,6 +224,15 @@ private class Bench(file: File) : AutoCloseable {
                     for (seed in phone.take(100).map { it.id } + seeds.take(100)) w.write("copy $name $seed: ${store.similar(seed).map { it.id }}\n")
                 }
             }
+        }
+    }
+
+    /** A radio from the copy [copyFile] on a phone with many songs: what it takes once the copy is read. */
+    fun timePhone(copyFile: File) {
+        val store = copyStore(copyFile, songs.shuffled(Random(21)).take(4_000), null)
+        runBlocking {
+            for (seed in seeds.take(50)) store.similar(seed)
+            Times("phone radio").let { t -> for (seed in seeds) t { runBlocking { store.similar(seed) } }; t.say() }
         }
     }
 

@@ -5,6 +5,7 @@ import dev.trashpanda.ytmp.protocol.ArtistRef
 import dev.trashpanda.ytmp.protocol.EdgeKind
 import dev.trashpanda.ytmp.protocol.GraphFull
 import dev.trashpanda.ytmp.protocol.GraphFullNode
+import dev.trashpanda.ytmp.protocol.GraphFullRadio
 import dev.trashpanda.ytmp.protocol.GraphRows
 import dev.trashpanda.ytmp.protocol.GraphTuning
 import dev.trashpanda.ytmp.protocol.HistoryRadio
@@ -141,7 +142,7 @@ class GraphCopyStoreTest {
     @Test
     fun `numbers of any size survive the copy's file`() {
         val odd = listOf(listOf(2L, 1L, 7, 0, 127, 128, 300, -1, Int.MAX_VALUE.toLong(), 0, 1), listOf(0L, 65_536L, 99, 1, 2, 3, 4, 5, 6, -5, 0), listOf(1L, -1L, 0, 0, 0, 0, 0, 0, 0, Long.MAX_VALUE, 0))
-        val odder = graph.copy(nodes = listOf(GraphFullNode(listOf("ytm:é", "local:夜"), "", -1), GraphFullNode(emptyList(), "x".repeat(700), Long.MAX_VALUE)), edges = odd)
+        val odder = graph.copy(nodes = listOf(GraphFullNode(listOf("ytm:é", "local:夜"), "", -1), GraphFullNode(emptyList(), "x".repeat(700), Long.MAX_VALUE)), edges = odd, radios = listOf(GraphFullRadio(-1, true, 5, listOf(1, -1, 70_000)), GraphFullRadio(0, false, 3, emptyList())), order = listOf(1, 0))
         val bytes = java.io.ByteArrayOutputStream().also { GraphCopyFile.write(GraphCopyFile.Saved(7, odder), it) }.toByteArray()
         assertEquals(odder, GraphCopyFile.read(bytes.inputStream().buffered()).graph)
     }

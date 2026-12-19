@@ -2,6 +2,7 @@ package dev.trashpanda.ytmp.host
 
 import dev.trashpanda.ytmp.protocol.GraphFull
 import dev.trashpanda.ytmp.protocol.GraphFullNode
+import dev.trashpanda.ytmp.protocol.GraphFullRadio
 import dev.trashpanda.ytmp.protocol.GraphRows
 import dev.trashpanda.ytmp.protocol.ProtocolJson
 import kotlinx.serialization.Serializable
@@ -17,7 +18,7 @@ import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
 
 /**
- * A copy of the song graph in a seventh of the space of its JSON: [MAGIC], then compressed, column
+ * A copy of the song graph in a fraction of the space of its JSON: [MAGIC], then compressed, column
  * after column (all first songs, all second songs, …), because numbers that mean the same compress
  * well together. Numbers are 7 bits a byte, small ones first. What isn't a song or a link is JSON, so new
  * settings need nothing here. Songs and links keep their order: radios with equal songs depend on it.
@@ -37,7 +38,7 @@ internal object GraphCopyFile {
         try {
             val to = Writer(DeflaterOutputStream(out, deflater, BUFFER))
             to.number(saved.madeAt)
-            to.text(ProtocolJson.encodeToString(GraphFull.serializer(), graph.copy(nodes = emptyList(), edges = emptyList(), groups = emptyList())))
+            to.text(ProtocolJson.encodeToString(GraphFull.serializer(), graph.copy(nodes = emptyList(), edges = emptyList(), groups = emptyList(), radios = emptyList(), order = emptyList())))
             val nodes = graph.nodes
             to.number(nodes.size.toLong())
             for (n in nodes) to.number(n.sources.size.toLong())
@@ -47,11 +48,20 @@ internal object GraphCopyFile {
             to.number(graph.groups.size.toLong())
             for (g in graph.groups) to.signed(g.toLong())
 
+            val radios = graph.radios
+            to.number(radios.size.toLong())
+            for (r in radios) to.signed(r.seed.toLong())
+            for (r in radios) to.byte(if (r.own) 1 else 0)
+            radios.forEachIndexed { i, r -> to.signed(r.at - if (i == 0) 0 else radios[i - 1].at) }
+            for (r in radios) to.number(r.songs.size.toLong())
+            to.songs(radios.flatMap { it.songs }.toIntArray())
+            to.number(graph.order.size.toLong())
+            to.songs(graph.order.toIntArray())
+
             val rows = GraphRows.of(graph.edges)
             to.number(rows.size.toLong())
             for (column in 0 until GraphRows.COLUMNS) when (column) {
-                // Any song: no pattern to find, so whole bytes, the same byte of all of them together.
-                GraphRows.TO -> for (shift in 0..24 step 8) for (row in rows.indices) to.byte((rows.value(row, column) shr shift).toInt())
+                GraphRows.TO -> to.songs(IntArray(rows.size) { rows.value(it, column).toInt() })
                 // Many links are from the same moment (a radio): which one of the moments.
                 GraphRows.UPDATED_AT -> {
                     val times = LongArray(rows.size) { rows.value(it, column) }.apply { sort() }
@@ -92,9 +102,18 @@ internal object GraphCopyFile {
         val keys = List(sources.size) { from.text() }
         val nodes = List(sources.size) { GraphFullNode(ids[it], keys[it], from.signed()) }
         val groups = List(from.count()) { from.signed().toInt() }
+        val seeds = IntArray(from.count()) { from.signed().toInt() }
+        val own = BooleanArray(seeds.size) { from.byte() == 1 }
+        val at = LongArray(seeds.size)
+        for (i in at.indices) at[i] = from.signed() + if (i == 0) 0 else at[i - 1]
+        val sizes = IntArray(seeds.size) { from.count() }
+        val placed = from.songs(sizes.sum()).asList()
+        var next = 0
+        val radios = List(seeds.size) { GraphFullRadio(seeds[it], own[it], at[it], placed.subList(next, next + sizes[it])).also { r -> next += r.songs.size } }
+        val order = from.songs(from.count()).asList()
         val rows = GraphRows(from.count())
         for (column in 0 until GraphRows.COLUMNS) when (column) {
-            GraphRows.TO -> for (shift in 0..24 step 8) for (row in rows.indices) rows.set(row, column, (rows.value(row, column).toInt() or (from.byte() shl shift)).toLong())
+            GraphRows.TO -> from.songs(rows.size).forEachIndexed { row, song -> rows.set(row, column, song.toLong()) }
             GraphRows.UPDATED_AT -> {
                 val times = LongArray(from.count())
                 for (i in times.indices) times[i] = from.signed() + if (i == 0) 0 else times[i - 1]
@@ -102,7 +121,7 @@ internal object GraphCopyFile {
             }
             else -> for (row in rows.indices) rows.set(row, column, from.signed())
         }
-        return Saved(madeAt, rest.copy(nodes = nodes, edges = rows, groups = groups))
+        return Saved(madeAt, rest.copy(nodes = nodes, edges = rows, groups = groups, radios = radios, order = order))
     }
 
     private class Writer(private val out: DeflaterOutputStream) {
@@ -124,6 +143,11 @@ internal object GraphCopyFile {
         }
 
         fun signed(value: Long) = number((value shl 1) xor (value shr 63))
+
+        /** Any songs: no pattern to find, so whole bytes, the same byte of all of them together. */
+        fun songs(all: IntArray) {
+            for (shift in 0..24 step 8) for (song in all) byte(song shr shift)
+        }
 
         fun text(value: String) {
             val bytes = value.toByteArray()
@@ -169,6 +193,8 @@ internal object GraphCopyFile {
         fun signed(): Long = number().let { (it ushr 1) xor -(it and 1) }
 
         fun count(): Int = number().toInt().also { if (it < 0) throw IOException("Not a count in the copy of the song graph") }
+
+        fun songs(count: Int) = IntArray(count).also { all -> for (shift in 0..24 step 8) for (i in all.indices) all[i] = all[i] or (byte() shl shift) }
 
         fun text(): String {
             val bytes = ByteArray(count())

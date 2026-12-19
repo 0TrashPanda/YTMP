@@ -142,7 +142,19 @@ data class GraphFull(
     val groups: List<Int> = emptyList(),
     /** What it's made from and how it's weighed: asked again with `?known=`, the server says when it's still the same (304). */
     val version: String = "",
+    /**
+     * Asked with `?radios=1`: YouTube Music's radios, instead of the links they make in [edges]
+     * (most of them; `core/GraphLinks` works them out).
+     */
+    val radios: List<GraphFullRadio> = emptyList(),
+    /** With [radios]: each song's place in the order links are in, by their first and then their second song. */
+    val order: List<Int> = emptyList(),
 )
+
+/** A radio of [GraphFull], made with the account ([own]) or without one: songs by their place in the list, -1 for one that isn't in it. */
+@Serializable
+@SerialName("GraphFullRadio")
+data class GraphFullRadio(val seed: Int, val own: Boolean, val at: Long, val songs: List<Int>)
 
 /** A song of [GraphFull]: its versions' IDs, and its title-and-artist key and length, to match songs that aren't one of them. */
 @Serializable

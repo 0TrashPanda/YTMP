@@ -1,5 +1,6 @@
 package dev.trashpanda.ytmp.server
 
+import dev.trashpanda.ytmp.core.GraphLinks
 import dev.trashpanda.ytmp.core.SongMatch
 import dev.trashpanda.ytmp.host.TakeoutSong
 import dev.trashpanda.ytmp.protocol.ArtistRef
@@ -275,6 +276,35 @@ class SongGraphTest {
         // Bert's own links aren't in Anna's copy; everyone's are.
         assertEquals(setOf(EdgeKind.SERVER), kinds("ytm:x", "ytm:y"))
         assertEquals(SongMatch.key(song("ytm:a")), full.nodes[ids.indexOf("ytm:a")].key)
+    }
+
+    @Test
+    fun `radios are in a phone's copy as they are, and make the links an older app gets`() {
+        listOf("a", "b").forEach { play("anna", song("ytm:$it")) }
+        // Twice, the second time with their account and a song in between: links add up per account.
+        graph.learnRadio("ytm:a", listOf("ytm:a", "ytm:b", "ytm:c").map(::song))
+        graph.learnRadio("ytm:b", listOf("ytm:a", "ytm:c").map(::song))
+        graph.learnRadio("ytm:a", listOf("ytm:d", "ytm:b").map(::song), accountId = "anna")
+        graph.learnRadio("ytm:a", listOf("ytm:x", "ytm:y").map(::song), accountId = "bert")
+        graph.awaitIdle()
+        val full = graph.full("anna", HistoryRadio.ALL, GraphTuning())
+        val ids = full.nodes.map { it.sources.single() }
+        assertEquals(setOf("ytm:a", "ytm:b", "ytm:c", "ytm:d"), ids.toSet())
+        assertEquals(3, full.radios.size)
+        assertTrue(full.edges.none { EdgeKind.entries[it[2].toInt()] in setOf(EdgeKind.YTM, EdgeKind.YTM_ACCOUNT, EdgeKind.RADIO_NEAR) })
+        // Kind, from, to, how often, best place, places added up.
+        val links = GraphLinks(full).all().filter { EdgeKind.entries[it[2].toInt()].name.let { k -> "YTM" in k || "RADIO" in k } }
+            .map { listOf(EdgeKind.entries[it[2].toInt()], ids[it[0].toInt()].last(), ids[it[1].toInt()].last(), it[6], it[7], it[8]) }
+        assertEquals(
+            setOf(
+                listOf(EdgeKind.YTM, 'a', 'b', 1L, 0L, 0L), listOf(EdgeKind.YTM, 'a', 'c', 1L, 1L, 1L), listOf(EdgeKind.RADIO_NEAR, 'b', 'c', 1L, 1L, 1L),
+                listOf(EdgeKind.YTM, 'b', 'a', 1L, 0L, 0L), listOf(EdgeKind.YTM, 'b', 'c', 1L, 1L, 1L), listOf(EdgeKind.RADIO_NEAR, 'a', 'c', 1L, 1L, 1L),
+                listOf(EdgeKind.YTM_ACCOUNT, 'a', 'd', 1L, 0L, 0L), listOf(EdgeKind.YTM_ACCOUNT, 'a', 'b', 1L, 1L, 1L), listOf(EdgeKind.RADIO_NEAR, 'd', 'b', 1L, 1L, 1L),
+            ),
+            links.toSet(),
+        )
+        assertEquals(links.size, links.toSet().size)
+        assertEquals(GraphLinks(full).all().size, GraphLinks(full).count)
     }
 
     @Test

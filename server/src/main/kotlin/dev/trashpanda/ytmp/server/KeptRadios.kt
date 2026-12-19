@@ -1,117 +1,23 @@
 package dev.trashpanda.ytmp.server
 
+import dev.trashpanda.ytmp.core.RadioLinks
 import dev.trashpanda.ytmp.protocol.ProtocolJson
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import java.sql.Connection
-import kotlin.math.max
-import kotlin.math.min
 
 /**
- * Every YouTube Music radio kept (`radio_fetches`), as songs' numbers: about 130 bytes a radio. The
- * links radios make (the start song to its songs, and songs close together) are worked out from
- * these when asked for. Stored, they took more space than everything learned from listening.
+ * Every YouTube Music radio kept (`radio_fetches`), as songs' numbers (about 130 bytes a radio):
+ * [links] works out the links they make. [ids]: the radios', in the same order.
  */
-internal class KeptRadios private constructor(private val indexed: Indexed, private val later: List<Radio>) {
-    /** [seed] and [placed] are songs' numbers (0: a song the graph doesn't know). */
-    private class Radio(val id: String, val seed: Int, val account: String, val at: Long, val placed: IntArray)
-
-    /** [radios], and in which of them each song is (also as the start song): song n's are [inRadio] from [first] (n) up to [first] (n + 1). */
-    private class Indexed(val radios: List<Radio>) {
-        val first: IntArray
-        val inRadio: IntArray
-
-        init {
-            fun songs(r: Radio) = (r.placed + r.seed).distinct().filter { it > 0 }
-            first = IntArray((radios.maxOfOrNull { max(it.seed, it.placed.maxOrNull() ?: 0) } ?: 0) + 2)
-            for (r in radios) for (s in songs(r)) first[s + 1]++
-            for (s in 1 until first.size) first[s] += first[s - 1]
-            inRadio = IntArray(first.last())
-            val next = first.copyOf()
-            radios.forEachIndexed { i, r -> for (s in songs(r)) inRadio[next[s]++] = i }
-        }
-    }
-
-    private val count = indexed.radios.size + later.size
-    private val times = indexed.radios.sumOf { it.at } + later.sumOf { it.at }
-    private val lastAt = max(indexed.radios.maxOfOrNull { it.at } ?: 0, later.maxOfOrNull { it.at } ?: 0)
-
-    /** The radios [song] is in, or starts. */
-    private inline fun eachRadio(song: Int, radio: (Radio) -> Unit) {
-        if (song + 1 < indexed.first.size) for (i in indexed.first[song] until indexed.first[song + 1]) radio(indexed.radios[indexed.inRadio[i]])
-        for (r in later) if (r.seed == song || song in r.placed) radio(r)
-    }
-
-    /** A link radios make, over all of them: how often, its best place, its places ([near]: distances) added up, when last. */
-    class Link(val from: Int, val to: Int, val near: Boolean, val account: String) {
-        var seen = 0
-        var best = Int.MAX_VALUE
-        var rankSum = 0
-        var at = 0L
-    }
-
-    /** The links of the radios made with [accounts] ('' without one): from [songs] (null: all), and with [both] to them. */
-    fun links(songs: Collection<Int>?, both: Boolean, accounts: Collection<String>, link: (Link) -> Unit) {
-        val asked = songs?.toSet()
-        for (account in accounts) {
-            for (song in asked ?: 1..max(indexed.first.size - 2, later.maxOfOrNull { max(it.seed, it.placed.maxOrNull() ?: 0) } ?: 0)) from(song, account).forEach(link)
-            if (both && asked != null) for (song in asked) for (l in of(song, account, onwards = false)) if (l.from !in asked) link(l)
-        }
-    }
-
-    /** The links from [song] of the radios made with [account]. */
-    fun from(song: Int, account: String): Collection<Link> = of(song, account, onwards = true)
-
-    private fun of(song: Int, account: String, onwards: Boolean): Collection<Link> {
-        // By the other song, below zero for close together.
-        val links = LinkedHashMap<Int, Link>()
-        eachRadio(song) { r ->
-            if (r.account == account) eachLink(r) { from, to, near, place, value ->
-                if ((if (onwards) from else to) == song) {
-                    val other = if (onwards) to else from
-                    val link = links.getOrPut(if (near) -other else other) { Link(from, to, near, account) }
-                    link.seen++
-                    link.best = min(link.best, place)
-                    link.rankSum += value
-                    link.at = max(link.at, r.at)
-                }
-            }
-        }
-        return links.values
-    }
-
-    /** Whether a radio made with [account] makes this link. */
-    fun has(from: Int, to: Int, near: Boolean, account: String): Boolean {
-        eachRadio(from) { r -> if (r.account == account) eachLink(r) { a, b, n, _, _ -> if (a == from && b == to && n == near) return true } }
-        return false
-    }
-
-    /** Whether any radio puts [a] and [b] together, either way round. */
-    fun together(a: Int, b: Int): Boolean {
-        eachRadio(a) { r -> eachLink(r) { from, to, _, _, _ -> if ((from == a && to == b) || (from == b && to == a)) return true } }
-        return false
-    }
+internal class KeptRadios private constructor(val links: RadioLinks, private val ids: List<String>) {
+    private val times = links.radios.sumOf { it.at }
+    private val lastAt = links.radios.maxOfOrNull { it.at } ?: 0
 
     companion object {
-        private val ids = ListSerializer(String.serializer())
-        /** Radios learned since the index was made are looked through one by one, up to this many. */
-        private const val MAX_LATER = 200
-
-        /** The links of one radio: both songs, whether they're only close together, the place, and what counts as how far. */
-        private inline fun eachLink(r: Radio, link: (from: Int, to: Int, near: Boolean, place: Int, value: Int) -> Unit) {
-            val placed = r.placed
-            for (i in placed.indices) {
-                val a = placed[i]
-                if (a == 0) continue
-                if (r.seed > 0 && a != r.seed) link(r.seed, a, false, i, i)
-                // Songs close together go together too, weaker. Their place is the later song's: both are within "how far down a radio counts".
-                for (j in i + 1..min(placed.lastIndex, i + SongGraph.NEAR_WINDOW)) if (placed[j] > 0 && placed[j] != a) link(a, placed[j], true, j, j - i)
-            }
-        }
-
-        /** Every two songs the radio of [placed] from [seed] puts together (0: not known). */
-        fun pairs(seed: Int, placed: List<Int>): Set<Pair<Int, Int>> =
-            HashSet<Pair<Int, Int>>().also { all -> eachLink(Radio("", seed, "", 0, placed.toIntArray())) { a, b, _, _, _ -> all += a to b } }
+        private val songIds = ListSerializer(String.serializer())
+        /** Radios learned since all were read are added one by one, up to this many. */
+        private const val MAX_ADDED = 200
 
         /** The radios kept now: [have] when those are still all, or with the new ones added. */
         fun read(c: Connection, have: KeptRadios? = null): KeptRadios {
@@ -119,32 +25,34 @@ internal class KeptRadios private constructor(private val indexed: Indexed, priv
                 s.executeQuery("SELECT COUNT(*), COALESCE(SUM(fetched_at), 0) FROM radio_fetches").use { it.next(); it.getInt(1) to it.getLong(2) }
             }
             if (have != null) {
-                if (have.count == count && have.times == times) return have
-                if (count - have.count in 1..MAX_LATER - have.later.size) {
-                    val known = (have.indexed.radios + have.later).filter { it.at == have.lastAt }.map { it.id }.toSet()
-                    val find = c.prepareStatement("SELECT song FROM song_sources WHERE source_id = ?")
-                    val new = find.use {
+                if (have.ids.size == count && have.times == times) return have
+                if (count - have.ids.size in 1..MAX_ADDED - have.links.added) {
+                    val known = have.ids.filterIndexed { i, _ -> have.links.radios[i].at == have.lastAt }.toSet()
+                    val new = c.prepareStatement("SELECT song FROM song_sources WHERE source_id = ?").use {
                         load(c, "WHERE fetched_at >= ${have.lastAt}", known) { id ->
                             it.setString(1, id)
-                            it.executeQuery().use { rows -> if (rows.next()) rows.getInt(1) else 0 }
+                            it.executeQuery().use { rows -> if (rows.next()) rows.getInt(1) else UNKNOWN }
                         }
                     }
-                    if (have.count + new.size == count && have.times + new.sumOf { it.at } == times) return KeptRadios(have.indexed, have.later + new)
+                    if (have.ids.size + new.size == count && have.times + new.sumOf { it.second.at } == times) return KeptRadios(have.links + new.map { it.second }, have.ids + new.map { it.first })
                 }
             }
             val songs = HashMap<String, Int>()
             c.createStatement().use { s -> s.executeQuery("SELECT source_id, song FROM song_sources").use { while (it.next()) songs[it.getString(1)] = it.getInt(2) } }
-            return KeptRadios(Indexed(load(c, "", emptySet()) { songs[it] ?: 0 }), emptyList())
+            val all = load(c, "", emptySet()) { songs[it] ?: UNKNOWN }
+            return KeptRadios(RadioLinks(all.map { it.second }), all.map { it.first })
         }
 
-        private fun load(c: Connection, where: String, known: Set<String>, song: (String) -> Int): List<Radio> = c.createStatement().use { s ->
+        private const val UNKNOWN = -1
+
+        private fun load(c: Connection, where: String, known: Set<String>, song: (String) -> Int): List<Pair<String, RadioLinks.Radio>> = c.createStatement().use { s ->
             val accounts = HashMap<String, String>()
             s.executeQuery("SELECT id, seed, account_id, fetched_at, songs FROM radio_fetches $where ORDER BY fetched_at, id").use { rows ->
                 buildList {
                     while (rows.next()) {
                         if (rows.getString(1) in known) continue
-                        val placed = runCatching { ProtocolJson.decodeFromString(ids, rows.getString(5)) }.getOrDefault(emptyList())
-                        add(Radio(rows.getString(1), song(rows.getString(2)), rows.getString(3).let { accounts.getOrPut(it) { it } }, rows.getLong(4), IntArray(placed.size) { song(placed[it]) }))
+                        val placed = runCatching { ProtocolJson.decodeFromString(songIds, rows.getString(5)) }.getOrDefault(emptyList())
+                        add(rows.getString(1) to RadioLinks.Radio(song(rows.getString(2)), rows.getString(3).let { accounts.getOrPut(it) { it } }, rows.getLong(4), IntArray(placed.size) { song(placed[it]) }))
                     }
                 }
             }
@@ -156,11 +64,11 @@ internal class KeptRadios private constructor(private val indexed: Indexed, priv
          * again later, what's different (more often, a better place, a later time).
          */
         fun keepOlderLinks(c: Connection) {
-            val radios = read(c)
+            val radios = read(c).links
             val insert = c.prepareStatement(
                 "INSERT INTO song_edges_new (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum) VALUES (?, ?, ?, 0, 0, 0, ?, ?, ?, ?)",
             )
-            val links = HashMap<String, Map<Pair<Int, Boolean>, Link>>()
+            val links = HashMap<String, Map<Pair<Int, Boolean>, RadioLinks.Link>>()
             var song = 0
             c.createStatement().use { s ->
                 // PostgreSQL would otherwise send all of them at once.
