@@ -244,7 +244,9 @@
 {/snippet}
 
 {#if loading}
-	<div class="pointer-events-none sticky top-0 z-20 -mb-[3px] h-[3px] overflow-hidden bg-accent/20" role="progressbar" aria-label="Loading new suggestions">
+	<!-- Edge to edge: the negative margins undo the page's padding (p-3 sm:p-6), and the bottom margin
+	     keeps what comes after where it was. -->
+	<div class="pointer-events-none sticky top-0 z-20 -mx-3 -mt-3 mb-[9px] h-[3px] overflow-hidden bg-accent/20 sm:-mx-6 sm:-mt-6 sm:mb-[21px]" role="progressbar" aria-label="Loading new suggestions">
 		<div class="loading-run h-full w-2/5 bg-accent"></div>
 	</div>
 {/if}
