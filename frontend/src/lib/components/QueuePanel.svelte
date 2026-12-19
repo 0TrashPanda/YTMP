@@ -565,7 +565,8 @@
 	<!-- Settings → Radio hides the ones you don't use; the one playing always shows. -->
 	{#if showChips}
 		<div class="flex shrink-0 items-center gap-1 pr-2 pb-2">
-			<div class="flex min-w-0 flex-1 gap-2 overflow-x-auto pl-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Radio from">
+			<!-- With a mouse, which can't swipe the row sideways, they wrap. -->
+			<div class="flex min-w-0 flex-1 gap-2 overflow-x-auto pointer-fine:flex-wrap pl-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Radio from">
 				{#each chips as f (f.value)}
 					<button
 						class="shrink-0 text-sm hit h-9 rounded-full px-4 {from === f.value ? 'bg-white text-black' : 'bg-raised hover:bg-line'}"
