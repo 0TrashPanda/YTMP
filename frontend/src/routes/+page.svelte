@@ -49,6 +49,8 @@
 	let allRooms = $state(false);
 	/** Your rooms came in (or couldn't, or take too long to wait for). */
 	let roomsKnown = $state(false);
+	/** It takes long: show what there is. */
+	let slow = $state(false);
 	let nearby = $state<NearbyRoom[]>([]);
 	// The desktop app on your server's page finds them with its own host; on a phone's page it goes back to your server.
 	const computerRooms = hasComputerRooms();
@@ -118,6 +120,7 @@
 		if (await reopen()) return;
 		// Not when the app went back into a room: that room shows it.
 		stopShared = onSharedSong((songId) => (shared = { kind: 'song', songId }));
+		setTimeout(() => (slow = true), 400);
 		setTimeout(() => (roomsKnown = true), 1500);
 		try {
 			host = await getHost();
@@ -620,7 +623,8 @@
 	{/if}
 {/snippet}
 
-<main class="mx-auto flex min-h-full max-w-md flex-col justify-center gap-6 px-4 py-12 lg:max-w-6xl lg:gap-10 lg:px-10">
+<!-- Not drawn for the moment it takes to know the host: the name would start in the middle and jump up. -->
+<main class="mx-auto flex min-h-full max-w-md flex-col justify-center gap-6 px-4 py-12 lg:max-w-6xl lg:gap-10 lg:px-10 {roomsKnown || slow || error ? '' : 'invisible'}">
 	<header class="text-center">
 		<h1 class="text-5xl font-black tracking-tight">YT<span class="text-accent">MP</span></h1>
 		<p class="mt-2 text-muted">One queue for everyone.</p>
