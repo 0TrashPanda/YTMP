@@ -600,8 +600,8 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     /** A song for each node (YouTube Music's version with a cover first), and all its versions' IDs. */
     private fun nodeSongs(c: Connection, nodes: List<Int>): Map<Int, Pair<Song, List<String>>> {
         val versions = HashMap<Int, MutableList<Song>>()
-        inList(c, "SELECT song, data FROM song_sources WHERE song", nodes) { rows ->
-            runCatching { PackedSong.unpack(rows.getBytes(2)) }.getOrNull()
+        inList(c, "SELECT song, source_id, data FROM song_sources WHERE song", nodes) { rows ->
+            runCatching { packed.unpack(c, rows.getString(2), rows.getBytes(3)) }.getOrNull()
                 ?.let { versions.getOrPut(rows.getInt(1)) { mutableListOf() } += it }
         }
         return versions.mapValues { (_, songs) ->
@@ -933,7 +933,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     internal fun eachSource(row: (Source) -> Unit) = db.use { c ->
         c.createStatement().use { s ->
             s.executeQuery("SELECT source_id, song, match_key, duration_ms, data, updated_at FROM song_sources JOIN songs ON n = song").use { rows ->
-                while (rows.next()) row(Source(rows.getString(1), rows.getInt(2), rows.getString(3), rows.getLong(4), PackedSong.unpack(rows.getBytes(5)), rows.getLong(6)))
+                while (rows.next()) row(Source(rows.getString(1), rows.getInt(2), rows.getString(3), rows.getLong(4), packed.unpack(c, rows.getString(1), rows.getBytes(5)), rows.getLong(6)))
             }
         }
     }
@@ -1079,7 +1079,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      */
     private fun node(c: Connection, song: Song, update: Boolean = true): Int {
         val sourceId = song.id.take(256)
-        val data by lazy { PackedSong.pack(song) }
+        val data by lazy { packed.pack(c, sourceId, song) }
         nodeOf(c, sourceId)?.let { id ->
             if (update) {
                 c.prepareStatement("UPDATE song_sources SET data = ?, updated_at = ? WHERE source_id = ?").use {
@@ -1246,6 +1246,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
 
     /** The radios kept, as they were last read: read again (or only the new ones) when there are others. */
     @Volatile private var keptRadios: KeptRadios? = null
+    private val packed = PackedSongs()
 
     private fun radios(c: Connection): RadioLinks = KeptRadios.read(c, keptRadios).also { keptRadios = it }.links
 
@@ -1253,8 +1254,8 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     private fun songs(c: Connection, nodes: List<Int>, prefer: String): List<Song> {
         if (nodes.isEmpty()) return emptyList()
         val sources = HashMap<Int, MutableList<Song>>()
-        inList(c, "SELECT song, data FROM song_sources WHERE song", nodes) { rows ->
-            runCatching { PackedSong.unpack(rows.getBytes("data")) }.getOrNull()
+        inList(c, "SELECT song, source_id, data FROM song_sources WHERE song", nodes) { rows ->
+            runCatching { packed.unpack(c, rows.getString("source_id"), rows.getBytes("data")) }.getOrNull()
                 ?.let { sources.getOrPut(rows.getInt("song")) { mutableListOf() } += it }
         }
         return nodes.mapNotNull { node ->

@@ -94,7 +94,7 @@ def file_hash(path):
 def tests():
     """The graph's tests, without the two memory tests: those are [memory_test], side by side with these."""
     done = gradle(
-        ":core:test", "--tests", "*GraphRankTest*", ":host:test", "--tests", "*GraphCopyStoreTest*", ":server:test", "--tests", "*SongGraphTest*", "--tests", "*StreamedJsonTest*", "--tests", "*PackedSongTest*",
+        ":core:test", "--tests", "*GraphRankTest*", ":host:test", "--tests", "*GraphCopyStoreTest*", ":server:test", "--tests", "*SongGraphTest*", "--tests", "*StreamedJsonTest*", "--tests", "*PackedSongsTest*",
     )
     return "pass" if done.returncode == 0 else "FAIL " + (done.stdout + done.stderr)[-1500:]
 
