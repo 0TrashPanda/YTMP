@@ -60,7 +60,11 @@ def part(flags, *args, limit=TOO_LONG, main="GraphBenchKt"):
         raise RuntimeError(f"{args[0]} took more than {limit} s")
     if run.returncode:
         raise RuntimeError(f"{args[0]} failed:\n{run.stdout[-1500:]}\n{run.stderr[-3000:]}")
-    return dict(line.split("\t", 1) for line in run.stdout.splitlines() if "\t" in line)
+    # Warnings are shown, with what comes after. (SQLite's library logs one when several start at the same time.)
+    for line in run.stdout.splitlines():
+        if " WARN " in line or " ERROR " in line:
+            print(f"  {args[0]}: {line}", flush=True)
+    return dict(line.split("\t", 1) for line in run.stdout.splitlines() if "\t" in line and not line.startswith("\t"))
 
 
 def sizes(db):

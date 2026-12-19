@@ -62,6 +62,7 @@ class Database private constructor(private val url: String, private val user: St
                 for (statement in statements) {
                     when {
                         statement == PACK_SONGS -> PackedSong.packAll(c)
+                        statement == KEEP_OLDER_LINKS -> KeptRadios.keepOlderLinks(c)
                         statement.startsWith(SQLITE_ONLY) -> if (sqlitePath != null) s.executeUpdate(statement.removePrefix(SQLITE_ONLY))
                         statement.startsWith(POSTGRES_ONLY) -> if (sqlitePath == null) s.executeUpdate(statement.removePrefix(POSTGRES_ONLY))
                         else -> s.executeUpdate(statement)
@@ -355,10 +356,8 @@ class Database private constructor(private val url: String, private val user: St
                 """INSERT INTO song_edges_new (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum, confirmed)
                     SELECT a.n, b.n, k.n, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum, confirmed FROM song_edges e
                     JOIN songs_new a ON a.id = e.from_song JOIN songs_new b ON b.id = e.to_song
-                    JOIN song_edge_kinds k ON k.scope = e.scope AND k.account_id = e.account_id ORDER BY 1, 2, 3""",
-                "DROP TABLE song_edges",
-                "ALTER TABLE song_edges_new RENAME TO song_edges",
-                "CREATE INDEX song_edges_to ON song_edges (to_song, kind)",
+                    JOIN song_edge_kinds k ON k.scope = e.scope AND k.account_id = e.account_id
+                    WHERE e.scope NOT IN ('ytm', 'ytm_account', 'radio_near') ORDER BY 1, 2, 3""",
                 // The songs' JSON compressed (PackedSong).
                 "${SQLITE_ONLY}CREATE TABLE song_sources_new (source_id VARCHAR(256) PRIMARY KEY, song INTEGER NOT NULL, data BLOB NOT NULL, updated_at BIGINT NOT NULL)",
                 "${POSTGRES_ONLY}CREATE TABLE song_sources_new (source_id VARCHAR(256) PRIMARY KEY, song INTEGER NOT NULL, data BYTEA NOT NULL, updated_at BIGINT NOT NULL)",
@@ -366,6 +365,11 @@ class Database private constructor(private val url: String, private val user: St
                 "DROP TABLE song_sources",
                 "ALTER TABLE song_sources_new RENAME TO song_sources",
                 "CREATE INDEX song_sources_song ON song_sources (song)",
+                // The links radios make are worked out from the kept radios (KeptRadios).
+                KEEP_OLDER_LINKS,
+                "DROP TABLE song_edges",
+                "ALTER TABLE song_edges_new RENAME TO song_edges",
+                "CREATE INDEX song_edges_to ON song_edges (to_song, kind)",
                 // The groups as one list per account, in the songs' order (-1: none), not a row per song.
                 "CREATE TABLE graph_groups_new (account_id VARCHAR(32) PRIMARY KEY, variant VARCHAR(64) NOT NULL, made_from VARCHAR(64) NOT NULL, made_at BIGINT NOT NULL, song_groups TEXT NOT NULL)",
                 """INSERT INTO graph_groups_new (account_id, variant, made_from, made_at, song_groups)
@@ -387,8 +391,9 @@ class Database private constructor(private val url: String, private val user: St
         private const val COMPACTED_AT = 16
         private const val SQLITE_ONLY = "sqlite:"
         private const val POSTGRES_ONLY = "postgres:"
-        /** A step SQL can't do: [PackedSong.packAll]. */
+        /** Steps SQL can't do: [PackedSong.packAll] and [KeptRadios.keepOlderLinks]. */
         private const val PACK_SONGS = "code:pack songs"
+        private const val KEEP_OLDER_LINKS = "code:keep older links"
 
         fun open(config: DatabaseConfig): Database = when (config.type.lowercase()) {
             "sqlite" -> {

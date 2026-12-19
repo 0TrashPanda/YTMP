@@ -99,7 +99,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             if (from != to) addNearEdge(c, Edge(from, to, if (current.imported) IMPORTED_NEAR else PERSONAL_NEAR, accountId), NearCounts.of(current, distance))
         }
         // Heard twice soon after each other now: that may confirm a one-off Takeout link.
-        if (soon.isNotEmpty()) confirm(c)
+        confirm(c, accountId, soon.map { (h, _) -> node(c, h.song) to node(c, current.song) })
         val before = earlier.firstOrNull() ?: return@transaction
         if (!follows(before, current)) return@transaction
         val othersHeardIt = c.prepareStatement("SELECT COUNT(*) FROM plays WHERE room_code = ? AND played_at = ? AND song_id = ? AND account_id <> ?").use {
@@ -146,7 +146,8 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             it.executeUpdate()
         }
         val total = c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM plays").use { if (it.next()) it.getInt(1) else 0 } }
-        c.createStatement().use { it.executeUpdate("DELETE FROM song_edges WHERE kind NOT IN (${kinds(c).numbers { it.scope == YTM || it.scope == YTM_ACCOUNT }}) OR seen > 0") }
+        val radios = radios(c)
+        forgetLinks(c, radios)
         val nodes = HashMap<String, Int>()
         val edges = HashMap<Edge, Counts>()
         val near = HashMap<Edge, NearCounts>()
@@ -201,77 +202,66 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         }
         for ((edge, counts) in edges) addEdge(c, edge, counts, counts.lastAt).also { savedOne() }
         for ((edge, counts) in near) addNearEdge(c, edge, counts).also { savedOne() }
-        b.step = "Adding YouTube Music's radios"
+        b.step = "Comparing with YouTube Music's radios"
         b.fraction = READ_SHARE + SAVE_SHARE
-        val radios = rebuildRadios(c, nodes, b)
-        log.info("Song graph built from {} plays and {} radios: {} edges and {} soon after, in {} ms", plays, radios, edges.size, near.size, System.currentTimeMillis() - started)
+        confirmAll(c, radios)
+        log.info("Song graph built from {} plays: {} edges and {} soon after, in {} ms", plays, edges.size, near.size, System.currentTimeMillis() - started)
     }
 
-    /** The edges of every kept radio fetch. Returns how many fetches. */
-    private fun rebuildRadios(c: Connection, nodes: HashMap<String, Int>, b: Building): Int {
-        val total = c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM radio_fetches").use { if (it.next()) it.getInt(1) else 0 } }.coerceAtLeast(1)
-        class Ytm(var seen: Int = 0, var best: Int = Int.MAX_VALUE, var rankSum: Int = 0, var at: Long = 0)
-        val edges = HashMap<Edge, Ytm>()
-        var fetches = 0
-        c.prepareStatement("SELECT seed, fetched_at, account_id, songs FROM radio_fetches").use { statement ->
-            statement.executeQuery().use { rows ->
-                while (rows.next()) {
-                    fetches++
-                    if (fetches % 20 == 0) b.fraction = READ_SHARE + SAVE_SHARE + (1 - READ_SHARE - SAVE_SHARE) * fetches / total
-                    val seed = nodeOf(c, rows.getString("seed")) ?: continue
-                    val account = rows.getString("account_id")
-                    val at = rows.getLong("fetched_at")
-                    val songIds = runCatching { ProtocolJson.decodeFromString(ids, rows.getString("songs")) }.getOrDefault(emptyList())
-                    val placed = songIds.map { sourceId -> nodes[sourceId] ?: nodeOf(c, sourceId)?.also { nodes[sourceId] = it } }
-                    fun count(edge: Edge, rank: Int, value: Int) {
-                        val e = edges.getOrPut(edge) { Ytm() }
-                        e.seen++
-                        e.best = min(e.best, rank)
-                        e.rankSum += value
-                        e.at = max(e.at, at)
-                    }
-                    placed.forEachIndexed { rank, to ->
-                        if (to != null && to != seed) count(Edge(seed, to, if (account.isEmpty()) YTM else YTM_ACCOUNT, account), rank, rank)
-                    }
-                    for ((edge, rank, distance) in nearLinks(placed, account)) count(edge, rank, distance)
-                }
+    /** Before building them again: all links go, but those from radios from before they were kept, that none of [radios] made since. */
+    private fun forgetLinks(c: Connection, radios: KeptRadios) {
+        val kinds = kinds(c)
+        c.createStatement().use { s ->
+            s.executeUpdate("DELETE FROM song_edges WHERE kind NOT IN (${kinds.numbers { it.scope == YTM || it.scope == YTM_ACCOUNT }}) OR seen > 0")
+            val again = s.executeQuery("SELECT from_song, to_song, kind FROM song_edges").use { rows ->
+                buildList { while (rows.next()) if (radios.has(rows.getInt(1), rows.getInt(2), false, kinds.getValue(rows.getInt(3)).account)) add(Triple(rows.getInt(1), rows.getInt(2), rows.getInt(3))) }
             }
-        }
-        for ((edge, e) in edges) addYtmEdge(c, edge, e.seen, e.best, e.rankSum, e.at)
-        confirm(c)
-        return fetches
-    }
-
-    /**
-     * Songs close together in a radio ([placed]: its songs' nodes, in order) go together too:
-     * each to the next [NEAR_WINDOW], with the later one's place and how far apart. Weak links.
-     */
-    private fun nearLinks(placed: List<Int?>, account: String): List<Triple<Edge, Int, Int>> = buildList {
-        for (i in placed.indices) {
-            val a = placed[i] ?: continue
-            for (j in i + 1..min(placed.lastIndex, i + NEAR_WINDOW)) {
-                val b = placed[j] ?: continue
-                // Its place is the later song's: both are within "how far down a radio counts".
-                if (a != b) add(Triple(Edge(a, b, RADIO_NEAR, account), j, j - i))
-            }
+            for ((from, to, kind) in again) s.executeUpdate("DELETE FROM song_edges WHERE from_song = $from AND to_song = $to AND kind = $kind")
         }
     }
 
     /**
      * Takeout links that happened once are only "confirmed" (count fully) when a YouTube Music
-     * radio also puts the two songs together: a one-off from metal to lo-fi rarely is.
+     * radio also puts the two songs together, or they were heard soon after each other twice: a
+     * one-off from metal to lo-fi rarely is. This does it for all of them.
      */
-    private fun confirm(c: Connection) {
+    private fun confirmAll(c: Connection, radios: KeptRadios) {
         val kinds = kinds(c)
-        val radios = kinds.numbers { it.scope == YTM || it.scope == YTM_ACCOUNT || it.scope == RADIO_NEAR }
-        for ((imported, kind) in kinds) if (kind.scope == IMPORTED) c.createStatement().use {
-            val near = kinds.numbers { (it.scope == PERSONAL_NEAR || it.scope == IMPORTED_NEAR) && it.account == kind.account }
-            it.executeUpdate(
-                """UPDATE song_edges SET confirmed = 1 WHERE confirmed = 0 AND kind = $imported AND EXISTS (
-                     SELECT 1 FROM song_edges r WHERE (r.kind IN ($radios) OR (r.kind IN ($near) AND r.seen >= 2))
-                     AND ((r.from_song = song_edges.from_song AND r.to_song = song_edges.to_song) OR (r.from_song = song_edges.to_song AND r.to_song = song_edges.from_song)))""",
-            )
+        c.createStatement().use { s ->
+            for ((imported, kind) in kinds) if (kind.scope == IMPORTED) s.executeUpdate(confirmSql(kinds, kind.account, "kind = $imported", "song_edges.from_song", "song_edges.to_song"))
+            val together = s.executeQuery("SELECT from_song, to_song, kind FROM song_edges WHERE confirmed = 0 AND kind IN (${kinds.numbers { it.scope == IMPORTED }})").use { rows ->
+                buildList { while (rows.next()) if (radios.together(rows.getInt(1), rows.getInt(2))) add(Triple(rows.getInt(1), rows.getInt(2), rows.getInt(3))) }
+            }
+            c.prepareStatement("UPDATE song_edges SET confirmed = 1 WHERE from_song = ? AND to_song = ? AND kind = ?").use {
+                for ((from, to, kind) in together) {
+                    it.setInt(1, from)
+                    it.setInt(2, to)
+                    it.setInt(3, kind)
+                    it.executeUpdate()
+                }
+            }
         }
+    }
+
+    /** The same for [pairs] of songs just heard soon after each other by [account]. */
+    private fun confirm(c: Connection, account: String, pairs: Collection<Pair<Int, Int>>) {
+        if (pairs.isEmpty()) return
+        val kinds = kinds(c)
+        val imported = kinds.numbers { it.scope == IMPORTED && it.account == account }
+        c.createStatement().use { s ->
+            for ((a, b) in pairs) for ((from, to) in listOf(a to b, b to a)) {
+                s.executeUpdate(confirmSql(kinds, account, "from_song = $from AND to_song = $to AND kind IN ($imported)", "$from", "$to"))
+            }
+        }
+    }
+
+    /** Confirms [account]'s Takeout links [which], from [from] to [to], that an older radio (no longer kept) or listening puts together too. */
+    private fun confirmSql(kinds: Map<Int, Kind>, account: String, which: String, from: String, to: String): String {
+        val radios = kinds.numbers { it.scope == YTM || it.scope == YTM_ACCOUNT || it.scope == RADIO_NEAR }
+        val near = kinds.numbers { (it.scope == PERSONAL_NEAR || it.scope == IMPORTED_NEAR) && it.account == account }
+        return """UPDATE song_edges SET confirmed = 1 WHERE confirmed = 0 AND $which AND EXISTS (
+            SELECT 1 FROM song_edges r WHERE (r.kind IN ($radios) OR (r.kind IN ($near) AND r.seen >= 2))
+            AND ((r.from_song = $from AND r.to_song = $to) OR (r.from_song = $to AND r.to_song = $from)))"""
     }
 
     /** [rebuild], soon and off this thread (deleting a lot from the history at once asks just once). */
@@ -318,7 +308,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                 synchronized(this) {
                     db.transaction { c ->
                         kindNumbers.clear()
-                        // A seed the graph doesn't know yet (only its ID): the radio is kept, its edges come with a rebuild.
+                        // A seed the graph doesn't know yet (only its ID): the radio is kept, its edges come once it does.
                         val seed = songs.firstOrNull { it.id == seedSongId }?.let { node(c, it) } ?: nodeOf(c, seedSongId)
                         val sourceIds = music.map { song -> song.id.take(256).also { node(c, song) } }
                         c.prepareStatement("INSERT INTO radio_fetches (id, seed, fetched_at, way, account_id, reported_by, songs) VALUES (?, ?, ?, ?, ?, ?, ?)").use {
@@ -331,18 +321,23 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                             it.setString(7, ProtocolJson.encodeToString(ids, sourceIds))
                             it.executeUpdate()
                         }
-                        val placed = music.map { nodeOf(c, it.id) }
-                        for ((edge, rank, distance) in nearLinks(placed, accountId.orEmpty())) addYtmEdge(c, edge, 1, rank, distance, now)
-                        if (seed != null) {
-                            val scope = if (accountId == null) YTM else YTM_ACCOUNT
-                            placed.forEachIndexed { rank, to ->
-                                if (to != null && to != seed) addYtmEdge(c, Edge(seed, to, scope, accountId.orEmpty()), 1, rank, rank, now)
-                            }
-                        }
-                        confirm(c)
+                        // Its links are worked out from the radio when asked for (KeptRadios).
+                        confirmTogether(c, KeptRadios.pairs(seed ?: 0, music.map { nodeOf(c, it.id) ?: 0 }))
                     }
                 }
             }.onFailure { log.warn("Couldn't learn from a radio: {}", it.message) }
+        }
+    }
+
+    /** Confirms everyone's Takeout links between [pairs] of songs a new radio puts together (see [confirmAll]). */
+    private fun confirmTogether(c: Connection, pairs: Collection<Pair<Int, Int>>) {
+        val imported = kinds(c).numbers { it.scope == IMPORTED }
+        c.prepareStatement("UPDATE song_edges SET confirmed = 1 WHERE confirmed = 0 AND kind IN ($imported) AND from_song = ? AND to_song = ?").use {
+            for ((a, b) in pairs) for ((from, to) in listOf(a to b, b to a)) {
+                it.setInt(1, from)
+                it.setInt(2, to)
+                it.executeUpdate()
+            }
         }
     }
 
@@ -615,31 +610,14 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         val now = clock()
         val t = tuning.copy(halfLifeDays = 0.0)
         val own = setOf(PERSONAL, PERSONAL_NEAR, IMPORTED, IMPORTED_NEAR)
-        val kinds = kinds(c)
         val sums = HashMap<Pair<Int, Int>, DoubleArray>()
-        c.prepareStatement(
-            """SELECT from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at, confirmed FROM song_edges
-               WHERE kind IN (${kinds.numbers { it.scope != SERVER }})""",
-        ).use { statement ->
-            statement.executeQuery().use { rows ->
-                while (rows.next()) {
-                    val (scope, account) = kinds.getValue(rows.getInt("kind"))
-                    val part = when {
-                        scope in own -> if (account != accountId) 1 else if (use != HistoryRadio.OFF) 0 else continue
-                        scope == YTM_ACCOUNT -> if (account == accountId) 2 else continue
-                        else -> if (account.isEmpty() || account == accountId) 2 else continue
-                    }
-                    val from = rows.getInt("from_song")
-                    val to = rows.getInt("to_song")
-                    if (from == to) continue
-                    val rank = rows.getInt("ytm_rank").takeUnless { rows.wasNull() }
-                    val e = StoredEdge(
-                        from, to, scope, rows.getInt("solo_plays"), rows.getInt("shared_plays"), rows.getInt("skips"), rank,
-                        rows.getInt("seen"), rows.getInt("rank_sum"), rows.getLong("updated_at"), rows.getInt("confirmed") != 0,
-                    )
-                    sums.getOrPut(if (name(c, from) < name(c, to)) from to to else to to from) { DoubleArray(3) }[part] += weight(e, use, t, now)
-                }
+        eachLink(c, null, false, listOfNotNull("", accountId), { it.scope != SERVER }) { e, account ->
+            val part = when {
+                e.scope in own -> if (account != accountId) 1 else if (use != HistoryRadio.OFF) 0 else return@eachLink
+                account.isEmpty() || account == accountId -> 2
+                else -> return@eachLink
             }
+            if (e.from != e.to) sums.getOrPut(if (name(c, e.from) < name(c, e.to)) e.from to e.to else e.to to e.from) { DoubleArray(3) }[part] += weight(e, use, t, now)
         }
         // A part that counts less than nothing (skipped more than heard) adds nothing.
         sums.values.forEach { w -> for (k in 0 until 3) if (w[k] < 0) w[k] = 0.0 }
@@ -1169,28 +1147,6 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         }
     }
 
-    /** A YouTube Music edge seen [seen] more times, at best place [best], places adding up to [rankSum]. */
-    private fun addYtmEdge(c: Connection, edge: Edge, seen: Int, best: Int, rankSum: Int, at: Long) {
-        c.prepareStatement(
-            """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at)
-               VALUES (?, ?, ?, 0, 0, 0, ?, ?, ?, ?)
-               ON CONFLICT (from_song, to_song, kind) DO UPDATE SET
-                 ytm_rank = CASE WHEN song_edges.ytm_rank IS NULL OR excluded.ytm_rank < song_edges.ytm_rank THEN excluded.ytm_rank ELSE song_edges.ytm_rank END,
-                 seen = song_edges.seen + excluded.seen,
-                 rank_sum = song_edges.rank_sum + excluded.rank_sum,
-                 updated_at = CASE WHEN excluded.updated_at > song_edges.updated_at THEN excluded.updated_at ELSE song_edges.updated_at END""",
-        ).use {
-            it.setInt(1, edge.from)
-            it.setInt(2, edge.to)
-            it.setInt(3, kindNumber(c, edge))
-            it.setInt(4, best)
-            it.setInt(5, seen)
-            it.setInt(6, rankSum)
-            it.setLong(7, at)
-            it.executeUpdate()
-        }
-    }
-
     /**
      * Edges from [nodes] (and, with [both], to them): the server's and YouTube Music's, and
      * [account]'s own (their listening as far as [use] allows, and their account's radios).
@@ -1198,48 +1154,18 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     private fun edges(c: Connection, nodes: List<Int>?, account: String?, use: HistoryRadio, both: Boolean): List<StoredEdge> {
         // Null: all of them (the phone's copy).
         if (nodes != null && nodes.isEmpty()) return emptyList()
-        val list = nodes.orEmpty().joinToString(", ")
-        val kinds = kinds(c)
-        val wanted = kinds.numbers { (scope, whose) ->
-            when (scope) {
-                // Every account's imported links: they're everyone's too (and the account's own, when it may).
-                IMPORTED -> true
-                PERSONAL, PERSONAL_NEAR, IMPORTED_NEAR -> whose == account && use != HistoryRadio.OFF
-                else -> whose.isEmpty() || whose == account
-            }
-        }
-        val sql = buildString {
-            append("SELECT from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at, confirmed FROM song_edges WHERE ")
-            append(
-                when {
-                    nodes == null -> "1 = 1"
-                    both -> "(from_song IN ($list) OR to_song IN ($list))"
-                    else -> "from_song IN ($list)"
-                },
-            )
-            append(" AND kind IN ($wanted)")
-        }
         val out = ArrayList<StoredEdge>()
         val everyoneImported = HashMap<Pair<String, String>, StoredEdge>()
-        c.prepareStatement(sql).use { statement ->
-            statement.executeQuery().use { rows ->
-                while (rows.next()) {
-                    val rank = rows.getInt("ytm_rank").takeUnless { rows.wasNull() }
-                    val (scope, whose) = kinds.getValue(rows.getInt("kind"))
-                    val e = StoredEdge(
-                        rows.getInt("from_song"), rows.getInt("to_song"), scope,
-                        rows.getInt("solo_plays"), rows.getInt("shared_plays"), rows.getInt("skips"), rank,
-                        rows.getInt("seen"), rows.getInt("rank_sum"), rows.getLong("updated_at"), rows.getInt("confirmed") != 0,
-                    )
-                    if (e.scope != IMPORTED) {
-                        out += e
-                        continue
-                    }
-                    if (account != null && use != HistoryRadio.OFF && whose == account) out += e
-                    everyoneImported.merge(name(c, e.from) to name(c, e.to), e.copy(scope = SERVER_IMPORTED)) { a, b ->
-                        a.copy(solo = a.solo + b.solo, skips = a.skips + b.skips, updatedAt = max(a.updatedAt, b.updatedAt), confirmed = a.confirmed || b.confirmed)
-                    }
-                }
+        fun wanted(kind: Kind) = when (kind.scope) {
+            // Every account's imported links: they're everyone's too (and the account's own, when it may).
+            IMPORTED -> true
+            PERSONAL, PERSONAL_NEAR, IMPORTED_NEAR -> kind.account == account && use != HistoryRadio.OFF
+            else -> kind.account.isEmpty() || kind.account == account
+        }
+        eachLink(c, nodes, both, listOfNotNull("", account), ::wanted) { e, whose ->
+            if (e.scope != IMPORTED || (account != null && use != HistoryRadio.OFF && whose == account)) out += e
+            if (e.scope == IMPORTED) everyoneImported.merge(name(c, e.from) to name(c, e.to), e.copy(scope = SERVER_IMPORTED)) { a, b ->
+                a.copy(solo = a.solo + b.solo, skips = a.skips + b.skips, updatedAt = max(a.updatedAt, b.updatedAt), confirmed = a.confirmed || b.confirmed)
             }
         }
         // By the songs' IDs: what counts the same comes out in the order it's added up in, so a radio
@@ -1258,6 +1184,52 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         }
         return out + everyoneImported.values
     }
+
+    /**
+     * Every link from [nodes] (null: all; with [both] also to them) of a kind that's [wanted], and
+     * whose it is: those stored, and those made by the kept radios of [radiosOf] (accounts, '' none).
+     */
+    private fun eachLink(c: Connection, nodes: List<Int>?, both: Boolean, radiosOf: List<String>, wanted: (Kind) -> Boolean, link: (StoredEdge, String) -> Unit) {
+        val kinds = kinds(c)
+        val radios = radios(c)
+        val list = nodes.orEmpty().joinToString(", ")
+        val where = when {
+            nodes == null -> "1 = 1"
+            both -> "(from_song IN ($list) OR to_song IN ($list))"
+            else -> "from_song IN ($list)"
+        }
+        // Links from before radios were kept, that a kept one made too: added up.
+        val older = HashMap<Edge, StoredEdge>()
+        c.createStatement().use { s ->
+            s.executeQuery(
+                """SELECT from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at, confirmed FROM song_edges
+                   WHERE $where AND kind IN (${kinds.numbers(wanted)})""",
+            ).use { rows ->
+                while (rows.next()) {
+                    val rank = rows.getInt("ytm_rank").takeUnless { rows.wasNull() }
+                    val (scope, whose) = kinds.getValue(rows.getInt("kind"))
+                    val e = StoredEdge(
+                        rows.getInt("from_song"), rows.getInt("to_song"), scope,
+                        rows.getInt("solo_plays"), rows.getInt("shared_plays"), rows.getInt("skips"), rank,
+                        rows.getInt("seen"), rows.getInt("rank_sum"), rows.getLong("updated_at"), rows.getInt("confirmed") != 0,
+                    )
+                    val ofRadio = scope == YTM || scope == YTM_ACCOUNT || scope == RADIO_NEAR
+                    if (ofRadio && whose in radiosOf && radios.has(e.from, e.to, scope == RADIO_NEAR, whose)) older[Edge(e.from, e.to, scope, whose)] = e else link(e, whose)
+                }
+            }
+        }
+        radios.links(nodes, both, radiosOf) { l ->
+            val scope = if (l.near) RADIO_NEAR else if (l.account.isEmpty()) YTM else YTM_ACCOUNT
+            val old = if (older.isEmpty()) null else older[Edge(l.from, l.to, scope, l.account)]
+            val best = min(l.best, old?.ytmRank ?: Int.MAX_VALUE)
+            link(StoredEdge(l.from, l.to, scope, 0, 0, 0, best, l.seen + (old?.seen ?: 0), l.rankSum + (old?.rankSum ?: 0), max(l.at, old?.updatedAt ?: 0), false), l.account)
+        }
+    }
+
+    /** The radios kept, as they were last read: read again (or only the new ones) when there are others. */
+    @Volatile private var keptRadios: KeptRadios? = null
+
+    private fun radios(c: Connection): KeptRadios = KeptRadios.read(c, keptRadios).also { keptRadios = it }
 
     /** A song for each of [nodes], in order: from the [prefer]red source (`ytm`, `local`, …) when there is one, else YouTube Music's. */
     private fun songs(c: Connection, nodes: List<Int>, prefer: String): List<Song> {
