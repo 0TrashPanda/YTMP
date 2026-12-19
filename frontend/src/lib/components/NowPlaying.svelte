@@ -94,6 +94,15 @@
 	const playing = $derived(!!playback?.playing || !!playback?.starting || !!playback?.loading);
 	// A paused room may not have the stream yet (a restored room gets it on play): only loading while playing.
 	const loading = $derived(current !== null && (current.streamUrl === null || !!playback?.starting) && playing);
+	/** Under the artist: who added it (alone in a solo room it's always you), and that it's loading. */
+	const status = $derived(
+		[
+			!current || (room.state?.room.visibility === 'private' && current.item.addedBy === room.participantId) ? '' : `Added by ${current.item.addedByName}`,
+			loading ? 'loading…' : player.buffering && playing ? 'buffering…' : ''
+		]
+			.filter(Boolean)
+			.join(' • ')
+	);
 
 	/** Desktop shows the tabs next to the art, always open. */
 	const wide = new MediaQuery('min-width: 1024px');
@@ -490,7 +499,7 @@
 									<span class="shrink-0">{' • '}</span><button class="min-w-0 truncate hover:text-white hover:underline" onclick={() => open.onAlbum(album)} onpointerenter={() => album.id && prefetch('album', album.id)}>{album.name}</button>
 								{/if}
 							</p>
-							<p class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+							<p class="mt-0.5 flex min-h-5 min-w-0 items-center gap-1.5 text-xs text-muted">
 								{#if song.genre && !song.podcast && song.genre !== 'Podcast'}
 									<!-- The song's genre: YouTube Music's page for it, when it has one. -->
 									{@const genrePage = open.onGenre ? genrePageOf(song) : null}
@@ -500,7 +509,7 @@
 										<span class="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-white/80">{song.genre}</span>
 									{/if}
 								{/if}
-								<span class="truncate">Added by {current.item.addedByName}{loading ? ' • loading…' : player.buffering && playing ? ' • buffering…' : ''}</span>
+								{#if status}<span class="truncate">{status}</span>{/if}
 								<SourceBadge source={player.audioSource} />
 							</p>
 							{#if player.error}
