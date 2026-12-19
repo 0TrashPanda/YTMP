@@ -139,6 +139,13 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A setting that sets itself back** (Dec 2026). The dislike button set to Hidden kept coming
+  back on the phone. Hidden is the default, and a setting back at its default is removed from
+  your preferences, not saved. The change goes up to the account 600 ms later; when the app was
+  closed (or offline) before that, nothing in this browser said it had changed, so the next start
+  took the account's old "Dimmed" again. *Lessons:* what still has to go up is kept in storage
+  too (`ytmp.preferencesPending`), and goes up at once when the app goes to the background. A
+  removal needs a trace of its own: an absent key can't tell "never set" from "just cleared".
 - **A crash that asks for what made it crash** (Dec 2026, 0.61.x). Once the copy of the song graph
   arrived whole (the streaming fix below), it didn't fit in the desktop host's 256 MB: each link
   was a list of 11 `Long` objects. Out of memory the host exits, the app starts it again, and a

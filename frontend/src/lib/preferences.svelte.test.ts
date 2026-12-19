@@ -16,8 +16,21 @@ vi.mock('./listening.svelte', () => ({
 	}
 }));
 
+// This browser's storage, and a page that can go to the background.
+const stored = new Map<string, string>();
+vi.stubGlobal('localStorage', {
+	getItem: (key: string) => stored.get(key) ?? null,
+	setItem: (key: string, value: string) => void stored.set(key, value),
+	removeItem: (key: string) => void stored.delete(key)
+});
+let page: EventTarget & { visibilityState: string };
+
 beforeEach(() => {
 	vi.resetModules();
+	page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+	vi.stubGlobal('document', page);
+	vi.stubGlobal('window', new EventTarget());
+	stored.clear();
 	account = {};
 	puts.length = 0;
 });
@@ -43,6 +56,34 @@ describe('preferences', () => {
 		preferences.set('other', undefined);
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(puts).toEqual([{ songMenu: { items: ['b'] }, other: null }]);
+		vi.useRealTimers();
+	});
+
+	it('a change not on the account yet survives closing the app (it went back to the old value)', async () => {
+		vi.useFakeTimers();
+		account = { dislikeButton: 'dim' };
+		let { preferences } = await import('./preferences.svelte');
+		await preferences.load();
+		expect(preferences.get('dislikeButton')).toBe('dim');
+		// Back to the default ("hidden") removes the key; the app closes before it goes up.
+		preferences.set('dislikeButton', undefined);
+		vi.resetModules();
+		({ preferences } = await import('./preferences.svelte'));
+		await preferences.load();
+		expect(preferences.get('dislikeButton')).toBeUndefined();
+		expect(account).toEqual({});
+		vi.useRealTimers();
+	});
+
+	it('goes up at once when the app goes to the background', async () => {
+		vi.useFakeTimers();
+		const { preferences } = await import('./preferences.svelte');
+		await preferences.load();
+		preferences.set('songMenu', { items: ['a'] });
+		page.visibilityState = 'hidden';
+		page.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(puts).toEqual([{ songMenu: { items: ['a'] } }]);
 		vi.useRealTimers();
 	});
 });
