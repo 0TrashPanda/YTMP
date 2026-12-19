@@ -866,7 +866,7 @@
 		{/if}
 
 		{#if host?.kind === 'server'}
-			<a href="/account" class="text-center text-sm text-muted underline">{me ? 'Your account' : 'Accounts on this server'}</a>
+			<a href="/account" class="hit self-center text-center text-sm text-muted underline">{me ? 'Your account' : 'Accounts on this server'}</a>
 		{/if}
 
 		{#if error}
