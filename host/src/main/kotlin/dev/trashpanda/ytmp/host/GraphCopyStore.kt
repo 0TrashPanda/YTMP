@@ -6,6 +6,7 @@ import dev.trashpanda.ytmp.core.SongMatch
 import dev.trashpanda.ytmp.protocol.EdgeKind
 import dev.trashpanda.ytmp.protocol.GraphEdge
 import dev.trashpanda.ytmp.protocol.GraphFull
+import dev.trashpanda.ytmp.protocol.GraphRows
 import dev.trashpanda.ytmp.protocol.ProtocolJson
 import dev.trashpanda.ytmp.protocol.Song
 import kotlinx.coroutines.CancellationException
@@ -26,6 +27,8 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import org.slf4j.LoggerFactory
 import java.io.File
 
@@ -73,34 +76,62 @@ class GraphCopyStore(
 
     /** The copy, ready to rank: links by song (both ways round), songs by version and by key. */
     private class Index(val graph: GraphFull, val madeAt: Long) {
-        val edges: List<GraphEdge> = graph.edges.mapNotNull { r ->
-            if (r.size < 11) return@mapNotNull null
-            GraphEdge(
-                r[0].toString(), r[1].toString(), EdgeKind.entries.getOrNull(r[2].toInt()) ?: return@mapNotNull null,
-                r[3].toInt(), r[4].toInt(), r[5].toInt(), r[6].toInt(), r[7].toInt().takeIf { it >= 0 }, r[8].toInt(), r[9], r[10] == 1L,
-            )
-        }
-        val around: Map<String, List<GraphEdge>> = HashMap<String, MutableList<GraphEdge>>().also { m ->
-            for (e in edges) {
-                m.getOrPut(e.from) { mutableListOf() } += e
-                if (e.to != e.from) m.getOrPut(e.to) { mutableListOf() } += e
+        private val rows = GraphRows.of(graph.edges)
+
+        /** The links of node n are [links] from [first] (n) up to [first] (n + 1): numbers, not a list per song (a big graph filled the desktop host). */
+        private val first = IntArray(graph.nodes.size + 1)
+        private val links: IntArray
+
+        init {
+            fun eachEnd(row: Int, end: (Int) -> Unit) {
+                val from = rows.value(row, 0).toInt()
+                val to = rows.value(row, 1).toInt()
+                // A kind or song this version doesn't know: left out.
+                if (from !in graph.nodes.indices || to !in graph.nodes.indices || rows.value(row, 2).toInt() !in EdgeKind.entries.indices) return
+                end(from)
+                if (to != from) end(to)
             }
+            for (row in rows.indices) eachEnd(row) { first[it + 1]++ }
+            for (n in graph.nodes.indices) first[n + 1] += first[n]
+            links = IntArray(first.last())
+            val next = first.copyOf()
+            for (row in rows.indices) eachEnd(row) { links[next[it]++] = row }
         }
-        val bySource: Map<String, String> = graph.nodes.withIndex().flatMap { (i, n) -> n.sources.map { it to i.toString() } }.toMap()
+
+        private fun edge(row: Int): GraphEdge {
+            fun n(column: Int) = rows.value(row, column).toInt()
+            return GraphEdge(n(0).toString(), n(1).toString(), EdgeKind.entries[n(2)], n(3), n(4), n(5), n(6), n(7).takeIf { it >= 0 }, n(8), rows.value(row, 9), n(10) == 1)
+        }
+
+        /** The links of [node], both ways round. */
+        fun around(node: String): List<GraphEdge> {
+            val n = node.toIntOrNull()?.takeIf { it in graph.nodes.indices } ?: return emptyList()
+            return (first[n] until first[n + 1]).map { edge(links[it]) }
+        }
+
+        private val bySource: Map<String, Int> = HashMap<String, Int>().also { m -> graph.nodes.forEachIndexed { i, n -> for (id in n.sources) m[id] = i } }
         val byKey: Map<String, List<Int>> = graph.nodes.withIndex().groupBy({ it.value.key }, { it.index })
 
         /** Each song's group: the server's, or (from an older server) worked out in the copy once, when a radio first needs it. */
         val groups: Map<String, Int> by lazy {
             val n = graph.nodes.size
             if (graph.groups.size == n) return@lazy graph.groups.withIndex().filter { it.value >= 0 }.associate { it.index.toString() to it.value }
-            val weight = edges.map { GraphRank.weight(it, graph.use, graph.tuning, graph.now) }
-            val group = GraphGroups.find(n, edges.map { it.from.toInt() }.toIntArray(), edges.map { it.to.toInt() }.toIntArray(), weight.toDoubleArray())
+            // Each link once: by its first song.
+            val known = (0 until n).flatMap { node -> (first[node] until first[node + 1]).map { links[it] }.filter { rows.value(it, 0).toInt() == node } }.toIntArray()
+            val group = GraphGroups.find(
+                n,
+                IntArray(known.size) { rows.value(known[it], 0).toInt() },
+                IntArray(known.size) { rows.value(known[it], 1).toInt() },
+                DoubleArray(known.size) { GraphRank.weight(edge(known[it]), graph.use, graph.tuning, graph.now) },
+            )
             (0 until n).associate { it.toString() to group[it] }
         }
 
         /** The song (node) [song] is: one of its versions, or the same title, artist and length. */
-        fun nodeOf(song: Song): String? = bySource[song.id]
+        fun nodeOf(song: Song): String? = nodeOf(song.id)
             ?: byKey[SongMatch.key(song)]?.firstOrNull { SongMatch.sameLength(graph.nodes[it].durationMs, song.durationMs) }?.toString()
+
+        fun nodeOf(songId: String): String? = bySource[songId]?.toString()
     }
 
     @Volatile private var index: Index? = null
@@ -108,6 +139,18 @@ class GraphCopyStore(
     @Volatile var enabled: Boolean = loadEnabled()
         private set
     private var job: Job? = null
+
+    /**
+     * There while the copy is being made: how often since when ("2 1795593000000"). Still there
+     * at a start, the app stopped halfway, maybe because of the copy (out of memory): after
+     * [MAX_INTERRUPTED] times it isn't tried by itself for a day, so it can't go round and round.
+     */
+    private val underWay = File(file.path + ".making")
+
+    private fun interrupted(): Pair<Int, Long> {
+        val (times, since) = runCatching { underWay.readText().split(' ').let { it[0].toInt() to it[1].toLong() } }.getOrNull() ?: return 0 to clock()
+        return if (clock() - since in 0..REFRESH_MS) times to since else 0 to clock()
+    }
 
     /** The phone's songs by node, made again when they change. */
     @Volatile private var mine: Pair<Int, Map<String, List<Song>>> = 0 to emptyMap()
@@ -117,7 +160,7 @@ class GraphCopyStore(
     private fun index(): Index? {
         if (!loaded) {
             index = runCatching {
-                val saved = ProtocolJson.decodeFromString(Saved.serializer(), file.readText())
+                val saved = file.inputStream().buffered().use { ProtocolJson.decodeFromStream(Saved.serializer(), it) }
                 Index(saved.graph, saved.madeAt)
             }.getOrNull()
             loaded = true
@@ -159,8 +202,8 @@ class GraphCopyStore(
             mine = here.size to here.groupBy { i.nodeOf(it) ?: "" }.filterKeys { it.isNotEmpty() }
         }
         val seedSong = here.firstOrNull { it.id == seedSongId }
-        val seed = seedSong?.let(i::nodeOf) ?: i.bySource[seedSongId] ?: return emptyList()
-        val ranked = GraphRank.rank(seed, { nodes -> nodes.flatMap { i.around[it].orEmpty() } }, i.graph.use, i.graph.tuning, clock(), i.groups::get)
+        val seed = seedSong?.let(i::nodeOf) ?: i.nodeOf(seedSongId) ?: return emptyList()
+        val ranked = GraphRank.rank(seed, { nodes -> nodes.flatMap(i::around) }, i.graph.use, i.graph.tuning, clock(), i.groups::get)
         return ranked.asSequence().mapNotNull { mine.second[it]?.firstOrNull() }.filter { it.id != seedSongId }.take(limit).toList()
     }
 
@@ -169,7 +212,9 @@ class GraphCopyStore(
         if (job != null) return
         job = scope.launch {
             while (true) {
-                if (enabled && clock() - (index()?.madeAt ?: 0) > REFRESH_MS) {
+                if (enabled && interrupted().first >= MAX_INTERRUPTED) {
+                    log.warn("The copy of the song graph stopped the app {} times: not tried again for a day", MAX_INTERRUPTED)
+                } else if (enabled && clock() - (index()?.madeAt ?: 0) > REFRESH_MS) {
                     try {
                         refresh()
                     } catch (e: CancellationException) {
@@ -192,9 +237,21 @@ class GraphCopyStore(
      */
     suspend fun refresh(): Boolean {
         val refresh = synchronized(this) {
-            running?.takeIf { it.isActive } ?: scope.async { runCatching { makeAgain() } }.also { running = it }
+            running?.takeIf { it.isActive } ?: scope.async { runCatching { counted { makeAgain() } } }.also { running = it }
         }
         return refresh.await().getOrThrow()
+    }
+
+    /** Does [make], with [underWay] there meanwhile. */
+    private suspend fun counted(make: suspend () -> Boolean): Boolean {
+        if (!enabled) return false
+        val (times, since) = interrupted()
+        runCatching { underWay.writeText("${times + 1} $since") }
+        try {
+            return make()
+        } finally {
+            underWay.delete()
+        }
     }
 
     private suspend fun makeAgain(): Boolean {
@@ -207,7 +264,8 @@ class GraphCopyStore(
         }
         val saved = Saved(clock(), graph)
         val temp = File(file.path + ".part")
-        temp.writeText(ProtocolJson.encodeToString(Saved.serializer(), saved))
+        // Written and read as it goes: as one string it would be in memory once more.
+        temp.outputStream().buffered().use { ProtocolJson.encodeToStream(Saved.serializer(), saved, it) }
         if (!enabled || !temp.replace(file)) {
             temp.delete()
             return false
@@ -223,6 +281,7 @@ class GraphCopyStore(
     private companion object {
         const val REFRESH_MS = 24 * 3_600_000L
         const val RECHECK_MS = 3_600_000L
+        const val MAX_INTERRUPTED = 3
     }
 }
 

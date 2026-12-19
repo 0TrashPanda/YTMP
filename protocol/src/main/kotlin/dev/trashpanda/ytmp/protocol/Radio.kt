@@ -134,7 +134,9 @@ data class GraphFull(
     /**
      * The links, each `[from, to, kind, solo, shared, skips, seen, bestRank (-1: none),
      * rankSum, updatedAt, confirmed (0/1)]`, kind as [EdgeKind]'s place in its list.
+     * Read and made as [GraphRows].
      */
+    @Serializable(with = GraphRowsSerializer::class)
     val edges: List<List<Long>>,
     /** Each song's group (as radios on the server use them; -1: none), in [nodes]' order. */
     val groups: List<Int> = emptyList(),

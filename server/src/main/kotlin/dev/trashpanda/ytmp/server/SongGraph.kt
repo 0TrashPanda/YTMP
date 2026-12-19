@@ -7,6 +7,7 @@ import dev.trashpanda.ytmp.protocol.EdgeKind
 import dev.trashpanda.ytmp.protocol.GraphBuildStatus
 import dev.trashpanda.ytmp.protocol.GraphEdge
 import dev.trashpanda.ytmp.protocol.GraphFull
+import dev.trashpanda.ytmp.protocol.GraphRows
 import dev.trashpanda.ytmp.protocol.GraphFullNode
 import dev.trashpanda.ytmp.protocol.GraphMap
 import dev.trashpanda.ytmp.protocol.GraphMapGroup
@@ -25,6 +26,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import org.slf4j.LoggerFactory
 import java.sql.Connection
+import java.lang.ref.SoftReference
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -378,10 +380,20 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      * The whole graph as [accountId] sees it (their own links, everyone's, YouTube Music's), for a
      * phone's copy ([GraphFull]): every song with its versions, title-and-artist key and length.
      */
-    fun full(accountId: String?, use: HistoryRadio, tuning: GraphTuning): GraphFull {
+    fun full(accountId: String?, use: HistoryRadio, tuning: GraphTuning): GraphFull = synchronized(copies) {
+        // One at a time, and asked again soon it's the same one: making it takes seconds and a lot of memory.
+        val key = "${accountId.orEmpty()}|${variant(use, tuning)}"
+        val now = System.currentTimeMillis()
+        copies[key]?.let { (at, kept) -> kept.get()?.takeIf { now - at < COPY_KEPT_MS && copyStillGood(it.version, use, tuning) } }?.let { return it }
         val groupOf = groupsNow(accountId, use, tuning)
-        return db.use { c -> full(c, accountId, use, tuning, groupOf) }
+        val made = db.use { c -> full(c, accountId, use, tuning, groupOf) }
+        if (copies.size >= MAX_KEPT_COPIES) copies.clear()
+        copies[key] = now to SoftReference(made)
+        return made
     }
+
+    /** The last copies made for phones and computers, by account and variant (when; let go when memory runs out). */
+    private val copies = HashMap<String, Pair<Long, SoftReference<GraphFull>>>()
 
     /** The phone's copy's [GraphFull.version]: what the graph is made from, and how it's weighed. */
     fun copyVersion(use: HistoryRadio, tuning: GraphTuning) = "${madeFrom()}/${variant(use, tuning)}"
@@ -422,13 +434,17 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             nodes = nodes,
             groups = groups.toList(),
             version = copyVersion(use, tuning),
-            edges = edges.mapNotNull { e ->
-                val from = index[e.from] ?: return@mapNotNull null
-                val to = index[e.to] ?: return@mapNotNull null
-                listOf(
-                    from.toLong(), to.toLong(), kinds.indexOf(kindOf(e.scope)).toLong(), e.solo.toLong(), e.shared.toLong(), e.skips.toLong(),
-                    e.seen.toLong(), (e.ytmRank ?: -1).toLong(), e.rankSum.toLong(), e.updatedAt, if (e.confirmed) 1L else 0L,
-                )
+            edges = GraphRows().also { rows ->
+                for (e in edges) {
+                    val from = index[e.from] ?: continue
+                    val to = index[e.to] ?: continue
+                    rows.add(
+                        longArrayOf(
+                            from.toLong(), to.toLong(), kinds.indexOf(kindOf(e.scope)).toLong(), e.solo.toLong(), e.shared.toLong(), e.skips.toLong(),
+                            e.seen.toLong(), (e.ytmRank ?: -1).toLong(), e.rankSum.toLong(), e.updatedAt, if (e.confirmed) 1L else 0L,
+                        ),
+                    )
+                }
             },
         )
     }
@@ -778,7 +794,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
 
     /** Softly held: maps are big, and when memory runs out they go first (made again when asked for). */
     private class Kept(map: GraphMap, val madeFrom: MadeFrom) {
-        private val ref = java.lang.ref.SoftReference(map)
+        private val ref = SoftReference(map)
         val map: GraphMap? get() = ref.get()
     }
     private val maps = ConcurrentHashMap<String, Kept>()
@@ -1130,6 +1146,9 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             append(")")
         }
         val out = ArrayList<StoredEdge>()
+        // Each song's ID is in many links: one string for all of them, not one per link.
+        val strings = HashMap<String, String>()
+        fun one(s: String) = strings.getOrPut(s) { s }
         val everyoneImported = HashMap<Pair<String, String>, StoredEdge>()
         c.prepareStatement(sql).use { statement ->
             var i = 1
@@ -1139,7 +1158,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                 while (rows.next()) {
                     val rank = rows.getInt("ytm_rank").takeUnless { rows.wasNull() }
                     val e = StoredEdge(
-                        rows.getString("from_song"), rows.getString("to_song"), rows.getString("scope"),
+                        one(rows.getString("from_song")), one(rows.getString("to_song")), one(rows.getString("scope")),
                         rows.getInt("solo_plays"), rows.getInt("shared_plays"), rows.getInt("skips"), rank,
                         rows.getInt("seen"), rows.getInt("rank_sum"), rows.getLong("updated_at"), rows.getInt("confirmed") != 0,
                     )
@@ -1221,6 +1240,8 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         private const val MIN_CHANGE = 50L
         private const val MADE_FROM_RECOUNT_MS = 5 * 60_000L
         private const val MAX_KEPT_MAPS = 8
+        private const val MAX_KEPT_COPIES = 4
+        private const val COPY_KEPT_MS = 10 * 60_000L
 
         /** A song started this long after the one before ended still follows it. */
         private const val GAP_MS = 30 * 60_000L

@@ -5,12 +5,15 @@ import dev.trashpanda.ytmp.protocol.ArtistRef
 import dev.trashpanda.ytmp.protocol.EdgeKind
 import dev.trashpanda.ytmp.protocol.GraphFull
 import dev.trashpanda.ytmp.protocol.GraphFullNode
+import dev.trashpanda.ytmp.protocol.GraphRows
 import dev.trashpanda.ytmp.protocol.GraphTuning
 import dev.trashpanda.ytmp.protocol.HistoryRadio
+import dev.trashpanda.ytmp.protocol.ProtocolJson
 import dev.trashpanda.ytmp.protocol.Song
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
@@ -91,5 +94,40 @@ class GraphCopyStoreTest {
         // Done: the next one asks again.
         assertTrue(store.refresh())
         assertEquals(2, asked)
+    }
+
+    @Test
+    fun `a copy that keeps stopping the app isn't tried by itself for a day`() = runTest {
+        val file = Files.createTempDirectory("ytmp").resolve("graph-copy.json").toFile()
+        val underWay = java.io.File(file.path + ".making")
+        var time = now
+        var asked = 0
+        /** A start of the app that asks by itself. */
+        fun start() = backgroundScope.launch { GraphCopyStore(file, this, { emptyList() }, { _ -> asked++; GraphCopyAnswer.New(graph) }, clock = { time }).start() }
+        // Stopped halfway twice (the app closed): tried again, and done it's forgotten.
+        underWay.writeText("2 $time")
+        start()
+        runCurrent()
+        assertEquals(1, asked)
+        assertFalse(underWay.exists())
+        // Three times: not again, till a day later.
+        file.delete()
+        underWay.writeText("3 $time")
+        start()
+        runCurrent()
+        assertEquals(1, asked)
+        time += 25 * 3_600_000L
+        start()
+        runCurrent()
+        assertEquals(2, asked)
+    }
+
+    @Test
+    fun `links read from JSON are the same rows`() {
+        val json = ProtocolJson.encodeToString(GraphFull.serializer(), graph)
+        val read = ProtocolJson.decodeFromString(GraphFull.serializer(), json)
+        assertTrue(read.edges is GraphRows)
+        assertEquals(graph, read)
+        assertEquals(json, ProtocolJson.encodeToString(GraphFull.serializer(), read))
     }
 }
