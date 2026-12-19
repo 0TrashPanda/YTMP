@@ -7,7 +7,6 @@ import dev.trashpanda.ytmp.protocol.EdgeKind
 import dev.trashpanda.ytmp.protocol.GraphEdge
 import dev.trashpanda.ytmp.protocol.GraphFull
 import dev.trashpanda.ytmp.protocol.GraphRows
-import dev.trashpanda.ytmp.protocol.ProtocolJson
 import dev.trashpanda.ytmp.protocol.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,8 +26,6 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.decodeFromStream
-import kotlinx.serialization.json.encodeToStream
 import org.slf4j.LoggerFactory
 import java.io.File
 
@@ -160,16 +157,13 @@ class GraphCopyStore(
     private fun index(): Index? {
         if (!loaded) {
             index = runCatching {
-                val saved = file.inputStream().buffered().use { ProtocolJson.decodeFromStream(Saved.serializer(), it) }
+                val saved = file.inputStream().buffered().use(GraphCopyFile::read)
                 Index(saved.graph, saved.madeAt)
             }.getOrNull()
             loaded = true
         }
         return index
     }
-
-    @Serializable
-    private class Saved(val madeAt: Long, val graph: GraphFull)
 
     fun status(): GraphCopyStatus {
         val i = if (enabled) index() else null
@@ -262,10 +256,10 @@ class GraphCopyStore(
             // Still the same: kept, as checked now.
             GraphCopyAnswer.Unchanged -> index()?.graph ?: return false
         }
-        val saved = Saved(clock(), graph)
+        val saved = GraphCopyFile.Saved(clock(), graph)
         val temp = File(file.path + ".part")
-        // Written and read as it goes: as one string it would be in memory once more.
-        temp.outputStream().buffered().use { ProtocolJson.encodeToStream(Saved.serializer(), saved, it) }
+        // Written and read as it goes: in one piece it would be in memory once more.
+        temp.outputStream().buffered().use { GraphCopyFile.write(saved, it) }
         if (!enabled || !temp.replace(file)) {
             temp.delete()
             return false

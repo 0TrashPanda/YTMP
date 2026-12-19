@@ -123,6 +123,30 @@ class GraphCopyStoreTest {
     }
 
     @Test
+    fun `a copy saved as JSON by an older version is still read, and saved smaller the next time`() = runTest {
+        val file = Files.createTempDirectory("ytmp").resolve("graph-copy.json").toFile()
+        val old = graph.copy(groups = listOf(0, -1, 1), version = "1:10/ALL|7")
+        file.writeText("""{"madeAt":$now,"graph":${ProtocolJson.encodeToString(GraphFull.serializer(), old)}}""")
+        val store = GraphCopyStore(file, this, { listOf(song("ytm:a"), song("ytm:b")) }, { _ -> GraphCopyAnswer.Unchanged }, clock = { now })
+        assertEquals(now, store.status().madeAt)
+        assertEquals(listOf("ytm:b"), store.similar("ytm:a").map { it.id })
+        assertTrue(store.refresh())
+        assertTrue(file.length() < 1_000)
+        assertEquals(old, file.inputStream().buffered().use(GraphCopyFile::read).graph)
+        // Cut off partway: no copy, rather than half of one.
+        file.writeBytes(file.readBytes().let { it.copyOf(it.size / 2) })
+        assertEquals(0, GraphCopyStore(file, this, { emptyList() }, { _ -> null }, clock = { now }).status().links)
+    }
+
+    @Test
+    fun `numbers of any size survive the copy's file`() {
+        val odd = listOf(listOf(2L, 1L, 7, 0, 127, 128, 300, -1, Int.MAX_VALUE.toLong(), 0, 1), listOf(0L, 65_536L, 99, 1, 2, 3, 4, 5, 6, -5, 0), listOf(1L, -1L, 0, 0, 0, 0, 0, 0, 0, Long.MAX_VALUE, 0))
+        val odder = graph.copy(nodes = listOf(GraphFullNode(listOf("ytm:é", "local:夜"), "", -1), GraphFullNode(emptyList(), "x".repeat(700), Long.MAX_VALUE)), edges = odd)
+        val bytes = java.io.ByteArrayOutputStream().also { GraphCopyFile.write(GraphCopyFile.Saved(7, odder), it) }.toByteArray()
+        assertEquals(odder, GraphCopyFile.read(bytes.inputStream().buffered()).graph)
+    }
+
+    @Test
     fun `links read from JSON are the same rows`() {
         val json = ProtocolJson.encodeToString(GraphFull.serializer(), graph)
         val read = ProtocolJson.decodeFromString(GraphFull.serializer(), json)

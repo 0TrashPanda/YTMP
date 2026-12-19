@@ -163,11 +163,12 @@ def measure(data, only_sizes=False, full=False, run_tests=True, gates=True, size
                 shutil.copyfile(work / f"graph-copy.json{end}", HOME / f"kept-copy{end}")
         # Memory: after the copy is there to load.
         if not only_sizes:
-            for job in [run(["-XX:+UseSerialGC", "-Xmx1g"], "memory-make", ready), pool.submit(part, DESKTOP, "memory-load", work / "graph-copy.json")]:
-                for key, value in job.result().items():
-                    if key.endswith(" bytes"):
-                        out["bytes"][key.removesuffix(" bytes")] = int(value)
-
+            # The middle of three: one reading depends on when it happens to look.
+            memory = [pool.submit(part, DESKTOP, "memory-load", work / "graph-copy.json") for _ in range(3)]
+            memory += [pool.submit(lambda n: part(["-XX:+UseSerialGC", "-Xmx1g"], "memory-make", fresh(work, ready, f"memory-{n}")), n) for n in range(3)]
+            got = [job.result() for job in memory]
+            for key in ("memory load", "memory make"):
+                out["bytes"][key] = int(statistics.median(int(g[f"{key} bytes"]) for g in got if f"{key} bytes" in g))
     out["rebuilt from"] = rebuilt_from.name
     if not only_sizes:
         print(f"  memory done, {time.time() - began:.0f} s", flush=True)
