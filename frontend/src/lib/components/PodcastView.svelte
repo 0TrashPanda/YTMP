@@ -110,31 +110,34 @@
 </script>
 
 <div class="flex flex-col gap-6">
-	<header class="flex flex-col gap-5 px-2 sm:flex-row sm:items-end">
-		<div class="aspect-square w-48 shrink-0 overflow-hidden rounded-lg bg-raised shadow-2xl sm:w-56">
+	<!-- As on a playlist: on phones the cover beside the title, the buttons under both. -->
+	<header class="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-2 sm:flex sm:items-end sm:gap-5">
+		<div class="aspect-square w-32 shrink-0 overflow-hidden rounded-lg bg-raised shadow-2xl sm:w-56">
 			{#if podcast?.thumbnails.at(-1)}
 				<Picture src={thumbUrl(podcast.thumbnails, 544)!} small={smallUrl(podcast.thumbnails, 544)} lazy={false} class="h-full w-full object-cover" />
 			{/if}
 		</div>
-		<div class="min-w-0">
-			<p class="text-xs font-medium tracking-wide text-muted uppercase">Podcast</p>
-			<h1 class="text-3xl font-black break-words sm:text-4xl">{podcast?.title ?? title}</h1>
-			{#if podcast?.author}
-				<p class="mt-1 font-medium">{podcast.author}</p>
-			{/if}
-			{#if podcast?.description}
-				<button class="mt-1 max-w-prose text-left text-sm whitespace-pre-line text-muted {showDescription ? '' : 'line-clamp-2'}" onclick={() => (showDescription = !showDescription)}>
-					{podcast.description}
-				</button>
-			{/if}
-			<div class="mt-3 flex flex-wrap gap-2">
+		<div class="min-w-0 max-sm:contents">
+			<div class="min-w-0">
+				<p class="text-xs font-medium tracking-wide text-muted uppercase">Podcast</p>
+				<h1 class="text-2xl font-black break-words sm:text-4xl">{podcast?.title ?? title}</h1>
+				{#if podcast?.author}
+					<p class="mt-1 font-medium">{podcast.author}</p>
+				{/if}
+				{#if podcast?.description}
+					<button class="mt-1 max-w-prose text-left text-sm whitespace-pre-line text-muted {showDescription ? '' : 'line-clamp-2'}" onclick={() => (showDescription = !showDescription)}>
+						{podcast.description}
+					</button>
+				{/if}
+			</div>
+			<div class="mt-3 flex flex-wrap gap-x-2 gap-y-3 max-sm:col-span-2">
 				{#if latest && room.can('play_now')}
-					<button class="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black" onclick={() => playNow(room, latest.song, onToast)}>
+					<button class="hit flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black" onclick={() => playNow(room, latest.song, onToast)}>
 						<Icon name="play" size={18} /> Latest episode
 					</button>
 				{/if}
 				{#if saved !== null}
-					<button class="flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium hover:bg-line disabled:opacity-50" disabled={saving} onclick={toggleSaved}>
+					<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium hover:bg-line disabled:opacity-50" disabled={saving} onclick={toggleSaved}>
 						<Icon name={saved ? 'check' : 'add'} size={18} />
 						{saved ? 'Subscribed' : 'Subscribe'}
 					</button>

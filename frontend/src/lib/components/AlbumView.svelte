@@ -46,29 +46,34 @@
 </script>
 
 <div class="flex flex-col gap-6">
-	<header class="flex flex-col gap-5 px-2 sm:flex-row sm:items-end">
-		<div class="aspect-square w-48 shrink-0 overflow-hidden rounded-lg bg-raised shadow-2xl sm:w-56">
+	<!-- Phones: the cover beside the title and the buttons under both, so the songs start higher. -->
+	<header class="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-2 sm:flex sm:items-end sm:gap-5">
+		<div class="aspect-square w-32 shrink-0 overflow-hidden rounded-lg bg-raised shadow-2xl sm:w-56">
 			{#if album?.thumbnails.at(-1)}
 				<Picture src={thumbUrl(album.thumbnails, 544)!} small={smallUrl(album.thumbnails, 544)} lazy={false} class="h-full w-full object-cover" />
 			{/if}
 		</div>
-		<div class="min-w-0">
-			<p class="text-xs font-medium tracking-wide text-muted uppercase">{album?.kind ?? 'Album'}</p>
-			<h1 class="text-3xl font-black break-words sm:text-4xl">{album?.title ?? title}</h1>
-			{#if album}
-				<p class="mt-1 text-muted">
-					{#each album.artists as artist, i (i)}
-						{#if i > 0}{', '}{/if}
-						{#if artist.id}
-							<button class="hit font-medium text-white hover:underline" onclick={() => onArtist(artist)}>{artist.name}</button>
-						{:else}{artist.name}{/if}
-					{/each}
-					{#if album.year}{` • ${album.year}`}{/if} • {album.songs.length} songs • {formatTime(total)}
-				</p>
-			{/if}
-			<PlayAllButtons bind:this={buttons} {room} songs={album?.songs ?? null} name={album?.title ?? title} {onToast}>
-				<PinButton pin={album ? { kind: 'album', id, title: album.title, art: thumbUrl(album.thumbnails, 120) } : null} {onToast} />
-			</PlayAllButtons>
+		<div class="min-w-0 max-sm:contents">
+			<div class="min-w-0">
+				<p class="text-xs font-medium tracking-wide text-muted uppercase">{album?.kind ?? 'Album'}</p>
+				<h1 class="text-2xl font-black break-words sm:text-4xl">{album?.title ?? title}</h1>
+				{#if album}
+					<p class="mt-1 text-muted">
+						{#each album.artists as artist, i (i)}
+							{#if i > 0}{', '}{/if}
+							{#if artist.id}
+								<button class="hit font-medium text-white hover:underline" onclick={() => onArtist(artist)}>{artist.name}</button>
+							{:else}{artist.name}{/if}
+						{/each}
+						{#if album.year}{` • ${album.year}`}{/if} • {album.songs.length} songs • {formatTime(total)}
+					</p>
+				{/if}
+			</div>
+			<div class="max-sm:col-span-2">
+				<PlayAllButtons bind:this={buttons} {room} songs={album?.songs ?? null} name={album?.title ?? title} {onToast}>
+					<PinButton pin={album ? { kind: 'album', id, title: album.title, art: thumbUrl(album.thumbnails, 120) } : null} {onToast} />
+				</PlayAllButtons>
+			</div>
 		</div>
 	</header>
 

@@ -193,65 +193,70 @@
 </script>
 
 <div class="flex flex-col gap-6">
-	<header class="flex flex-col gap-5 px-2 sm:flex-row sm:items-end">
-		<div class="aspect-square w-48 shrink-0 overflow-hidden rounded-lg bg-raised shadow-2xl sm:w-56 {playlist ? '' : 'animate-pulse'}">
+	<!-- Phones: the cover beside the title and the buttons under both, so the songs start higher. -->
+	<header class="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-2 sm:flex sm:items-end sm:gap-5">
+		<div class="aspect-square w-32 shrink-0 overflow-hidden rounded-lg bg-raised shadow-2xl sm:w-56 {playlist ? '' : 'animate-pulse'}">
 			{#if playlist?.thumbnails.at(-1)}
 				<Picture src={thumbUrl(playlist.thumbnails, 544)!} small={smallUrl(playlist.thumbnails, 544)} lazy={false} class="h-full w-full object-cover" />
 			{/if}
 		</div>
-		<div class="min-w-0">
-			<p class="text-xs font-medium tracking-wide text-muted uppercase">Playlist</p>
-			{#if renaming !== null}
-				<form
-					onsubmit={(e) => {
-						e.preventDefault();
-						rename();
-					}}
-				>
-					<!-- svelte-ignore a11y_autofocus -->
-					<input
-						class="w-full rounded-lg bg-raised px-3 py-1 text-3xl font-black outline-none ring-white/40 focus:ring-2"
-						bind:value={renaming}
-						maxlength="150"
-						autofocus
-						onblur={rename}
-						onkeydown={(e) => e.key === 'Escape' && (renaming = null)}
-					/>
-				</form>
-			{:else}
-				<div class="flex items-start gap-2">
-					<h1 class="text-3xl font-black break-words sm:text-4xl">{playlist?.title ?? title}</h1>
-					{#if editable}
-						<div class="relative mt-1">
-							<button class="hit rounded-full p-1.5 text-muted hover:bg-raised hover:text-white" aria-label="Playlist options" onclick={() => (menuOpen = !menuOpen)}>
-								<Icon name="more" />
-							</button>
-							{#if menuOpen}
-								<div use:keepInView class="absolute top-10 left-0 z-20 flex w-44 flex-col rounded-lg bg-surface p-1.5 shadow-xl ring-1 ring-line">
-									<button class="rounded px-3 py-2 text-left text-sm hover:bg-raised" onclick={() => ((renaming = playlist?.title ?? ''), (menuOpen = false))}>Rename</button>
-									<button class="rounded px-3 py-2 text-left text-sm text-accent hover:bg-raised" onclick={remove}>Delete playlist</button>
-								</div>
-							{/if}
-						</div>
+		<div class="min-w-0 max-sm:contents">
+			<div class="min-w-0">
+				<p class="text-xs font-medium tracking-wide text-muted uppercase">Playlist</p>
+				{#if renaming !== null}
+					<form
+						onsubmit={(e) => {
+							e.preventDefault();
+							rename();
+						}}
+					>
+						<!-- svelte-ignore a11y_autofocus -->
+						<input
+							class="w-full rounded-lg bg-raised px-3 py-1 text-3xl font-black outline-none ring-white/40 focus:ring-2"
+							bind:value={renaming}
+							maxlength="150"
+							autofocus
+							onblur={rename}
+							onkeydown={(e) => e.key === 'Escape' && (renaming = null)}
+						/>
+					</form>
+				{:else}
+					<div class="flex items-start gap-2">
+						<h1 class="text-2xl font-black break-words sm:text-4xl">{playlist?.title ?? title}</h1>
+						{#if editable}
+							<div class="relative mt-1">
+								<button class="hit rounded-full p-1.5 text-muted hover:bg-raised hover:text-white" aria-label="Playlist options" onclick={() => (menuOpen = !menuOpen)}>
+									<Icon name="more" />
+								</button>
+								{#if menuOpen}
+									<div use:keepInView class="absolute top-10 left-0 z-20 flex w-44 flex-col rounded-lg bg-surface p-1.5 shadow-xl ring-1 ring-line">
+										<button class="rounded px-3 py-2 text-left text-sm hover:bg-raised" onclick={() => ((renaming = playlist?.title ?? ''), (menuOpen = false))}>Rename</button>
+										<button class="rounded px-3 py-2 text-left text-sm text-accent hover:bg-raised" onclick={remove}>Delete playlist</button>
+									</div>
+								{/if}
+							</div>
+						{/if}
+					</div>
+				{/if}
+				{#if playlist}
+					<p class="mt-1 text-muted">
+						{#if playlist.author}<span class="font-medium text-white">{playlist.author}</span>{' • '}{/if}{playlist.songCount ?? playlist.songs.length} songs{playlist.more ? '' : ` • ${formatTime(total)}`}
+					</p>
+					{#if playlist.description}
+						<button class="mt-1 max-w-prose text-left text-sm text-muted {showDescription ? '' : 'line-clamp-2'}" onclick={() => (showDescription = !showDescription)}>
+							{playlist.description}
+						</button>
 					{/if}
-				</div>
-			{/if}
-			{#if playlist}
-				<p class="mt-1 text-muted">
-					{#if playlist.author}<span class="font-medium text-white">{playlist.author}</span>{' • '}{/if}{playlist.songCount ?? playlist.songs.length} songs{playlist.more ? '' : ` • ${formatTime(total)}`}
-				</p>
-				{#if playlist.description}
-					<button class="mt-1 max-w-prose text-left text-sm text-muted {showDescription ? '' : 'line-clamp-2'}" onclick={() => (showDescription = !showDescription)}>
-						{playlist.description}
-					</button>
 				{/if}
-			{/if}
-			<PlayAllButtons bind:this={buttons} {room} songs={playlist?.songs ?? null} name={playlist?.title ?? title} toAutoplay whole={playlist?.more ? whole : undefined} total={playlist?.songCount ?? null} {onToast}>
-				<PinButton pin={playlist ? { kind: 'playlist', id, title: playlist.title, art: thumbUrl(playlist.thumbnails, 120), personal: personal || undefined } : null} {onToast} />
-				{#if phone}
-					<KeepOfflineButton {id} title={playlist?.title ?? null} thumbnails={playlist?.thumbnails ?? []} {onToast} />
-				{/if}
-			</PlayAllButtons>
+			</div>
+			<div class="max-sm:col-span-2">
+				<PlayAllButtons bind:this={buttons} {room} songs={playlist?.songs ?? null} name={playlist?.title ?? title} toAutoplay whole={playlist?.more ? whole : undefined} total={playlist?.songCount ?? null} {onToast}>
+					<PinButton pin={playlist ? { kind: 'playlist', id, title: playlist.title, art: thumbUrl(playlist.thumbnails, 120), personal: personal || undefined } : null} {onToast} />
+					{#if phone}
+						<KeepOfflineButton {id} title={playlist?.title ?? null} thumbnails={playlist?.thumbnails ?? []} {onToast} />
+					{/if}
+				</PlayAllButtons>
+			</div>
 		</div>
 	</header>
 
