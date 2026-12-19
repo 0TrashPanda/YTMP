@@ -24,13 +24,9 @@ class GraphMigrationTest {
     }
 
     /** A database as version 15 had it, with [rows]. */
-    private fun before(vararg rows: String) = DriverManager.getConnection("jdbc:sqlite:$path").use { c ->
-        c.createStatement().use { s ->
-            s.executeUpdate("CREATE TABLE schema_version (version INTEGER NOT NULL)")
-            for (m in Database.MIGRATIONS.take(15)) for (sql in m) if (!sql.startsWith("postgres:")) s.executeUpdate(sql.removePrefix("sqlite:"))
-            s.executeUpdate("INSERT INTO schema_version VALUES (15)")
-            rows.forEach(s::executeUpdate)
-        }
+    private fun before(vararg rows: String) = Database.open(DatabaseConfig(path = path), 15).run {
+        use { c -> c.createStatement().use { s -> rows.forEach(s::executeUpdate) } }
+        close()
     }
 
     private fun data(id: String) = """{"id":"$id","title":"T $id","artists":[{"id":null,"name":"A"}],"album":null,"durationMs":200000,"thumbnails":[],"explicit":false,"podcast":null,"genre":null}"""

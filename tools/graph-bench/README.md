@@ -25,4 +25,8 @@ results are in `build/graph-bench`, or the folder in `GRAPH_BENCH_HOME`.
   songs (`similar`, `hints`, the copy's); no action more than 10% slower than the slowest run of the
   start; no more memory; no bigger download; the graph's tests.
 
-Timings run on their own, the rest side by side.
+Timings run on their own, the rest side by side. `--times` uses what the run before it left: to run
+another `--data` too, do that one first.
+
+With `YTMP_TEST_POSTGRES` set, the parts of `GraphBench.kt` use that PostgreSQL database instead of
+a file: only a throwaway one, they write to it.

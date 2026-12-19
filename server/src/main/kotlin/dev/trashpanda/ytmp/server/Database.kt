@@ -43,9 +43,9 @@ class Database private constructor(private val url: String, private val user: St
     }
 
     /** Brings the schema up to date: runs every migration newer than the stored version, in order. */
-    private fun migrate() {
-        sqlitePath?.let(::keepBefore)
-        migrateInTransaction()
+    private fun migrate(to: Int) {
+        if (to >= ONE_WAY) sqlitePath?.let(::keepBefore)
+        migrateInTransaction(to)
         if (sqlitePath != null) compact()
     }
 
@@ -86,9 +86,9 @@ class Database private constructor(private val url: String, private val user: St
         }
     }
 
-    private fun migrateInTransaction() = transaction { c ->
+    private fun migrateInTransaction(to: Int) = transaction { c ->
         val current = version(c)
-        for ((index, statements) in MIGRATIONS.withIndex()) {
+        for ((index, statements) in MIGRATIONS.take(to).withIndex()) {
             val version = index + 1
             if (version <= current) continue
             // "sqlite:" / "postgres:" in front: only for that database.
@@ -172,7 +172,7 @@ class Database private constructor(private val url: String, private val user: St
         }
 
         /** Add new migrations at the end; never change one that has shipped. */
-        internal val MIGRATIONS: List<List<String>> = listOf(
+        private val MIGRATIONS: List<List<String>> = listOf(
             // 1: rooms (may already exist from before migrations were tracked)
             listOf("CREATE TABLE IF NOT EXISTS rooms (code VARCHAR(16) PRIMARY KEY, data TEXT NOT NULL, updated_at BIGINT NOT NULL)"),
             // 2: accounts
@@ -446,7 +446,10 @@ class Database private constructor(private val url: String, private val user: St
         private const val PACK_RADIOS = "code:pack radios"
         private const val KEEP_OLDER_LINKS = "code:keep older links"
 
-        fun open(config: DatabaseConfig): Database = when (config.type.lowercase()) {
+        fun open(config: DatabaseConfig): Database = open(config, MIGRATIONS.size)
+
+        /** [version]: an older one only to make a database as it was then (tests, tools/graph-bench). */
+        internal fun open(config: DatabaseConfig, version: Int): Database = when (config.type.lowercase()) {
             "sqlite" -> {
                 File(config.path).absoluteFile.parentFile?.mkdirs()
                 applyPendingRestore(config.path)
@@ -464,6 +467,6 @@ class Database private constructor(private val url: String, private val user: St
                 Database("jdbc:postgresql://${url.substringAfterLast('@')}", user, password)
             }
             else -> error("Unknown database type '${config.type}' (use sqlite or postgres)")
-        }.apply { migrate() }
+        }.apply { migrate(version) }
     }
 }

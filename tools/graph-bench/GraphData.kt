@@ -120,7 +120,8 @@ fun makeData(file: File, seed: Int, shape: Shape) {
 
     file.parentFile.mkdirs()
     for (end in listOf("", "-wal", "-shm")) File(file.path + end).delete()
-    val db = Database.open(DatabaseConfig(path = file.path))
+    // Written as version 15 had it, the last with every link and all text as it is, and then brought up to date.
+    var db = Database.open(DatabaseConfig(path = file.path), 15)
     val history = History(db)
     val rich = BooleanArray(songs.size)
     val heard = BooleanArray(songs.size)
@@ -224,6 +225,9 @@ fun makeData(file: File, seed: Int, shape: Shape) {
         addSong.close()
         addSource.close()
     }
+    db.close()
+    db = Database.open(DatabaseConfig(path = file.path))
+    Database.beforeFile(file.path).delete()
     val graph = SongGraph(db) { BENCH_NOW }
     graph.rebuild()
     graph.findGroupsNow(null)
