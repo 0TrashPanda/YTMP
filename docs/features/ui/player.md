@@ -16,8 +16,8 @@ Like YTM:
   Below the controls it says where the music plays, which opens *Play on*, with **Radio**
   beside it (starts a radio from the song). On phones the **next song** shows under that, in
   the box with the tabs; tapping it opens Up next. Who added the song shows only in party
-  rooms. Where the music plays reads like this ("Playing on this device and Kitchen", or *Not playing here. Tap to
-  listen*); speakers this phone or computer plays the room on itself (*Near this phone*,
+  rooms. For example "Playing on this device and Kitchen", or *Not playing here. Tap to
+  listen*; speakers this phone or computer plays the room on itself (*Near this phone*,
   *Near this computer*) and TVs showing the [party screen](party-screen.md) count too. On a computer, while the room plays but not on this device (also when speakers or TVs play it:
   *here* is this device), the player bar says **Not playing here** next to a highlighted **Play here**; while it plays
   on speakers or TVs, the bar's Play on icon is lit, with their names next to it on a wide screen. *Settings → Solo
