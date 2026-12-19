@@ -2,6 +2,8 @@ package dev.trashpanda.ytmp.server
 
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.net.URLDecoder
 import java.sql.Connection
 import java.sql.DriverManager
@@ -41,26 +43,61 @@ class Database private constructor(private val url: String, private val user: St
     }
 
     /** Brings the schema up to date: runs every migration newer than the stored version, in order. */
-    private fun migrate() {
-        val from = migrateInTransaction()
-        // SQLite keeps freed space in the file until it's compacted, which can't happen in a transaction.
-        if (sqlitePath != null && from < COMPACTED_AT && MIGRATIONS.size >= COMPACTED_AT) {
-            use { c -> c.createStatement().use { it.executeUpdate("VACUUM") } }
-            log.info("Database compacted")
+    private fun migrate(to: Int) {
+        if (to >= ONE_WAY) sqlitePath?.let(::keepBefore)
+        migrateInTransaction(to)
+        if (sqlitePath != null) compact()
+    }
+
+    private fun version(c: Connection): Int = c.createStatement().use { s ->
+        s.executeUpdate("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
+        s.executeQuery("SELECT MAX(version) FROM schema_version").use { if (it.next()) it.getInt(1) else 0 }
+    }
+
+    /**
+     * Versions of YTMP from before migration [ONE_WAY] can't read the database after it: it's kept
+     * as it was, next to it, for [KEPT_DAYS] days (it also holds what's deleted from the history since).
+     */
+    private fun keepBefore(path: String) {
+        val kept = beforeFile(path)
+        if (use(::version) !in 1 until ONE_WAY) {
+            if (kept.isFile && System.currentTimeMillis() - kept.lastModified() > KEPT_DAYS * 24 * 3_600_000L) kept.delete()
+            return
+        }
+        // The copy, and the migration's own (its journal, and compacting): less than once more.
+        val size = File(path).length()
+        val free = kept.absoluteFile.parentFile.usableSpace
+        check(free > size * 2) { "Updating the database needs ${size * 2 / 1_000_000} MB free on its disk, and there's ${free / 1_000_000} MB. Nothing was changed: make room and start again" }
+        val part = File("$kept.part")
+        backupTo(part)
+        Files.move(part.toPath(), kept.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        log.info("The database as it was is kept in {}", kept.name)
+    }
+
+    /** SQLite keeps freed space in the file until it's compacted, which can't happen in a transaction: done when it's over half of it. */
+    private fun compact() = use { c ->
+        c.createStatement().use { s ->
+            fun count(pragma: String) = s.executeQuery("PRAGMA $pragma").use { it.next(); it.getLong(1) }
+            if (count("freelist_count") * 2 <= count("page_count")) return@use
+            // Without it everything works, the file is only bigger: tried again at the next start.
+            runCatching { s.executeUpdate("VACUUM") }
+                .onSuccess { log.info("Database compacted") }
+                .onFailure { log.warn("Couldn't compact the database: {}", it.message) }
         }
     }
 
-    /** Runs the migrations; returns the version it was at before. */
-    private fun migrateInTransaction(): Int = transaction { c ->
-        c.createStatement().use { it.executeUpdate("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)") }
-        val current = c.createStatement().use { s -> s.executeQuery("SELECT MAX(version) FROM schema_version").use { if (it.next()) it.getInt(1) else 0 } }
-        for ((index, statements) in MIGRATIONS.withIndex()) {
+    private fun migrateInTransaction(to: Int) = transaction { c ->
+        val current = version(c)
+        for ((index, statements) in MIGRATIONS.take(to).withIndex()) {
             val version = index + 1
             if (version <= current) continue
             // "sqlite:" / "postgres:" in front: only for that database.
             c.createStatement().use { s ->
                 for (statement in statements) {
                     when {
+                        statement == PACK_SONGS -> PackedSongs.packAll(c)
+                        statement == PACK_RADIOS -> RadioSongs.packAll(c)
+                        statement == KEEP_OLDER_LINKS -> KeptRadios.keepOlderLinks(c)
                         statement.startsWith(SQLITE_ONLY) -> if (sqlitePath != null) s.executeUpdate(statement.removePrefix(SQLITE_ONLY))
                         statement.startsWith(POSTGRES_ONLY) -> if (sqlitePath == null) s.executeUpdate(statement.removePrefix(POSTGRES_ONLY))
                         else -> s.executeUpdate(statement)
@@ -70,7 +107,6 @@ class Database private constructor(private val url: String, private val user: St
             c.prepareStatement("INSERT INTO schema_version (version) VALUES (?)").use { it.setInt(1, version); it.executeUpdate() }
             log.info("Database migrated to version {}", version)
         }
-        current
     }
 
     /** Closes the connection (SQLite then folds its journal into the file). */
@@ -92,6 +128,9 @@ class Database private constructor(private val url: String, private val user: St
 
         /** What a backup file holds. */
         data class BackupInfo(val accounts: Int, val rooms: Int)
+
+        /** The database from before the last migration that can't be undone (SQLite). */
+        fun beforeFile(path: String) = File("$path.before-$ONE_WAY")
 
         /** The file a restore waits in until the server starts again. */
         fun restoreFile(path: String) = File("$path.restore")
@@ -313,14 +352,104 @@ class Database private constructor(private val url: String, private val user: St
             listOf(
                 "CREATE TABLE share_home_hidden (account_id VARCHAR(32) NOT NULL, kind VARCHAR(8) NOT NULL, target_id VARCHAR(32) NOT NULL, PRIMARY KEY (account_id, kind, target_id))",
             ),
+            // 16: the song graph in less space, the same data: links point to songs by number (songs.n), and
+            // say what kind they are and whose by a number too (song_edge_kinds)
+            listOf(
+                "CREATE TABLE songs_new (n INTEGER PRIMARY KEY, id VARCHAR(32) NOT NULL, match_key VARCHAR(600) NOT NULL, duration_ms BIGINT NOT NULL)",
+                "${SQLITE_ONLY}INSERT INTO songs_new (n, id, match_key, duration_ms) SELECT ROW_NUMBER() OVER (ORDER BY rowid), id, match_key, duration_ms FROM songs",
+                "${POSTGRES_ONLY}INSERT INTO songs_new (n, id, match_key, duration_ms) SELECT ROW_NUMBER() OVER (ORDER BY id), id, match_key, duration_ms FROM songs",
+                // Only to look the numbers up here.
+                "CREATE UNIQUE INDEX songs_new_id ON songs_new (id)",
+                "CREATE TABLE song_edge_kinds (n INTEGER PRIMARY KEY, scope VARCHAR(16) NOT NULL, account_id VARCHAR(32) NOT NULL)",
+                "INSERT INTO song_edge_kinds (n, scope, account_id) SELECT ROW_NUMBER() OVER (ORDER BY scope, account_id), scope, account_id FROM (SELECT DISTINCT scope, account_id FROM song_edges) k",
+                """${SQLITE_ONLY}CREATE TABLE song_edges_new (
+                    from_song INTEGER NOT NULL,
+                    to_song INTEGER NOT NULL,
+                    kind INTEGER NOT NULL,
+                    solo_plays INTEGER NOT NULL,
+                    shared_plays INTEGER NOT NULL,
+                    skips INTEGER NOT NULL,
+                    ytm_rank INTEGER,
+                    updated_at BIGINT NOT NULL,
+                    seen INTEGER NOT NULL DEFAULT 0,
+                    rank_sum INTEGER NOT NULL DEFAULT 0,
+                    confirmed INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (from_song, to_song, kind)
+                ) WITHOUT ROWID""",
+                """${POSTGRES_ONLY}CREATE TABLE song_edges_new (
+                    from_song INTEGER NOT NULL,
+                    to_song INTEGER NOT NULL,
+                    kind INTEGER NOT NULL,
+                    solo_plays INTEGER NOT NULL,
+                    shared_plays INTEGER NOT NULL,
+                    skips INTEGER NOT NULL,
+                    ytm_rank INTEGER,
+                    updated_at BIGINT NOT NULL,
+                    seen INTEGER NOT NULL DEFAULT 0,
+                    rank_sum INTEGER NOT NULL DEFAULT 0,
+                    confirmed INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (from_song, to_song, kind)
+                )""",
+                """INSERT INTO song_edges_new (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum, confirmed)
+                    SELECT a.n, b.n, k.n, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum, confirmed FROM song_edges e
+                    JOIN songs_new a ON a.id = e.from_song JOIN songs_new b ON b.id = e.to_song
+                    JOIN song_edge_kinds k ON k.scope = e.scope AND k.account_id = e.account_id
+                    WHERE e.scope NOT IN ('ytm', 'ytm_account', 'radio_near') ORDER BY 1, 2, 3""",
+                // The songs' JSON compressed, what songs share kept once (PackedSongs).
+                "${SQLITE_ONLY}CREATE TABLE song_parts (n INTEGER PRIMARY KEY, data BLOB NOT NULL)",
+                "${POSTGRES_ONLY}CREATE TABLE song_parts (n BIGINT PRIMARY KEY, data BYTEA NOT NULL)",
+                "${SQLITE_ONLY}CREATE TABLE song_sources_new (n INTEGER PRIMARY KEY, source_id VARCHAR(256) NOT NULL UNIQUE, song INTEGER NOT NULL, data BLOB NOT NULL, updated_at BIGINT NOT NULL)",
+                "${POSTGRES_ONLY}CREATE TABLE song_sources_new (n INTEGER PRIMARY KEY, source_id VARCHAR(256) NOT NULL UNIQUE, song INTEGER NOT NULL, data BYTEA NOT NULL, updated_at BIGINT NOT NULL)",
+                PACK_SONGS,
+                "DROP TABLE song_sources",
+                "ALTER TABLE song_sources_new RENAME TO song_sources",
+                "CREATE INDEX song_sources_song ON song_sources (song)",
+                // Radios' songs by those numbers (RadioSongs).
+                """${SQLITE_ONLY}CREATE TABLE radio_fetches_new (id VARCHAR(32) PRIMARY KEY, seed VARCHAR(256) NOT NULL, fetched_at BIGINT NOT NULL,
+                    way VARCHAR(16) NOT NULL, account_id VARCHAR(32) NOT NULL, reported_by VARCHAR(32) NOT NULL, songs BLOB NOT NULL)""",
+                """${POSTGRES_ONLY}CREATE TABLE radio_fetches_new (id VARCHAR(32) PRIMARY KEY, seed VARCHAR(256) NOT NULL, fetched_at BIGINT NOT NULL,
+                    way VARCHAR(16) NOT NULL, account_id VARCHAR(32) NOT NULL, reported_by VARCHAR(32) NOT NULL, songs BYTEA NOT NULL)""",
+                PACK_RADIOS,
+                "DROP TABLE radio_fetches",
+                "ALTER TABLE radio_fetches_new RENAME TO radio_fetches",
+                "CREATE INDEX radio_fetches_seed ON radio_fetches (seed, fetched_at)",
+                // The links radios make are worked out from the kept radios (KeptRadios).
+                KEEP_OLDER_LINKS,
+                "DROP TABLE song_edges",
+                "ALTER TABLE song_edges_new RENAME TO song_edges",
+                "CREATE INDEX song_edges_to ON song_edges (to_song, kind)",
+                // The groups as one list per account, in the songs' order (-1: none), not a row per song.
+                "CREATE TABLE graph_groups_new (account_id VARCHAR(32) PRIMARY KEY, variant VARCHAR(64) NOT NULL, made_from VARCHAR(64) NOT NULL, made_at BIGINT NOT NULL, song_groups TEXT NOT NULL)",
+                """INSERT INTO graph_groups_new (account_id, variant, made_from, made_at, song_groups)
+                    SELECT account_id, variant, made_from, made_at, COALESCE((
+                        SELECT STRING_AGG(CAST(COALESCE(g.grp, -1) AS VARCHAR(12)), ',' ORDER BY s.n) FROM songs_new s
+                        LEFT JOIN graph_groups g ON g.account_id = m.account_id AND g.variant = m.variant AND g.song_id = s.id
+                    ), '') FROM graph_groups_made m""",
+                "DROP TABLE graph_groups",
+                "DROP TABLE graph_groups_made",
+                "ALTER TABLE graph_groups_new RENAME TO graph_groups",
+                "DROP INDEX songs_new_id",
+                "DROP TABLE songs",
+                "ALTER TABLE songs_new RENAME TO songs",
+                // The key's start finds it among a few: a whole second copy of every key was most of the index.
+                "CREATE INDEX songs_match_key ON songs (substr(match_key, 1, 10))",
+            ),
         )
 
-        /** Migration 11 freed a lot of space: compact the file once after it. */
-        private const val COMPACTED_AT = 11
+        /** The last migration that older versions of YTMP can't read the database after ([keepBefore]). */
+        private const val ONE_WAY = 16
+        private const val KEPT_DAYS = 30
         private const val SQLITE_ONLY = "sqlite:"
         private const val POSTGRES_ONLY = "postgres:"
+        /** Steps SQL can't do: [PackedSongs.packAll], [RadioSongs.packAll] and [KeptRadios.keepOlderLinks]. */
+        private const val PACK_SONGS = "code:pack songs"
+        private const val PACK_RADIOS = "code:pack radios"
+        private const val KEEP_OLDER_LINKS = "code:keep older links"
 
-        fun open(config: DatabaseConfig): Database = when (config.type.lowercase()) {
+        fun open(config: DatabaseConfig): Database = open(config, MIGRATIONS.size)
+
+        /** [version]: an older one only to make a database as it was then (tests, tools/graph-bench). */
+        internal fun open(config: DatabaseConfig, version: Int): Database = when (config.type.lowercase()) {
             "sqlite" -> {
                 File(config.path).absoluteFile.parentFile?.mkdirs()
                 applyPendingRestore(config.path)
@@ -338,6 +467,6 @@ class Database private constructor(private val url: String, private val user: St
                 Database("jdbc:postgresql://${url.substringAfterLast('@')}", user, password)
             }
             else -> error("Unknown database type '${config.type}' (use sqlite or postgres)")
-        }.apply { migrate() }
+        }.apply { migrate(version) }
     }
 }

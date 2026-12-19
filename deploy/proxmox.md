@@ -288,4 +288,8 @@ Proxmox (**Backup** → **Backup now**, or a scheduled backup job).
   `docker compose logs ytm | grep "bot check"`.
 - **Docker containers won't start in the LXC:** check **nesting** and **keyctl**. If it
   still fails, a small Debian VM with the same steps (2 and on) avoids LXC's limits.
+- **The server restarts by itself, or an `out-of-memory.hprof` appears:** the server may use 1 GB
+  for its own data (`JAVA_OPTS` in `docker-compose.yml`); full, it writes that file in the data
+  volume (it holds private data, don't share it publicly) and starts again. Delete the file after
+  looking at it: a new one is only written when there is none.
 - **Logs:** `docker compose logs -f` (add the two `-f` files with Caddy).

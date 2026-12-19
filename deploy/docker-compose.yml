@@ -28,6 +28,13 @@ services:
       # Your server's public address, needed for logins, e.g. https://ytmp.example.com
       YTMP_URL: ${YTMP_URL:-}
       YTMP_MODULE_KEY: ${YTMP_MODULE_KEY:?set YTMP_MODULE_KEY in .env}
+      # At most 1 GB for what the server keeps in memory. Full: it writes out-of-memory.hprof in
+      # the data volume (once; what filled it, private data included) and starts again.
+      JAVA_OPTS: ${YTMP_JAVA_OPTS:--Xmx1g -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/lib/ytmp/out-of-memory.hprof}
+    # Java needs some memory besides that 1 GB. If it runs away, only this service is restarted,
+    # instead of the whole machine getting stuck (memswap = mem: no swapping).
+    mem_limit: 1792m
+    memswap_limit: 1792m
     volumes:
       - ./ytmp.toml:/config/ytmp.toml:ro
       - ytmp-data:/var/lib/ytmp

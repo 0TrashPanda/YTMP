@@ -1,5 +1,6 @@
 package dev.trashpanda.ytmp.server
 
+import dev.trashpanda.ytmp.core.GraphLinks
 import dev.trashpanda.ytmp.core.SongMatch
 import dev.trashpanda.ytmp.host.TakeoutSong
 import dev.trashpanda.ytmp.protocol.ArtistRef
@@ -44,7 +45,7 @@ class SongGraphTest {
     private fun edges(scope: String): Map<String, List<Int>> = db.use { c ->
         c.prepareStatement(
             """SELECT a.source_id AS f, b.source_id AS t, solo_plays, shared_plays, skips FROM song_edges e
-               JOIN song_sources a ON a.song_id = e.from_song JOIN song_sources b ON b.song_id = e.to_song WHERE scope = ? ORDER BY f, t""",
+               JOIN song_sources a ON a.song = e.from_song JOIN song_sources b ON b.song = e.to_song JOIN song_edge_kinds k ON k.n = e.kind WHERE scope = ? ORDER BY f, t""",
         ).use {
             it.setString(1, scope)
             it.executeQuery().use { rows ->
@@ -89,7 +90,7 @@ class SongGraphTest {
         play("bob", song("ytm:b"), room = "PARTY", shared = true, playedAt = partyStart + 200_000)
 
         assertEquals(mapOf("ytm:a>ytm:b" to listOf(0, 1, 0)), edges(SongGraph.SERVER))
-        assertEquals(2, db.use { c -> c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM song_edges WHERE scope = 'personal'").use { it.next(); it.getInt(1) } } })
+        assertEquals(2, db.use { c -> c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM song_edges JOIN song_edge_kinds ON n = kind WHERE scope = 'personal'").use { it.next(); it.getInt(1) } } })
         // Solo only: Anna's party doesn't count for her, but everyone's listening still does.
         assertEquals(listOf("ytm:b"), similar("ytm:a", use = HistoryRadio.SOLO))
         assertEquals(listOf("ytm:b"), similar("ytm:a", account = null))
@@ -226,7 +227,7 @@ class SongGraphTest {
     private fun nearEdges(scope: String): Map<String, List<Int>> = db.use { c ->
         c.prepareStatement(
             """SELECT a.source_id AS f, b.source_id AS t, seen, rank_sum FROM song_edges e
-               JOIN song_sources a ON a.song_id = e.from_song JOIN song_sources b ON b.song_id = e.to_song WHERE scope = ? ORDER BY f, t""",
+               JOIN song_sources a ON a.song = e.from_song JOIN song_sources b ON b.song = e.to_song JOIN song_edge_kinds k ON k.n = e.kind WHERE scope = ? ORDER BY f, t""",
         ).use {
             it.setString(1, scope)
             it.executeQuery().use { rows -> buildMap { while (rows.next()) put("${rows.getString("f")}>${rows.getString("t")}", listOf(rows.getInt(3), rows.getInt(4))) } }
@@ -275,6 +276,45 @@ class SongGraphTest {
         // Bert's own links aren't in Anna's copy; everyone's are.
         assertEquals(setOf(EdgeKind.SERVER), kinds("ytm:x", "ytm:y"))
         assertEquals(SongMatch.key(song("ytm:a")), full.nodes[ids.indexOf("ytm:a")].key)
+    }
+
+    @Test
+    fun `radios are in a phone's copy as they are, and make the links an older app gets`() {
+        listOf("a", "b").forEach { play("anna", song("ytm:$it")) }
+        // Twice, the second time with their account and a song in between: links add up per account.
+        graph.learnRadio("ytm:a", listOf("ytm:a", "ytm:b", "ytm:c").map(::song))
+        graph.learnRadio("ytm:b", listOf("ytm:a", "ytm:c").map(::song))
+        graph.learnRadio("ytm:a", listOf("ytm:d", "ytm:b").map(::song), accountId = "anna")
+        graph.learnRadio("ytm:a", listOf("ytm:x", "ytm:y").map(::song), accountId = "bert")
+        graph.awaitIdle()
+        val full = graph.full("anna", HistoryRadio.ALL, GraphTuning())
+        val ids = full.nodes.map { it.sources.single() }
+        assertEquals(setOf("ytm:a", "ytm:b", "ytm:c", "ytm:d"), ids.toSet())
+        assertEquals(3, full.radios.size)
+        assertTrue(full.edges.none { EdgeKind.entries[it[2].toInt()] in setOf(EdgeKind.YTM, EdgeKind.YTM_ACCOUNT, EdgeKind.RADIO_NEAR) })
+        // Kind, from, to, how often, best place, places added up.
+        val links = GraphLinks(full).all().filter { EdgeKind.entries[it[2].toInt()].name.let { k -> "YTM" in k || "RADIO" in k } }
+            .map { listOf(EdgeKind.entries[it[2].toInt()], ids[it[0].toInt()].last(), ids[it[1].toInt()].last(), it[6], it[7], it[8]) }
+        assertEquals(
+            setOf(
+                listOf(EdgeKind.YTM, 'a', 'b', 1L, 0L, 0L), listOf(EdgeKind.YTM, 'a', 'c', 1L, 1L, 1L), listOf(EdgeKind.RADIO_NEAR, 'b', 'c', 1L, 1L, 1L),
+                listOf(EdgeKind.YTM, 'b', 'a', 1L, 0L, 0L), listOf(EdgeKind.YTM, 'b', 'c', 1L, 1L, 1L), listOf(EdgeKind.RADIO_NEAR, 'a', 'c', 1L, 1L, 1L),
+                listOf(EdgeKind.YTM_ACCOUNT, 'a', 'd', 1L, 0L, 0L), listOf(EdgeKind.YTM_ACCOUNT, 'a', 'b', 1L, 1L, 1L), listOf(EdgeKind.RADIO_NEAR, 'd', 'b', 1L, 1L, 1L),
+            ),
+            links.toSet(),
+        )
+        assertEquals(links.size, links.toSet().size)
+        assertEquals(GraphLinks(full).all().size, GraphLinks(full).count)
+    }
+
+    @Test
+    fun `the same song from two sources is one, also with letters that take two places in Java`() {
+        fun odd(id: String) = song(id).copy(title = "\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B\uD840\uDC0B same")
+        for (id in listOf("ytm:one", "local:m:song:one")) {
+            play("anna", song("ytm:a"))
+            play("anna", odd(id))
+        }
+        assertEquals(1, db.use { c -> c.createStatement().use { s -> s.executeQuery("SELECT COUNT(DISTINCT song) FROM song_sources WHERE source_id LIKE '%one'").use { it.next(); it.getInt(1) } } })
     }
 
     @Test

@@ -86,51 +86,68 @@ right index handles that easily.
 
 ```
 songs              -- one row per *merged* song (the graph node)
-  id, match_key, duration_ms
-  INDEX (match_key)
+  n                 -- its number, in the order they were added: what everything else points to
+  id                -- its name when ranking and in the graph view (decides between equal songs)
+  match_key, duration_ms
+  PRIMARY KEY (n); INDEX (the first 10 characters of match_key)
 
 song_sources       -- the same song on different sources (merging)
+  n                 -- the version's number, in the order they were added
   source_id         -- the song's ID: 'ytm:…', 'local:<library>:song:…', …
-  song_id → songs.id
-  data              -- the latest Song (JSON), to put it in a radio
+  song → songs.n
+  data              -- the latest Song, compressed (PackedSongs), to put it in a radio
   updated_at
-  PRIMARY KEY (source_id)
+  PRIMARY KEY (n); UNIQUE (source_id); INDEX (song)
+
+song_parts         -- what songs share, once: an artist, or an album with its cover
+  n                 -- made from what's in it (a hash)
+  data              -- compressed
 
 song_edges         -- the graph: "B was played after A"
-  from_song → songs.id
-  to_song   → songs.id
-  scope             -- 'personal' | 'imported' | 'server' | 'ytm' | 'ytm_account' | 'radio_near'
-                    --   | 'personal_near' | 'imported_near' (account: the listener)
-  account_id        -- the account for 'personal', 'imported' and 'ytm_account' ('radio_near': whose radio, '' none), '' otherwise
+  from_song → songs.n
+  to_song   → songs.n
+  kind → song_edge_kinds.n
   solo_plays        -- counters, kept raw (see below)
   shared_plays
   skips
   ytm_rank          -- YTM edges: its best place in YTM's radio of from_song
-  seen              -- YTM edges: in how many kept fetches (0: learned before fetches were kept)
-  rank_sum          -- YTM edges: its places added up (for the average); radio_near: the distances
+  seen              -- how often; YTM edges: what the kept radios don't say (mostly 0)
+  rank_sum          -- soon after: the distances added up; YTM edges: the places
   confirmed         -- imported edges: a radio also puts the two songs together (migration 10)
   updated_at        -- the last play (or YTM radio) that counted
+  PRIMARY KEY (from_song, to_song, kind)
+  INDEX (to_song, kind); on SQLite WITHOUT ROWID
+
+song_edge_kinds    -- what kinds of edges there are, a few per account
+  n
+  scope             -- 'personal' | 'imported' | 'server' | 'ytm' | 'ytm_account' | 'radio_near'
+                    --   | 'personal_near' | 'imported_near' (account: the listener)
+  account_id        -- whose; '' for 'server' and 'ytm'
 
 radio_fetches      -- every YouTube Music radio fetched, as it came (migration 9)
   id, seed, fetched_at
   way               -- 'room' | 'crawl' | 'similar'
   account_id        -- whose YouTube Music account made it; '' without an account
   reported_by       -- the account whose phone sent it; '' when the server fetched it
-  songs             -- JSON list of the radio's song IDs, in order (their data is in song_sources)
+  songs             -- the radio's songs in order, as song_sources.n (RadioSongs)
   INDEX (seed, fetched_at)
 
 history_imports    -- Google Takeout imports (plays.import_id points here; '' for plays in YTMP)
   id, account_id, at, plays, duplicates, first_at, last_at
 
-graph_groups       -- the song graph's groups, kept (migration 13; see "Groups" below)
+graph_groups       -- the song graph's groups, kept (see "Groups" below)
   account_id        -- '' for the graph without an account
   variant           -- how it was weighed: the history setting and the tuning
-  song_id, grp
-graph_groups_made  -- what they were made from (rebuilds:plays and radios) and when
-  account_id, variant, made_from, made_at
-  PRIMARY KEY (from_song, to_song, scope, account_id)
-  INDEX (to_song, scope, account_id); on SQLite WITHOUT ROWID
+  made_from, made_at -- what they were made from (rebuilds:plays and radios) and when
+  song_groups       -- each song's group in the order of songs.n, with commas between (-1: none)
+  PRIMARY KEY (account_id)
 ```
+
+**Links radios make aren't stored.** `ytm`, `ytm_account` and `radio_near` edges follow from
+`radio_fetches`, and were most of the graph. `KeptRadios` holds all radios in memory as numbers
+(about 130 bytes each), and `core/RadioLinks` works out a song's links from the radios it's in when
+asked for. Only what the kept radios don't say is in `song_edges`: edges from before radios were
+kept. `SongGraph.eachLink` gives both together.
 
 - **Personal graph** = rows with `scope = 'personal'` for one account.
 - **Server graph** = rows with `scope = 'server'`, updated together with the personal rows
@@ -144,15 +161,15 @@ graph_groups_made  -- what they were made from (rebuilds:plays and radios) and w
 - **Imported edges** = `'imported'` / `'server_imported'`: like personal and server, from
   plays imported from Takeout (`plays.import_id`), so they can be weighed apart. One that
   happened once counts `oneOff` of it until `confirmed`: a `ytm`, `ytm_account` or
-  `radio_near` edge between the same two songs, either way round (`SongGraph.confirm`, after a
-  rebuild and after each radio).
+  `radio_near` edge between the same two songs, either way round (`SongGraph.confirmAll` after a
+  rebuild; after a play or a radio only the songs in it).
 - **Soon after** = `'personal_near'` / `'imported_near'`: in one account's listening, a song
   2 or 3 songs after another in the same session (same room, gaps under 30 minutes;
   `NEAR_LISTEN`), not when either was skipped right away. `solo_plays`/`shared_plays` how often,
   `seen` all of it, `rank_sum` the distances. Built in `rebuild` and kept up in `played`.
   Seen twice or more, it also confirms a one-off imported link.
 - **Close together in a radio** = `'radio_near'`: each of a radio's songs → the next 3
-  (`NEAR_WINDOW`), place = the later one's (for `radioDepth`), counted both ways round.
+  (`RadioLinks.NEAR_WINDOW`), place = the later one's (for `radioDepth`), counted both ways round.
 - **Solo vs. shared** listening are separate counters, so radio can use either or both.
 
 ### What counts as "played after"
@@ -189,7 +206,7 @@ start with the graph or when its version changes, after deleting from a history,
 a Takeout import or removing one. `GET /api/account/graph/status` (`GraphBuildStatus`, no login:
 the rebuild holds the one database connection, and it says nothing personal) tells how far a
 rebuild got, for the pages' progress bar (`GraphBuildBar.svelte`, every 500 ms while busy). YTM edges from before radios were kept (`seen = 0`) stay
-as they are.
+until a kept radio makes the same one.
 
 ### Radio hints
 
@@ -202,15 +219,19 @@ it gets `GET /api/auth/radio` (only the songs).
 ### The phone's copy
 
 `GET /api/auth/graph` (`GraphFull`) is the whole graph as the account sees it, compact: every
-node with its versions' IDs, `match_key` and length, and every link as a row of numbers.
+node with its versions' IDs, `match_key` and length, and links as rows of numbers. With
+`?radios=1` (apps since the graph got smaller) the links radios make are left out, and the radios
+themselves are in it (`GraphFull.radios`), with the order links count in (`GraphFull.order`:
+it decides between equal songs); `core/GraphLinks` works those links out per song, on the phone.
+An older app gets all links as rows, as before, and an older server sends them.
 `host/GraphCopyStore.kt` keeps it in `files/graph-copy.json` (asked once a day with
 `?known=` its `version`: the server answers 304 while the graph is about the same, as for
-groups, and the copy stays; off in *Settings → Radio*, `GET/PUT /api/graph-copy`, which deletes it), matches the phone's offline songs to its
+groups, and the copy stays; `GraphCopyFile`: column by column, compressed, or the JSON an older app saved; off in *Settings → Radio*, `GET/PUT /api/graph-copy`, which deletes it), matches the phone's offline songs to its
 nodes by ID or `SongMatch` key and length, and ranks with `core/GraphRank` like the server, with
 the server's groups (`GraphFull.groups`; from an older server it finds them in the copy itself). The
 phone's rooms use it when `radioHints` can't reach the server (null).
 
-It's tens of MB of JSON (60 MB for the owner's), so the server writes it while it's sent and
+It's many MB of JSON (tens for an older app), so the server writes it while it's sent and
 gzips it when asked (`host/StreamedJson.kt`, `respondJsonStream`; the history export too), and
 the phone and the desktop host ask for gzip and read it while it comes (`decodeJsonStream`), never
 into one string (an answer cut off partway, as an older server's one piece still can be, is
@@ -242,7 +263,7 @@ lighter and darker shades of it, its biggest in the colour itself. The graph vie
 **When they're made.** Not by the clock, but when the graph changed: `SongGraph.MadeFrom` is how
 many full rebuilds it had (setting `song_graph_rebuilds`) and how many plays and radios it learned
 from (counted at most every 5 minutes). Groups are kept in the database (`graph_groups`,
-`graph_groups_made`: per account, '' without one, and *variant*: the history setting and the
+one row per account, '' without one, with its *variant*: the history setting and the
 tuning, without the fade), so radios have them right after a start. When a radio or the graph view
 asks and the graph had a rebuild since, or more than 2% (at least 50) more plays and radios, the
 worker thread works them out again (about 0.1–0.3 s for 10,000 songs); till then the ones from
@@ -258,7 +279,7 @@ lays out all of it once with `server/GraphLayout` (ForceAtlas2 with Barnes-Hut, 
 pushing on all cores; songs start near the spot of their group at resolution 1, about a dozen big
 areas that come apart fast, with the finer groups finding their place inside them): about
 2–3 s for 10,000 songs and 60,000 links. It's made only when someone opens the view (it's seldom
-looked at), and kept in memory (at most 8) as long as the graph is about the same (`MadeFrom`, as
+looked at), and kept in memory (at most 8, fewer when memory runs out) as long as the graph is about the same (`MadeFrom`, as
 for groups; a rebuild drops it). A new one starts from the last one's places: songs stay where
 they were, new ones start among their linked songs or in their group, and half the steps do. Groups are named after their most played artists. The page adds up
 the parts shown and hides links and songs without them, so switching parts needs no new layout
@@ -275,7 +296,40 @@ like the map by all links. It draws with sigma.js (WebGL; `GraphMapView.svelte`,
 Migration 11: everyone's imported links (`server_imported`) aren't kept but added up from each
 account's `imported` links when read (`edges`); `song_edges_from` went (the key starts with
 `from_song`); on SQLite `song_edges` is `WITHOUT ROWID` (rows live in the key's tree), and the
-file is compacted once (`VACUUM`). With 31,000 imported plays the graph went from 32 MB to 16 MB.
+file is compacted (`VACUUM`). With 31,000 imported plays the graph went from 32 MB to 16 MB.
+
+Migration 16, the same graph in about an eighth of the space: numbers instead of text IDs, links of
+radios worked out instead of stored, songs' JSON compressed with what they share kept once, a list
+of groups instead of a row per song. Measured with made-up data (`tools/graph-bench`), in MB:
+
+| | 50,000 songs, 800,000 links | 10,000 songs, mostly imported |
+|---|---|---|
+| links (`song_edges`, with its index and kinds) | 100.6 → 8.5 | 16.6 → 3.4 |
+| songs' versions and details (`song_sources`, `song_parts`) | 46.1 → 8.6 | 7.2 → 1.7 |
+| `songs` | 6.2 → 4.0 | 1.2 → 0.8 |
+| `radio_fetches` | 3.6 → 0.9 | 0.2 → 0.1 |
+| `graph_groups` | 27.3 → 0.7 | 2.0 → 0.1 |
+| **the graph in the database** | 183.7 → 22.5 | 27.2 → 6.0 |
+| the phone's copy | 38.8 → 2.6 | 7.3 → 0.7 |
+| its download (gzip) | 9.3 → 4.4 | 2.0 → 1.7 |
+| memory to make the copy | 117.8 → 58.3 | 32.8 → 25.9 |
+| memory to read it on the phone | 64.2 → 43.2 | 19.4 → 19.5 |
+
+Learning got faster with it, because a play or a radio no longer looks at every link (428 → 3 ms and
+494 → 12 ms), and a rebuild takes a seventh of the time. Radios (`similar`) went from 12 to 6 ms. Each
+of 2,000 radios and hints compared, for 200 start songs, stayed the same, song for song.
+
+Versions of YTMP from before it can't use the graph in a database after it. On SQLite the server
+first keeps the database as it was in `<db>.before-16`, for 30 days; **to go back**: stop the server,
+put that file in the place of the database (and delete its `-wal` and `-shm`), and start the older
+version. What was learned or changed since is lost then. With PostgreSQL, run `pg_dump` before
+updating. It all happens in one transaction: stopped halfway, it starts over at the next start. It
+needs twice the database's size free on its disk, and says so when that isn't there (nothing has
+changed then, but the server doesn't start). 800,000 links took about 12 s on a desktop PC, within
+the server's 1 GB of heap.
+
+Measured but not done: all of a song's links packed in one value would save another 3 MB of
+`main`'s 22.5, but every play would have to unpack and pack them, and no query could look into them.
 
 ### One play, once
 

@@ -139,6 +139,19 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A crash that asks for what made it crash** (Dec 2026, 0.61.x). Once the copy of the song graph
+  arrived whole (the streaming fix below), it didn't fit in the desktop host's 256 MB: each link
+  was a list of 11 `Long` objects. Out of memory the host exits, the app starts it again, and a
+  start without a copy asks for one: every ~50 s the whole graph, until the server (no memory
+  limit either) had filled its LXC in 6 minutes and stood still for 5 days. The log showed it at
+  once: `GET /api/auth/graph` over and over, slower each time. Reproduced with 800,000 links in a
+  JVM of 256 MB (`GraphCopyMemoryTest`, and `GraphCopyServerMemoryTest` for the server).
+  *Lessons:* big data is kept as numbers (`GraphRows`), not objects, and tested at a real size in
+  the memory it really has. Work done at every start that can stop the app counts its interrupted
+  tries on disk (`GraphCopyStore.underWay`). Every service has a memory limit, so one can't take
+  the others down. A fix that makes something arrive for the first time also runs what comes
+  after it for the first time: test that too.
+
 - **A retry that asks the same way gets the same answer** (Dec 2026, 0.61.x). From late
   November YouTube often refused the usual player's (`visionos`) links after their first MB
   (403 for any later range): songs stopped after ~64 s and loaded again and again. The host
