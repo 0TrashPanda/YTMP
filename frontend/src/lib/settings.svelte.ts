@@ -293,6 +293,8 @@ export const settings = {
 	gesturesAutoplay: new Setting<Record<string, unknown>>('gesturesAutoplay', {}, object),
 	/** Home and your library load new ones after this many minutes (0: only when you pull down). */
 	homeRefresh: new Setting('homeRefresh', 6 * 60, count(0, 7 * 24 * 60)),
+	/** Songs friends shared show on Home this many days, then go (0: until you take them off). They stay on the friend's page. */
+	friendSongsDays: new Setting('friendSongsDays', 30, count(0, 365)),
 	/** How Home looks (home.svelte.ts). */
 	home: new Setting<Record<string, unknown>>('home', {}, object, json('ytmp.home', object)),
 	/** The song menu's layout (songMenu.svelte.ts). */

@@ -14,7 +14,8 @@
 	import { cardTiles, songTiles } from '../dial';
 	import { hideIfBroken } from '../pictures';
 	import { arrange, home as prefs, nudge, seen, setHidden, setLayout, setPinContents, togglePin, type Block, type Layout, type Pin } from '../home.svelte';
-	import { friends } from '../friends.svelte';
+	import { friends, onHome } from '../friends.svelte';
+	import { settings } from '../settings.svelte';
 	import FriendShares from './FriendShares.svelte';
 	import type { HomePage, SearchItem, Song } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
@@ -54,7 +55,9 @@
 	let home = $state<HomePage | null>(lastSeen('home'));
 	let error = $state<string | null>(null);
 
-	const sections = $derived(arrange(home?.sections ?? null, prefs, friends.shares ?? []));
+	/** What friends shared, as long as it stays on Home (Settings → Home). */
+	const homeShares = $derived(onHome(friends.shares ?? [], settings.friendSongsDays.value));
+	const sections = $derived(arrange(home?.sections ?? null, prefs, homeShares));
 	/** Which sections' rows scroll sideways (`<key>:songs`, `<key>:cards`): ‹ › show only for those. */
 	const scrolling = $state<Record<string, boolean>>({});
 	/** The section whose ⋮ menu is open (its key). */
@@ -75,7 +78,7 @@
 		getHome()
 			.then((h) => {
 				home = h;
-				seen(h.sections, friends.shares ?? []);
+				seen(h.sections, homeShares);
 			})
 			.catch((e) => (error = e instanceof Error ? e.message : 'Could not load suggestions'))
 			.finally(() => {
@@ -86,7 +89,7 @@
 	}
 	load();
 	// What friends shared with you: each time Home shows.
-	void friends.loadShares().then((shares) => home && seen(home.sections, shares));
+	void friends.loadShares().then((shares) => home && seen(home.sections, onHome(shares, settings.friendSongsDays.value)));
 
 	const songs = (items: SearchItem[]): Song[] => items.flatMap((i) => (i.kind === 'song' ? [i.song] : []));
 	const cards = (items: SearchItem[]) => items.flatMap((i) => itemCard(i, open) ?? []);

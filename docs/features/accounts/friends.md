@@ -53,6 +53,9 @@ page of the room, like an artist's; on the room list it shows inside Settings):
   like *Bob · Hardcore*), how long ago, and their note.
 - Tap plays it (like Home's other songs; set in *Settings → Gestures*), ⋮ opens the song menu,
   **×** takes it off your Home, with **Undo** for a few seconds (it stays on the friend's page).
+- A song goes from Home by itself after **30 days** (it stays on the friend's page).
+  *Settings → Home → Songs from friends* sets how long: a week, 30 days, 90 days, or always.
+  Kept with your account (all your devices).
 - The section shows above YouTube Music's sections when something is shared with you, and
   moves, hides and changes layout (carousel, list, speed dial) like any Home section
   (*Settings → Home*). With nothing shared it doesn't show.

@@ -4,7 +4,7 @@ import type { FriendsOverview, ReceivedShare } from './protocol.gen';
 const call = vi.fn();
 vi.mock('./listening.svelte', () => ({ listening: { available: true, load: async () => {}, call: (...args: unknown[]) => call(...args) } }));
 
-const { friends } = await import('./friends.svelte');
+const { friends, onHome } = await import('./friends.svelte');
 
 const share = (id: string, at: number): ReceivedShare => ({
 	id,
@@ -49,5 +49,19 @@ describe('friends', () => {
 		expect(call).toHaveBeenLastCalledWith('/api/account/shares?group=g%201');
 		await friends.history({ kind: 'friend', username: 'bob', name: 'Bob' });
 		expect(call).toHaveBeenLastCalledWith('/api/account/shares?from=bob');
+	});
+});
+
+describe('songs from friends on Home', () => {
+	const DAY = 24 * 60 * 60 * 1000;
+	const now = 100 * DAY;
+	const shares = [share('new', now - DAY), share('month', now - 29.9 * DAY), share('old', now - 31 * DAY)];
+
+	it('go after 30 days by default', () => {
+		expect(onHome(shares, 30, now).map((s) => s.id)).toEqual(['new', 'month']);
+	});
+
+	it('all stay with Always (0)', () => {
+		expect(onHome(shares, 0, now)).toHaveLength(3);
 	});
 });

@@ -102,6 +102,13 @@ class Friends {
 
 export const friends = new Friends();
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The shares for Home: those from the last [days] days (0: all of them). */
+export function onHome(shares: ReceivedShare[], days: number, now = Date.now()): ReceivedShare[] {
+	return days > 0 ? shares.filter((s) => now - s.at < days * DAY_MS) : shares;
+}
+
 /** Who shared it, and with which group: "Bob · Hardcore". */
 export function sharedBy(share: ReceivedShare): string {
 	return share.group ? `${share.from.displayName} · ${share.group}` : share.from.displayName;

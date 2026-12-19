@@ -4,6 +4,7 @@
 	// YouTube Music's sections are listed once Home has shown them.
 	import { home, layoutOf, movePin, moveSection, PINNED, resetHome, sectionList, setFullDialPages, setHidden, setHidePodcasts, setLayout, setPinContents, togglePin, type Layout } from '../../home.svelte';
 	import Icon from '../Icon.svelte';
+	import { settings } from '../../settings.svelte';
 	import Choice from './Choice.svelte';
 
 	type Look = Layout | 'hidden';
@@ -72,6 +73,18 @@
 		] as ['show' | 'hide', string][]}
 		value={home.hidePodcasts ? 'hide' : 'show'}
 		onchange={(v) => setHidePodcasts(v === 'hide')}
+	/>
+
+	<Choice
+		label="Songs from friends"
+		hint="How long a song a friend shared stays in From your friends. It stays on their page after that."
+		setting={settings.friendSongsDays}
+		options={[
+			[7, 'A week'],
+			[30, '30 days'],
+			[90, '90 days'],
+			[0, 'Always']
+		] as [number, string][]}
 	/>
 
 	<Choice
