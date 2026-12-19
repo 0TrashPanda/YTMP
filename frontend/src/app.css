@@ -77,6 +77,22 @@ body {
 	overscroll-behavior-y: none;
 }
 
+/*
+ * Fingers: what you press dims at once, so you see it was felt before anything loads (a mouse has
+ * its hover colours). In place of the browser's own blue flash. In the base layer: a button's own
+ * opacity (disabled, hidden) wins.
+ */
+@media (pointer: coarse) {
+	@layer base {
+		* {
+			-webkit-tap-highlight-color: transparent;
+		}
+		:is(button, a, summary):active {
+			opacity: 0.6;
+		}
+	}
+}
+
 /* Thin scrollbars like YTM (a layer under the utilities: rows that hide theirs, like carousels, can). */
 @layer base {
 	* {
