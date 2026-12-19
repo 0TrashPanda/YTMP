@@ -61,6 +61,7 @@ class Database private constructor(private val url: String, private val user: St
             c.createStatement().use { s ->
                 for (statement in statements) {
                     when {
+                        statement == PACK_SONGS -> PackedSong.packAll(c)
                         statement.startsWith(SQLITE_ONLY) -> if (sqlitePath != null) s.executeUpdate(statement.removePrefix(SQLITE_ONLY))
                         statement.startsWith(POSTGRES_ONLY) -> if (sqlitePath == null) s.executeUpdate(statement.removePrefix(POSTGRES_ONLY))
                         else -> s.executeUpdate(statement)
@@ -358,9 +359,10 @@ class Database private constructor(private val url: String, private val user: St
                 "DROP TABLE song_edges",
                 "ALTER TABLE song_edges_new RENAME TO song_edges",
                 "CREATE INDEX song_edges_to ON song_edges (to_song, kind)",
-                "CREATE TABLE song_sources_new (source_id VARCHAR(256) PRIMARY KEY, song INTEGER NOT NULL, data TEXT NOT NULL, updated_at BIGINT NOT NULL)",
-                "${SQLITE_ONLY}INSERT INTO song_sources_new (source_id, song, data, updated_at) SELECT source_id, s.n, data, updated_at FROM song_sources o JOIN songs_new s ON s.id = o.song_id ORDER BY o.rowid",
-                "${POSTGRES_ONLY}INSERT INTO song_sources_new (source_id, song, data, updated_at) SELECT source_id, s.n, data, updated_at FROM song_sources o JOIN songs_new s ON s.id = o.song_id",
+                // The songs' JSON compressed (PackedSong).
+                "${SQLITE_ONLY}CREATE TABLE song_sources_new (source_id VARCHAR(256) PRIMARY KEY, song INTEGER NOT NULL, data BLOB NOT NULL, updated_at BIGINT NOT NULL)",
+                "${POSTGRES_ONLY}CREATE TABLE song_sources_new (source_id VARCHAR(256) PRIMARY KEY, song INTEGER NOT NULL, data BYTEA NOT NULL, updated_at BIGINT NOT NULL)",
+                PACK_SONGS,
                 "DROP TABLE song_sources",
                 "ALTER TABLE song_sources_new RENAME TO song_sources",
                 "CREATE INDEX song_sources_song ON song_sources (song)",
@@ -385,6 +387,8 @@ class Database private constructor(private val url: String, private val user: St
         private const val COMPACTED_AT = 16
         private const val SQLITE_ONLY = "sqlite:"
         private const val POSTGRES_ONLY = "postgres:"
+        /** A step SQL can't do: [PackedSong.packAll]. */
+        private const val PACK_SONGS = "code:pack songs"
 
         fun open(config: DatabaseConfig): Database = when (config.type.lowercase()) {
             "sqlite" -> {

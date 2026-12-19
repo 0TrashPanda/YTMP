@@ -589,7 +589,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     private fun nodeSongs(c: Connection, nodes: List<Int>): Map<Int, Pair<Song, List<String>>> {
         val versions = HashMap<Int, MutableList<Song>>()
         inList(c, "SELECT song, data FROM song_sources WHERE song", nodes) { rows ->
-            runCatching { ProtocolJson.decodeFromString(Song.serializer(), rows.getString(2)) }.getOrNull()
+            runCatching { PackedSong.unpack(rows.getBytes(2)) }.getOrNull()
                 ?.let { versions.getOrPut(rows.getInt(1)) { mutableListOf() } += it }
         }
         return versions.mapValues { (_, songs) ->
@@ -938,7 +938,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     internal fun eachSource(row: (Source) -> Unit) = db.use { c ->
         c.createStatement().use { s ->
             s.executeQuery("SELECT source_id, song, match_key, duration_ms, data, updated_at FROM song_sources JOIN songs ON n = song").use { rows ->
-                while (rows.next()) row(Source(rows.getString(1), rows.getInt(2), rows.getString(3), rows.getLong(4), ProtocolJson.decodeFromString(Song.serializer(), rows.getString(5)), rows.getLong(6)))
+                while (rows.next()) row(Source(rows.getString(1), rows.getInt(2), rows.getString(3), rows.getLong(4), PackedSong.unpack(rows.getBytes(5)), rows.getLong(6)))
             }
         }
     }
@@ -1079,11 +1079,11 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      */
     private fun node(c: Connection, song: Song, update: Boolean = true): Int {
         val sourceId = song.id.take(256)
-        val data = ProtocolJson.encodeToString(Song.serializer(), song)
+        val data by lazy { PackedSong.pack(song) }
         nodeOf(c, sourceId)?.let { id ->
             if (update) {
                 c.prepareStatement("UPDATE song_sources SET data = ?, updated_at = ? WHERE source_id = ?").use {
-                    it.setString(1, data)
+                    it.setBytes(1, data)
                     it.setLong(2, clock())
                     it.setString(3, sourceId)
                     it.executeUpdate()
@@ -1112,7 +1112,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         c.prepareStatement("INSERT INTO song_sources (source_id, song, data, updated_at) VALUES (?, ?, ?, ?)").use {
             it.setString(1, sourceId)
             it.setInt(2, id)
-            it.setString(3, data)
+            it.setBytes(3, data)
             it.setLong(4, clock())
             it.executeUpdate()
         }
@@ -1245,7 +1245,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         if (nodes.isEmpty()) return emptyList()
         val sources = HashMap<Int, MutableList<Song>>()
         inList(c, "SELECT song, data FROM song_sources WHERE song", nodes) { rows ->
-            runCatching { ProtocolJson.decodeFromString(Song.serializer(), rows.getString("data")) }.getOrNull()
+            runCatching { PackedSong.unpack(rows.getBytes("data")) }.getOrNull()
                 ?.let { sources.getOrPut(rows.getInt("song")) { mutableListOf() } += it }
         }
         return nodes.mapNotNull { node ->
