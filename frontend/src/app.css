@@ -1,11 +1,11 @@
 @import 'tailwindcss';
 
 @theme {
-	--color-bg: #030303;
-	--color-surface: #0f0f0f;
-	--color-raised: #1f1f1f;
-	--color-line: #2a2a2a;
-	--color-muted: #aaaaaa;
+	--color-bg: #0a0a0a;
+	--color-surface: #141414;
+	--color-raised: #222222;
+	--color-line: #303030;
+	--color-muted: #b3b3b3;
 	--color-accent: #ff0033;
 	/* Filled red buttons and banners with white text on them: a little darker, for contrast (4.8:1). */
 	--color-accent-strong: #e6002e;
@@ -15,6 +15,32 @@
 	/* Done: a song swiped far enough to add it. */
 	--color-good: #23a55a;
 	--font-sans: 'Roboto', ui-sans-serif, system-ui, sans-serif;
+
+	/* Regular and bold only: few computers have Roboto's medium, and the app then mixes two typefaces. */
+	--font-weight-medium: 400;
+	--font-weight-semibold: 700;
+
+	/* Sizes: 12, 14, 16, 20 and 28. Corners: 4 (small covers), 8 (cards), 16 (sheets), round. */
+	--text-lg: 1.25rem;
+	--text-xl: 1.25rem;
+	--text-2xl: 1.75rem;
+	--text-2xl--line-height: 1.2;
+	--radius-md: 0.25rem;
+	--radius-xl: 0.5rem;
+}
+
+/* A small-looking button with a finger-sized area around it. */
+.hit {
+	position: relative;
+}
+.hit::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: max(100%, 48px);
+	height: max(100%, 48px);
+	transform: translate(-50%, -50%);
 }
 
 html,

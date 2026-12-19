@@ -208,7 +208,7 @@
 
 <svelte:window onkeydown={shortcut} />
 
-<footer class="relative z-40 border-line bg-surface sm:border-t">
+<footer class="relative z-40 border-line sm:border-t bg-surface">
 	<!-- Phones: YTM's mini player. The song (tap or swipe up for the full player), play/pause, next. -->
 	<div
 		class="sm:hidden"
@@ -245,21 +245,21 @@
 		ontouchend={tapEnd}
 	>
 		<div
-			class="flex h-16 items-center gap-1 pr-1 pl-2 {drop || slide ? '' : 'transition-[translate,opacity]'}"
+			class="flex h-16 items-center gap-1 pr-1 pl-0 {drop || slide ? '' : 'transition-[translate,opacity]'}"
 			style:translate="{slide}px {Math.min(drop, 64)}px"
 			style:opacity={drop ? Math.max(0.3, 1 - drop / 100) : slide ? Math.max(0.4, 1 - Math.abs(slide) / 200) : undefined}
 		>
-			<button class="flex min-w-0 flex-1 items-center gap-2.5 text-left" data-opens-player disabled={!current} onclick={() => onExpand(true)} oncontextmenu={onSongMenu}>
-				<Art song={current?.item.song ?? null} size={96} class="h-10 w-10 shrink-0" />
+			<button class="flex min-w-0 flex-1 items-center text-left h-full gap-3 pl-2" data-opens-player disabled={!current} onclick={() => onExpand(true)} oncontextmenu={onSongMenu}>
+				<Art song={current?.item.song ?? null} size={96} class="h-12 w-12 shrink-0" />
 				<div class="min-w-0 flex-1">
-					<div class="truncate text-sm font-medium {current ? '' : 'text-muted'}">{current?.item.song.title ?? 'Search for a song to start'}</div>
-					<div class="truncate text-xs text-muted">
+					<div class="truncate text-base {current ? '' : 'text-muted'}">{current?.item.song.title ?? 'Search for a song to start'}</div>
+					<div class="truncate text-sm text-muted">
 						{#if current}{artistNames(current.item.song)}{status}{/if}
 					</div>
 				</div>
 			</button>
 			<button
-				class="shrink-0 rounded-full p-1.5 disabled:opacity-40"
+				class="shrink-0 rounded-full disabled:opacity-40 p-2"
 				disabled={!current || (playing ? !canPause(room, player) : !room.can('play_pause'))}
 				aria-label={playing ? 'Pause' : 'Play'}
 				onclick={() => (playing ? pause(room, player) : play(room, player))}

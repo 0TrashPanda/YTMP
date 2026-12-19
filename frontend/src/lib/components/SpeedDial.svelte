@@ -64,7 +64,7 @@
 
 {#snippet tile(tile: DialTile)}
 	<button
-		class="group relative aspect-square overflow-hidden rounded-md bg-raised text-left"
+		class="group relative aspect-square overflow-hidden rounded-lg bg-raised text-left"
 		onclick={tile.open}
 		oncontextmenu={tile.menu}
 		onpointerenter={tile.prefetch}
@@ -75,7 +75,10 @@
 			<Picture src={tile.art} small={tile.small} class="relative h-full w-full object-cover transition-transform group-hover:scale-105" />
 		{/if}
 		<!-- The name over the cover, readable on any picture. -->
-		<span class="absolute inset-x-0 bottom-0 line-clamp-2 bg-gradient-to-t from-black/85 to-transparent px-2 pt-6 pb-1.5 text-xs leading-tight font-semibold">{tile.title}</span>
+		<!-- The shade and the padding are outside the two lines, or a third one shows under them. -->
+		<span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-2 pt-8 pb-2">
+			<span class="line-clamp-2 leading-tight font-bold text-xs">{tile.title}</span>
+		</span>
 	</button>
 {/snippet}
 

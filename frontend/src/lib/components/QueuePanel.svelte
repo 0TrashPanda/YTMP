@@ -96,15 +96,15 @@
 		return out;
 	});
 
-	// Keep the current song in view, with the history above it (like YTM): there right away
-	// when the list opens, gliding along when the song changes.
+	// Keep the current song at the top, with what's next under it and the history a scroll up:
+	// there right away when the list opens, gliding along when the song changes.
 	let placed = false;
 	$effect(() => {
 		roomState?.nowPlaying?.item.itemId;
 		tick().then(() => {
 			if (!list || list.scrollHeight <= list.clientHeight) return;
 			const current = list.querySelector<HTMLElement>('[data-current]');
-			if (current) list.scrollTo({ top: current.offsetTop - list.clientHeight / 2, behavior: placed ? scrollBehavior() : 'instant' });
+			if (current) list.scrollTo({ top: current.offsetTop, behavior: placed ? scrollBehavior() : 'instant' });
 			placed = true;
 		});
 	});
@@ -539,13 +539,13 @@
 		</div>
 	{/snippet}
 	{#if title || summary || (hasMenu && !menuOnChips)}
-		<div class="flex min-h-12 items-center gap-2 pr-2 pl-4 {title ? 'pt-3' : 'pt-1'}">
+		<div class="flex min-h-12 items-center gap-2 pr-2 pl-4 {title ? 'py-2' : 'pt-1'}">
 			<div class="min-w-0 flex-1">
 				{#if title}
-					<h2 class="text-sm font-medium tracking-wide whitespace-nowrap text-muted uppercase">Up next</h2>
+					<h2 class="text-xl font-bold">Up next</h2>
 				{/if}
 				{#if summary}
-					<p class="truncate text-sm font-medium">{summary}</p>
+					<p class="truncate text-sm font-medium {title ? 'text-muted' : ''}">{summary}</p>
 				{:else if seed && !title}
 					<!-- Nothing queued: what plays instead, like YTM's "Playing from". -->
 					<p class="text-xs text-muted">Playing from</p>
@@ -563,10 +563,10 @@
 	<!-- Settings → Radio hides the ones you don't use; the one playing always shows. -->
 	{#if showChips}
 		<div class="flex shrink-0 items-center gap-1 pr-2 pb-2">
-			<div class="flex min-w-0 flex-1 gap-2 overflow-x-auto pl-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Radio from">
+			<div class="flex min-w-0 flex-1 gap-2 overflow-x-auto pl-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Radio from">
 				{#each chips as f (f.value)}
 					<button
-						class="shrink-0 rounded-lg px-3 py-1.5 text-sm {from === f.value ? 'bg-white text-black' : 'bg-raised hover:bg-line'}"
+						class="shrink-0 text-sm hit h-9 rounded-full px-4 {from === f.value ? 'bg-white text-black' : 'bg-raised hover:bg-line'}"
 						aria-pressed={from === f.value}
 						title={f.hint}
 						onclick={() => from !== f.value && room.run({ kind: 'SetRadioOptions', options: withFrom(roomState?.radioOptions, f.value) })}
@@ -580,7 +580,7 @@
 			{/if}
 		</div>
 	{/if}
-	<div bind:this={list} onscroll={follow} class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+	<div bind:this={list} onscroll={follow} class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-80">
 		{#each slots as slot, index (slot.key)}
 			{@const dragging = drag?.from === index}
 			{@const id = slot.kind === 'header' ? slot.key : slot.item.itemId}
@@ -630,7 +630,7 @@
 						</div>
 					{/if}
 					<div
-						class="relative flex h-full touch-pan-y items-center gap-2 rounded-md px-2 select-none
+						class="relative flex h-full touch-pan-y items-center rounded-md select-none gap-1 pr-2
 							{slot.kind === 'current' ? 'bg-raised' : swiping || removing === slot.key ? 'bg-surface' : 'hover:bg-raised'}
 							{place === 'history' && !dragging && !swiping ? 'opacity-70' : ''}
 							{dragging ? 'bg-line' : ''}
@@ -656,17 +656,17 @@
 					>
 						<!-- Not `disabled`: browsers don't send right-clicks to disabled buttons. -->
 						<button
-							class="flex min-w-0 flex-1 items-center gap-3 text-left {canOpen(slot) ? '' : 'cursor-default'}"
+							class="flex min-w-0 flex-1 items-center gap-3 text-left h-full pl-2 {canOpen(slot) ? '' : 'cursor-default'}"
 							aria-disabled={!canOpen(slot)}
 							onclick={(e) => !dragClick && rows.act('tap', slot, e, e.currentTarget.parentElement)}
 							title={room.can('reorder') ? `${ACTION_NAMES[rows.of(slot).tap]}. Drag it to move it (or ↑ ↓)` : ACTION_NAMES[rows.of(slot).tap]}
 							data-move-id={slot.item.itemId}
 							onkeydown={(e) => room.can('reorder') && moveKey(e, slot)}
 						>
-							<Art song={slot.item.song} size={40} class="h-10 w-10" playing={slot.kind === 'current' ? playingMark(room, slot.item.song.id) : null} />
+							<Art song={slot.item.song} size={96} class="h-12 w-12" playing={slot.kind === 'current' ? playingMark(room, slot.item.song.id) : null} />
 							<div class="min-w-0 flex-1">
-								<div class="truncate text-sm font-medium {slot.kind === 'current' ? 'text-white' : ''}">{slot.item.song.title}</div>
-								<div class="truncate text-xs text-muted">{subtitle(slot.item, place)}</div>
+								<div class="truncate text-base {slot.kind === 'current' ? 'font-bold text-white' : ''}">{slot.item.song.title}</div>
+								<div class="truncate text-sm text-muted">{subtitle(slot.item, place)}</div>
 							</div>
 						</button>
 						<!-- The time, with ⋮ in its place, like YouTube Music: with a mouse on hover; touch
