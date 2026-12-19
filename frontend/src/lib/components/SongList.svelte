@@ -197,7 +197,7 @@
 		ontouchend={(e) => rows.swiped({ song, index: i }, e.currentTarget as HTMLElement)}
 		ontouchcancel={() => swipe.cancel()}
 	>
-		<button class="flex min-w-0 flex-1 items-center gap-3 py-2 pl-2 text-left" onclick={(e) => rows.act('tap', { song, index: i }, e, e.currentTarget.parentElement)} title={ACTION_NAMES[rows.of({ song, index: i }).tap]}>
+		<button class="flex min-w-0 flex-1 items-center gap-3 py-2 pl-2 pointer-fine:py-1 text-left" onclick={(e) => rows.act('tap', { song, index: i }, e, e.currentTarget.parentElement)} title={ACTION_NAMES[rows.of({ song, index: i }).tap]}>
 			{#if numbered}
 				{@const mark = playingMark(room, song.id)}
 				{#if mark}
