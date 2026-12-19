@@ -21,6 +21,7 @@
 	import { local, loadLocal } from '../../../lib/local.svelte';
 	import { PageStack, type Page, type Section } from '../../../lib/pageStack.svelte';
 	import Sidebar from '../../../lib/components/Sidebar.svelte';
+	import QueuePanel from '../../../lib/components/QueuePanel.svelte';
 	import AvatarMenu from '../../../lib/components/AvatarMenu.svelte';
 	import SettingsScreen, { type SettingsSection } from '../../../lib/components/settings/SettingsScreen.svelte';
 	import LeaveRoomDialog from '../../../lib/components/LeaveRoomDialog.svelte';
@@ -762,21 +763,21 @@
 					class="h-full overflow-y-auto overscroll-y-contain"
 				>
 					<header
-						class="sticky top-0 z-20 flex items-center gap-3 border-b lg:z-40 border-line bg-bg/95 px-3 py-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] max-[360px]:gap-0.5 max-[360px]:px-1.5 backdrop-blur transition-transform duration-200 sm:h-14 sm:px-6 lg:translate-y-0
+						class="sticky top-0 z-20 flex items-center gap-3 lg:z-40 border-b border-line bg-bg/95 backdrop-blur px-3 py-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] max-[360px]:gap-0.5 max-[360px]:px-1.5 transition-transform duration-200 sm:h-14 sm:px-6 lg:translate-y-0
 							{headerHidden ? '-translate-y-full' : ''}"
 					>
 						<!-- Desktop: the logo is on the left side (Sidebar), so search starts where the page does, like YTM. -->
-						<button class="text-xl font-black tracking-tight sm:hidden" title="Home" onclick={goHome}>
+						<button class="hit text-xl font-black tracking-tight sm:hidden" title="Home" onclick={goHome}>
 							YT<span class="text-accent">MP</span>
 						</button>
-						<SearchBox bind:this={searchBox} {query} fills={searchFills(room)} library={libraryBar} onopen={() => (headerHidden = false)} onsearch={searchFor} onlink={openLink} onlisten={host?.canRecognize && canListen() ? () => (sheet = { kind: 'listen' }) : undefined} />
+						<SearchBox bind:this={searchBox} {query} fills={searchFills(room)} library={libraryBar} inBottomBar={sections.length > 1} onopen={() => (headerHidden = false)} onsearch={searchFor} onlink={openLink} onlisten={host?.canRecognize && canListen() ? () => (sheet = { kind: 'listen' }) : undefined} />
 						<!-- Phones: with the code, this side takes the rest of the bar, so the code sits in its middle without covering a button; without it, it stays at the right. -->
 						<div class="ml-auto flex min-w-0 items-center gap-2 max-sm:gap-0 {shows(room, 'code') ? 'max-sm:flex-1' : ''}">
 							<span class="hidden truncate text-sm font-medium md:inline">{room.state?.room.name}</span>
 							<!-- Phones: centered in the header. -->
 							{#if shows(room, 'code')}
 								<button
-									class="flex shrink-0 items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono tracking-widest hover:bg-line max-sm:mx-auto max-[360px]:px-2 max-[360px]:tracking-normal"
+									class="hit flex shrink-0 items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono tracking-widest hover:bg-line max-sm:mx-auto max-[360px]:px-2 max-[360px]:tracking-normal"
 									onclick={() => (sheet = { kind: 'share' })}
 									title={room.state?.room.visibility === 'private' ? 'Solo room' : 'Share this room'}
 								>
@@ -992,6 +993,12 @@
 					{/key}
 				{/if}
 			</div>
+			{#if !expanded && (room.state?.nowPlaying || room.state?.queue.length)}
+				<!-- Wide screens: what's next stays beside the page (the open player has its own). -->
+				<div class="hidden w-96 shrink-0 border-l border-line pt-2 xl:block">
+					<QueuePanel {room} onMenu={openMenu} title />
+				</div>
+			{/if}
 		</div>
 
 		{#if player}
@@ -1021,6 +1028,13 @@
 						<Icon name={value} size={24} />
 						{label}
 					</button>
+					{#if value === 'home'}
+						<!-- Search where the thumb is. -->
+						<button class="flex flex-1 flex-col items-center gap-0.5 py-2 text-xs {view?.kind === 'search' ? 'text-white' : 'text-muted'}" aria-label={libraryBar ? 'Search your library' : 'Search'} onclick={() => searchBox?.open()}>
+							<Icon name="search" size={24} />
+							Search
+						</button>
+					{/if}
 				{/each}
 			</nav>
 		{/if}

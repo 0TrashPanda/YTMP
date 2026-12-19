@@ -19,6 +19,7 @@
 		onopen,
 		onlink,
 		fills = false,
+		inBottomBar = false,
 		library = false,
 		onlisten
 	}: {
@@ -33,6 +34,8 @@
 		/** Fill the bar: no width limit, and a field instead of an icon on phones too. */
 		fills?: boolean;
 		/** It searches only your library: it says so, and suggests from your library instead of asking YouTube Music. */
+		/** Phones: the bottom bar has the Search button, so none here. */
+		inBottomBar?: boolean;
 		library?: boolean;
 		/** Recognize the song that's playing nearby (the microphone); not given where that's not possible. */
 		onlisten?: () => void;
@@ -205,7 +208,7 @@
 		autocomplete="off"
 		spellcheck="false"
 		placeholder={prompt}
-		aria-label={library ? prompt : undefined}
+		aria-label={prompt}
 		role="combobox"
 		aria-expanded={active && rows.length > 0}
 		aria-controls="search-suggestions"
@@ -282,7 +285,7 @@
 			<Icon name="search" size={22} class="shrink-0 text-muted" />
 			<span class="min-w-0 flex-1 truncate {text ? '' : 'text-muted'}">{text || (library ? 'Search your library' : 'Search')}</span>
 		</button>
-	{:else}
+	{:else if !inBottomBar}
 		<button class="tap shrink-0 rounded-full p-1.5 text-muted hover:bg-raised hover:text-white" aria-label={library ? 'Search your library' : 'Search'} onclick={open}>
 			<Icon name="search" size={24} />
 		</button>
