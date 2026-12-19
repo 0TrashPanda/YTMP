@@ -33,9 +33,9 @@
 		onlink: (link: Link, text: string) => void;
 		/** Fill the bar: no width limit, and a field instead of an icon on phones too. */
 		fills?: boolean;
-		/** It searches only your library: it says so, and suggests from your library instead of asking YouTube Music. */
 		/** Phones: the bottom bar has the Search button, so none here. */
 		inBottomBar?: boolean;
+		/** It searches only your library: it says so, and suggests from your library instead of asking YouTube Music. */
 		library?: boolean;
 		/** Recognize the song that's playing nearby (the microphone); not given where that's not possible. */
 		onlisten?: () => void;

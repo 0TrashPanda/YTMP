@@ -864,11 +864,24 @@
 						{#key top}
 						{#if view}
 							<!-- Outside the Android app (no Back button there, and a browser's leaves the room): on every page opened from another. -->
-							{#if stack.hasBackLink || (!nativeBridge && stack.pages.length > 1)}
-								<button class="hit mb-2 flex items-center gap-1 rounded-full px-2 py-1 text-sm text-muted hover:bg-raised hover:text-white" onclick={back}>
-									<Icon name="back" size={20} />
-									Back
-								</button>
+							{@const hasBack = stack.hasBackLink || (!nativeBridge && stack.pages.length > 1)}
+							{@const searched = view.kind === 'search' && sections.length > 1 && !searchFills(room) ? view.query : ''}
+							{#if hasBack || searched}
+								<div class="mb-2 flex items-center gap-1 {hasBack ? '' : 'sm:hidden'}">
+									{#if hasBack}
+										<button class="hit flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-sm text-muted hover:bg-raised hover:text-white" onclick={back}>
+											<Icon name="back" size={20} />
+											<span class={searched ? 'max-sm:sr-only' : ''}>Back</span>
+										</button>
+									{/if}
+									{#if searched}
+										<!-- Phones: what you searched for; press it to change it (computers have it in the bar). -->
+										<button class="mr-2 flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg bg-raised px-3 text-left sm:hidden" aria-label="Change the search: {searched}" onclick={() => searchBox?.open()}>
+											<Icon name="search" size={20} class="shrink-0 text-muted" />
+											<span class="truncate">{searched}</span>
+										</button>
+									{/if}
+								</div>
 							{/if}
 							{#if view.kind === 'search'}
 								<SearchResults
