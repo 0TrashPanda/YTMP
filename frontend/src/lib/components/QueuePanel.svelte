@@ -491,7 +491,9 @@
 
 	function subtitle(item: QueueItem, place: Place | 'current') {
 		if (place === 'autoplay') return artistNames(item.song);
-		const by = item.origin === 'autoplay' ? ' • autoplay' : ` • ${item.origin === 'radio' ? 'radio by' : 'added by'} ${item.addedByName}`;
+		// Alone in a solo room it's always you; other people's songs keep their name.
+		const mine = roomState?.room.visibility === 'private' && item.addedBy === room.participantId && item.origin !== 'radio';
+		const by = item.origin === 'autoplay' ? ' • autoplay' : mine ? '' : ` • ${item.origin === 'radio' ? 'radio by' : 'added by'} ${item.addedByName}`;
 		return artistNames(item.song) + by + (item.result === 'skipped' ? ' • skipped' : '') + (notHere(item.song) ? ' • not on this computer' : '');
 	}
 </script>
