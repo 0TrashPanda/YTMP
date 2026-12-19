@@ -317,12 +317,21 @@
 		<!-- Placeholders the size of the real thing, so the page doesn't jump. -->
 		{#each [0, 1, 2] as i (i)}
 			<div class="flex animate-pulse flex-col gap-3 px-2">
-				<div class="h-6 w-40 rounded bg-raised"></div>
-				<div class="flex gap-4 overflow-hidden">
-					{#each [0, 1, 2, 3, 4, 5] as j (j)}
-						<div class="aspect-square w-[9.5rem] shrink-0 rounded-md bg-raised sm:w-[11rem]"></div>
-					{/each}
-				</div>
+				<div class="flex h-12 items-center pointer-fine:h-8"><div class="h-6 w-40 rounded bg-raised"></div></div>
+				{#if i === 0}
+					<!-- The speed dial: 3×3 on phones, two rows of five on computers. -->
+					<div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+						{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as j (j)}
+							<div class="aspect-square rounded-lg bg-raised {j === 9 ? 'max-sm:hidden' : ''}"></div>
+						{/each}
+					</div>
+				{:else}
+					<div class="flex gap-4 overflow-hidden">
+						{#each [0, 1, 2, 3, 4, 5] as j (j)}
+							<div class="aspect-square w-[9.5rem] shrink-0 rounded-md bg-raised sm:w-[11rem]"></div>
+						{/each}
+					</div>
+				{/if}
 			</div>
 		{/each}
 	{:else if sections.length < arrange(home.sections, { ...prefs, hidden: [], hidePodcasts: false }).length}
