@@ -74,6 +74,7 @@ import org.json.JSONObject
  */
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
+    private lateinit var root: FrameLayout
     private var controller: ListenableFuture<MediaController>? = null
     private var askedForNotifications = false
     private var nearbyUpdates: Job? = null
@@ -173,51 +174,9 @@ class MainActivity : ComponentActivity() {
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         // Debug builds can be inspected from chrome://inspect.
         WebView.setWebContentsDebuggingEnabled(debuggable)
-        webView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            // Keep the page (and its room connection) alive while the app is in the background.
-            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
-            addJavascriptInterface(Bridge(), "YtmpNative")
-            webViewClient = Client()
-            webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                    val line = "${message.messageLevel()}: ${message.message()} (${message.sourceId()}:${message.lineNumber()})"
-                    // The page's warnings and errors go to the log files too.
-                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR || message.messageLevel() == ConsoleMessage.MessageLevel.WARNING) Log.i("YtmpWeb", line)
-                    else Log.d("YtmpWeb", line)
-                    return true
-                }
-
-                // The microphone, for Recognize a song: only the app's own pages, after Android's question.
-                override fun onPermissionRequest(request: PermissionRequest) = runOnUiThread {
-                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE !in request.resources || !isAppPage(request.origin)) return@runOnUiThread request.deny()
-                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                    } else {
-                        micWanted?.deny()
-                        micWanted = request
-                        micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                }
-
-                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-                    fileWanted?.onReceiveValue(null)
-                    fileWanted = callback
-                    // The page's accept list has extensions too; the picker only takes MIME types.
-                    val types = params.acceptTypes.filter { '/' in it }.ifEmpty { listOf("*/*") }
-                    try {
-                        filePicker.launch(types.toTypedArray())
-                    } catch (e: Exception) {
-                        fileWanted = null
-                        return false
-                    }
-                    return true
-                }
-            }
-        }
+        webView = newWebView()
         // A WebView ignores its own padding, so keep it clear of the system bars with a container.
-        val root = FrameLayout(this).apply { addView(webView) }
+        root = FrameLayout(this).apply { addView(webView) }
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
@@ -247,7 +206,9 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("server")?.let { server = normalize(it) }
         val link = roomLink(intent)
         when {
-            savedInstanceState != null -> webView.restoreState(savedInstanceState)
+            // Android stopped the app in the background and shows the screen again: the page
+            // it showed. Not WebView.restoreState, which can leave the screen white for good.
+            savedInstanceState != null -> reopen(savedInstanceState.getString(SHOWN_PAGE))
             intent.hasExtra("server") -> openServer()
             link != null && isAppPage(link) -> webView.loadUrl(link.toString())
             else -> {
@@ -275,6 +236,57 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** The page's WebView, set up for the app (again when its page crashed, see [Client.onRenderProcessGone]). */
+    private fun newWebView() = WebView(this).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        // Keep the page (and its room connection) alive while the app is in the background.
+        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        addJavascriptInterface(Bridge(), "YtmpNative")
+        webViewClient = Client()
+        webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                val line = "${message.messageLevel()}: ${message.message()} (${message.sourceId()}:${message.lineNumber()})"
+                // The page's warnings and errors go to the log files too.
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR || message.messageLevel() == ConsoleMessage.MessageLevel.WARNING) Log.i("YtmpWeb", line)
+                else Log.d("YtmpWeb", line)
+                return true
+            }
+
+            // The microphone, for Recognize a song: only the app's own pages, after Android's question.
+            override fun onPermissionRequest(request: PermissionRequest) = runOnUiThread {
+                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE !in request.resources || !isAppPage(request.origin)) return@runOnUiThread request.deny()
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                } else {
+                    micWanted?.deny()
+                    micWanted = request
+                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileWanted?.onReceiveValue(null)
+                fileWanted = callback
+                // The page's accept list has extensions too; the picker only takes MIME types.
+                val types = params.acceptTypes.filter { '/' in it }.ifEmpty { listOf("*/*") }
+                try {
+                    filePicker.launch(types.toTypedArray())
+                } catch (e: Exception) {
+                    fileWanted = null
+                    return false
+                }
+                return true
+            }
+        }
+    }
+
+    /** Shows [url] again (an app page shown before), else the home page. */
+    private fun reopen(url: String?) {
+        val page = url?.let(Uri::parse)
+        if (page != null && isAppPage(page)) webView.loadUrl(url) else openHome()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -443,7 +455,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        webView.saveState(outState)
+        webView.url?.let { outState.putString(SHOWN_PAGE, it) }
     }
 
     // This screen's own hooks: when Android replaces the screen, the old one's onDestroy can
@@ -531,6 +543,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private inner class Client : WebViewClient() {
+        /**
+         * The page's process is gone: Android stopped it to free memory while the app was in
+         * the background, or it crashed (it's shared with BotGuard's page). Unhandled, Android
+         * stops the whole app, music included, and brings the screen back white. A WebView
+         * can't get a new process, so a new WebView shows the same page.
+         */
+        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+            Log.w("YtmpWeb", "The page's process is gone (crashed: ${detail.didCrash()}), showing it again")
+            if (view !== webView) return true
+            val shown = view.url
+            root.removeView(view)
+            view.destroy()
+            webView = newWebView()
+            root.addView(webView)
+            reopen(shown)
+            return true
+        }
+
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             currentUrl = url?.let(Uri::parse)
             // A page that's gone shares nothing anymore.
@@ -984,6 +1014,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val BRIDGE_VERSION = 22
+
+        /** The page shown, kept for when Android brings the screen back after stopping the app. */
+        private const val SHOWN_PAGE = "shownPage"
 
         /** What reading a tag starts (foreground dispatch, [preferTapShare]). */
         private val TAG_ACTIONS = setOf(NfcAdapter.ACTION_NDEF_DISCOVERED, NfcAdapter.ACTION_TECH_DISCOVERED, NfcAdapter.ACTION_TAG_DISCOVERED)

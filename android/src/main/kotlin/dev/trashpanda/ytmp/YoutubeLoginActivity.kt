@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -36,6 +37,13 @@ class YoutubeLoginActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = check(url)
                 override fun onPageFinished(view: WebView, url: String) = check(url)
+
+                // The page's process is gone (crashed, or stopped by Android): not signed in,
+                // instead of Android stopping the whole app.
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (!done) finish()
+                    return true
+                }
             }
         }
         val root = FrameLayout(this).apply { addView(webView) }
