@@ -59,8 +59,7 @@ Five runs of the unchanged app: steps, reach and problems were the same every ti
 67-75 ms, slowest 231-320 ms, done 4535-4931 ms, dropped frames 12-20 (player) and 9-21 (Up next).
 A difference inside those is no difference. Pictures differ by at most 60 pixels, at the edges of covers.
 
-Known fault: with the queue beside Home, `moveSong` can take a row with the same name on Home for the
-one in the queue, and `queue-edit` then fails though the app is fine.
+Run one bench at a time: two at once overload the computer, and tasks then fail at random.
 
 ## Changing it
 

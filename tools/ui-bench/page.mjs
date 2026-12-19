@@ -172,8 +172,8 @@ export class Hand {
 		}), [quiet, most]);
 	}
 
-	/** The first thing that's really there to press, by role and name (a RegExp); [within] a part of the page. */
-	async find(name, { role = /button|link|menuitem|menuitemradio|tab|textbox|searchbox|combobox|slider|checkbox|radio|switch/, within = null, last = false } = {}) {
+	/** The first thing that's really there to press, by role and name (a RegExp); [within] a part of the page, [x] what has to lie under that point across. */
+	async find(name, { role = /button|link|menuitem|menuitemradio|tab|textbox|searchbox|combobox|slider|checkbox|radio|switch/, within = null, last = false, x = null } = {}) {
 		const roles = typeof role === 'string' ? [role] : role.source.split('|');
 		const from = within ?? this.page;
 		const found = (await Promise.all(roles.map((r) => from.getByRole(r, { name }).all()))).flat();
@@ -181,7 +181,7 @@ export class Hand {
 			await Promise.all(
 				found.map(async (el) => {
 					const box = await el.boundingBox({ timeout: 500 }).catch(() => null);
-					return box && box.width > 2 && box.height > 2 && (await this.reachable(el)) ? { el, box } : null;
+					return box && (x === null || (box.x <= x && x <= box.x + box.width)) && box.width > 2 && box.height > 2 && (await this.reachable(el)) ? { el, box } : null;
 				})
 			)
 		).filter(Boolean);

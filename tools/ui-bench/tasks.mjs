@@ -98,7 +98,10 @@ async function removeSong(h, title) {
 async function moveSong(h, title, above) {
 	const handle = (await h.find(new RegExp(`^move ${title}`, 'i'))) ?? (await theRow(h, new RegExp(`^${title}`)));
 	const [x, y] = await h.point(handle);
-	const to = await (await theRow(h, new RegExp(`^${above}`))).boundingBox();
+	// On a computer in the same column: the song can also be on the page beside the queue.
+	const target = await h.find(new RegExp(`^${above}`), h.phone ? {} : { x });
+	if (!target) throw new Miss(above);
+	const to = await target.boundingBox();
 	h.swipes++;
 	await h.drag([x, y], [x, to.y + 4], { steps: 16, wait: 120, ms: 300 });
 	await h.answered();
