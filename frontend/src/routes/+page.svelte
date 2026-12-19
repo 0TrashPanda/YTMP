@@ -396,11 +396,6 @@
 		});
 	}
 
-	function logout() {
-		identity.forget();
-		me = null;
-	}
-
 	async function linkAccounts(url: string | null) {
 		await attempt(async () => {
 			await linkAuthServer(url);
@@ -639,16 +634,8 @@
 			{/each}
 		</section>
 	{:else}
-		{#if me}
-			<div class="flex items-center gap-3 rounded-xl bg-surface px-4 py-3 ring-1 ring-line">
-				<Icon name="person" size={20} class="text-muted" />
-				<div class="min-w-0 flex-1">
-					<p class="truncate font-medium">{me.account.displayName}</p>
-					<p class="truncate text-sm text-muted">{me.account.id}</p>
-				</div>
-				<button class="hit text-sm text-muted underline" onclick={logout}>Log out</button>
-			</div>
-		{:else}
+		<!-- Logged in: who you are is behind the avatar, and Log out in Settings → Account. -->
+		{#if !me}
 			<label class="flex flex-col gap-2">
 				<span class="text-sm text-muted">Your name</span>
 				<input
