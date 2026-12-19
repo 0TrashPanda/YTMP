@@ -212,11 +212,11 @@
 
 <section class="flex flex-col gap-4">
 	{#if !similarTo && !link}
-		<div class="-mx-1 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none]" role="toolbar" aria-label="What to search for">
+		<div class="-mx-1 -mt-2 -mb-1 flex gap-2 overflow-x-auto px-3 py-2 [scrollbar-width:none]" role="toolbar" aria-label="What to search for">
 			{#each CHIPS.filter(([value]) => value !== LIBRARY_SECTION || youtube.account) as [value, label] (value)}
 				{@const picked = libraryOnly ? value === LIBRARY_SECTION : type === value}
 				<button
-					class="shrink-0 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap {picked ? 'bg-white text-black' : 'bg-raised hover:bg-line'}"
+					class="hit shrink-0 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap {picked ? 'bg-white text-black' : 'bg-raised hover:bg-line'}"
 					aria-pressed={picked}
 					onclick={() => (value === LIBRARY_SECTION ? onLibrary() : onType(value as SearchType))}>{label}</button
 				>
@@ -244,7 +244,7 @@
 				<div class="flex items-center justify-between gap-2 px-2 pb-1">
 					<h2 class="truncate text-xl font-bold">{section.title}</h2>
 					{#if type === 'all' && !libraryOnly && (section.type || section.key === LIBRARY_SECTION) && !similarTo}
-						<button class="shrink-0 rounded-full px-3 py-1 text-sm text-muted hover:bg-raised hover:text-white" onclick={() => (section.type ? onType(section.type) : onLibrary())}>More</button>
+						<button class="hit shrink-0 rounded-full px-3 py-1 text-sm text-muted hover:bg-raised hover:text-white" onclick={() => (section.type ? onType(section.type) : onLibrary())}>More</button>
 					{/if}
 				</div>
 				{#if section.big}
