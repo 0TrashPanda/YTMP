@@ -9,6 +9,7 @@ Because it is one web frontend, it is the same in the browser and in the Android
 - [Search](search.md): search, chips, search history
 - [Song and card menus](menus.md): the ⋮ menus, holding for choices, share links, downloads
 - [Party screen](party-screen.md): the big screen for a TV, laptop or tablet
+- [Design guide](design-guide.md): sizes, colours, rows, sheets and buttons, and why
 
 ## Main flow
 
@@ -27,8 +28,8 @@ Besides songs, **artists, albums and playlists** can also be the start of a radi
 pages have **Start radio**, **Autoplay from here** and **Find similar**.
 
 Built so far: artist pages have **Radio** (from their top songs) and *Add top songs*; album
-pages have *Play*, *Play next*, *Add to queue*; playlist pages have *Play*, *Play next* and
-*Add to autoplay*. Radio from an album or playlist itself is planned.
+pages have *Play*, *Shuffle*, *Play next*, *Add to queue*; playlist pages have *Play*, *Shuffle*,
+*Play next* and *Add to autoplay*. On phones only the first button has its word, the others are icons. Radio from an album or playlist itself is planned.
 
 ## Feeling fast ✅
 

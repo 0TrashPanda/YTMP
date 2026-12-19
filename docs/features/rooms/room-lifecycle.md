@@ -14,7 +14,7 @@ leave, and how a room (or its queue) can move to another place.
 > ✅ Built.
 
 The start page lists your rooms (and, with an account, [your rooms on your other
-devices](room-sync.md)). Each room shows **what it sounds like**, so rooms tell themselves
+devices](room-sync.md)); on phones they come first, above Join and Host. Each room shows **what it sounds like**, so rooms tell themselves
 apart without you naming them, like mixes in YouTube Music:
 
 - **A cover collage**: the covers of its last four songs (the one playing first), or the last

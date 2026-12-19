@@ -59,6 +59,7 @@ Questions that are still open are collected in [`open-questions.md`](open-questi
 | [Search](features/ui/search.md) | Search, chips, search history |
 | [Song and card menus](features/ui/menus.md) | The ⋮ menus, holding for choices, share links, downloads |
 | [Party screen](features/ui/party-screen.md) | The big screen for a TV, laptop or tablet |
+| [Design guide](features/ui/design-guide.md) | Sizes, colours, rows, sheets and buttons, and why |
 
 ## Implementation
 

@@ -7,14 +7,16 @@ Like YTM:
   When the room says no after all (not allowed, a song that's too long), it goes back and a
   message says why. A new song shows as loading while it's looked up, not as paused.
 
-- **Mini player** ✅ (phones): at the bottom of every page. The song, play/pause and
-  next, and a thin progress line. **Tap it or swipe it up** to open the full player.
+- **Mini player** ✅ (phones): at the bottom of every page. The song, **Play on**
+  (cast icon), play/pause and next, and a thin progress line. **Tap it or swipe it up** to open the full player.
 - **Full player** ✅: the album art (with its blurred colours behind it), the song (the
   artist, album and podcast open their page), the position (click or drag to seek), previous,
   play/pause, next (and back 10 s / ahead 30 s for episodes), with **shuffle** and
-  **repeat** on either side for music, like YTM. At the top: close (˅),
-  **Play on** (cast icon) and the song menu (⋮). Below the controls it says where the
-  music plays ("Playing on this device and Kitchen", or *Not playing here. Tap to
+  **repeat** on either side for music, like YTM. At the top: close (˅) and the song menu (⋮).
+  Below the controls it says where the music plays, which opens *Play on*, with **Radio**
+  beside it (starts a radio from the song). On phones the **next song** shows under that, in
+  the box with the tabs; tapping it opens Up next. Who added the song shows only in party
+  rooms. Where the music plays reads like this ("Playing on this device and Kitchen", or *Not playing here. Tap to
   listen*); speakers this phone or computer plays the room on itself (*Near this phone*,
   *Near this computer*) and TVs showing the [party screen](party-screen.md) count too. On a computer, while the room plays but not on this device (also when speakers or TVs play it:
   *here* is this device), the player bar says **Not playing here** next to a highlighted **Play here**; while it plays
@@ -110,11 +112,12 @@ Like YTM:
   bars above and below.
 - **The logo** ✅ always goes to Home (closing the full player); on Home already, it loads new
   suggestions, like pulling down.
-- **Bottom bar** ✅ on phones: Home, Library (with YouTube Music sign-in) and Local (when
+- **Bottom bar** ✅ on phones: Home, Search, Library (with YouTube Music sign-in) and Local (when
   there's [local music](../music/sources.md#local-music-)).
 - **Desktop layout** ✅, like YTM: a **left side** with the logo, Home, Library, Local and (wide
-  screens) your playlists, with a search field above them; narrower screens get YTM's mini version (icons with small
-  labels). No bottom bar on desktop, and the search box starts where the page does.
+  screens) your playlists with their covers, and a search field above them; narrower screens get YTM's mini version (icons with small
+  labels). No bottom bar on desktop, and the search box starts where the page does. From 1280 px
+  wide, **Up next stays beside the page**, so you see the queue change while you search.
 - **Space plays and pauses** ✅ the room, like YTM (not while typing). A button you click
   doesn't stay focused, so Space never presses it again; one reached with **Tab** does, and
   Space presses it.

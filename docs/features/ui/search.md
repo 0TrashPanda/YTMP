@@ -4,9 +4,10 @@ The search bar searches all enabled sources, and shows **suggestions while you t
 (YTM's: the typed part plain, the rest bold; they update in place while typing). Like YTM,
 typing only suggests: **Enter** or a suggestion searches and shows the results. ↑/↓ pick a
 suggestion, Esc closes them. With an empty box it shows your **recent searches** (kept in
-the browser, ✕ removes one). On **phones** the header has a search button that opens a
+the browser, ✕ removes one). On **phones**, Search in the bottom bar (the header, when there's no bottom bar) opens a
 full-screen search page (back arrow, the box, suggestions as rows with ↖ to put one in the
-box and keep typing); the phone's back button closes it.
+box and keep typing); the phone's back button closes it. The results show what you searched
+for; press it to change it.
 
 **Recognize a song** ✅, like YouTube Music's song search: the microphone icon at the right
 end of the search box listens to the music playing nearby and shows that exact song (the
