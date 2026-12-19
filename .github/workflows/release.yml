@@ -1,3 +1,4 @@
+
 # Builds the Android app and the desktop app (Windows, Linux) and publishes them as a GitHub
 # release.
 #
@@ -101,10 +102,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "ytmp-$VERSION.apk" \
-            --title "YTMP $VERSION" \
-            --generate-notes \
-            $([[ "$VERSION" == 0.* ]] && echo --prerelease)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release already exists. Uploading APK..."
+            gh release upload "$GITHUB_REF_NAME" \
+              "ytmp-$VERSION.apk" \
+              --clobber
+          else
+            echo "Creating new release..."
+            gh release create "$GITHUB_REF_NAME" \
+              "ytmp-$VERSION.apk" \
+              --title "YTMP $VERSION" \
+              --generate-notes \
+              $([[ "$VERSION" == 0.* ]] && echo --prerelease)
+          fi
 
       - name: Test APK
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
