@@ -64,14 +64,14 @@ internal object GraphCopyFile {
             for (column in 0 until GraphRows.COLUMNS) when (column) {
                 // The difference with the link before, from the same song.
                 GraphRows.TO -> to.songs(IntArray(rows.size) { (rows.value(it, column) - if (rows.sameFrom(it)) rows.value(it - 1, column) else 0).toInt() })
-                // Many links are from the same moment (a radio): which one of the moments.
+                // All links to a song from one play have its time: which of that song's times. First those, in order.
                 GraphRows.UPDATED_AT -> {
-                    val times = LongArray(rows.size) { rows.value(it, column) }.apply { sort() }
-                    var count = 0
-                    for (i in times.indices) if (i == 0 || times[i] != times[i - 1]) times[count++] = times[i]
-                    to.number(count.toLong())
-                    for (i in 0 until count) to.signed(times[i] - if (i == 0) 0 else times[i - 1])
-                    for (row in rows.indices) to.number(times.binarySearch(rows.value(row, column), 0, count).toLong())
+                    val times = rows.indices.map { rows.value(it, column) to rows.value(it, GraphRows.TO).toInt() }.distinct().sortedWith(compareBy({ it.first }, { it.second }))
+                    to.number(times.size.toLong())
+                    times.forEachIndexed { i, (time, _) -> to.signed(time - if (i == 0) 0 else times[i - 1].first) }
+                    to.songs(IntArray(times.size) { times[it].second })
+                    val ofSong = times.groupBy({ it.second }, { it.first })
+                    for (row in rows.indices) to.number(ofSong.getValue(rows.value(row, GraphRows.TO).toInt()).binarySearch(rows.value(row, column)).toLong())
                 }
                 GraphRows.FROM -> for (row in rows.indices) to.signed(rows.value(row, column) - if (row == 0) 0 else rows.value(row - 1, column))
                 else -> for (row in rows.indices) to.signed(rows.value(row, column))
@@ -128,7 +128,9 @@ internal object GraphCopyFile {
             GraphRows.UPDATED_AT -> {
                 val times = LongArray(from.count())
                 for (i in times.indices) times[i] = from.signed() + if (i == 0) 0 else times[i - 1]
-                for (row in rows.indices) rows.set(row, column, times[from.count()])
+                val ofSong = HashMap<Int, ArrayList<Long>>()
+                from.songs(times.size).forEachIndexed { i, song -> ofSong.getOrPut(song) { ArrayList(2) } += times[i] }
+                for (row in rows.indices) rows.set(row, column, ofSong.getValue(rows.value(row, GraphRows.TO).toInt())[from.count()])
             }
             GraphRows.FROM -> for (row in rows.indices) rows.set(row, column, from.signed() + if (row == 0) 0 else rows.value(row - 1, column))
             else -> for (row in rows.indices) rows.set(row, column, from.signed())
