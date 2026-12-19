@@ -10,7 +10,8 @@
 </script>
 
 {#if next}
-	<button class="flex h-16 w-full items-center gap-3 px-3 text-left" aria-label="Up next: {next.song.title}" onclick={onOpen}>
+	<!-- Not on a short screen: the cover needs the room more, and the Up next tab is right there. -->
+	<button class="[@media(max-height:719px)]:hidden flex h-16 w-full items-center gap-3 px-3 text-left" aria-label="Up next: {next.song.title}" onclick={onOpen}>
 		<Art song={next.song} size={96} class="h-12 w-12" />
 		<span class="min-w-0 flex-1">
 			<span class="block truncate text-base">{next.song.title}</span>
