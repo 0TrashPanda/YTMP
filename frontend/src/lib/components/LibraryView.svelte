@@ -66,17 +66,25 @@
 
 <div class="flex flex-col gap-8 pb-4">
 	{#if listening.available || youtube.account}
-		<div class="flex gap-2 px-2">
+		{@const searches = settings.libraryTabSearch.value && !!onSearch && !!library}
+		<div class="flex items-center gap-2 px-2">
+			{#if searches}
+				<!-- Phones: one row, so your playlists start higher (computers search in the bar at the top). -->
+				<button class="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg bg-raised px-4 text-left text-muted sm:hidden" onclick={onSearch}>
+					<Icon name="search" size={22} class="shrink-0" />
+					<span class="truncate">Search your library</span>
+				</button>
+			{/if}
 			{#if listening.available}
-				<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium hover:bg-line" onclick={onHistory}>
+				<button class="hit flex shrink-0 items-center gap-2 rounded-full bg-raised py-2 text-sm font-medium hover:bg-line {searches ? 'max-sm:p-2.5 sm:px-4' : 'px-4'}" onclick={onHistory}>
 					<Icon name="history" size={20} />
-					History
+					<span class={searches ? 'max-sm:sr-only' : ''}>History</span>
 				</button>
 			{/if}
 			{#if youtube.account}
-				<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium hover:bg-line" onclick={onImport}>
+				<button class="hit flex shrink-0 items-center gap-2 rounded-full bg-raised py-2 text-sm font-medium hover:bg-line {searches ? 'max-sm:p-2.5 sm:px-4' : 'px-4'}" onclick={onImport}>
 					<Icon name="playlistAdd" size={20} />
-					Import
+					<span class={searches ? 'max-sm:sr-only' : ''}>Import</span>
 				</button>
 			{/if}
 		</div>
@@ -118,11 +126,6 @@
 					<button class="-my-1 -mr-2 rounded-full p-1.5 text-muted hover:text-white" aria-label="Clear" onclick={() => (query = '')}><Icon name="close" size={20} /></button>
 				{/if}
 			</label>
-		{:else if onSearch}
-			<button class="mx-2 flex items-center gap-3 rounded-lg bg-raised px-4 py-3 text-left text-muted sm:hidden" onclick={onSearch}>
-				<Icon name="search" size={22} class="shrink-0" />
-				Search your library
-			</button>
 		{/if}
 		{#each sections as section, i (section.title + i)}
 			<section class="flex flex-col gap-3">
