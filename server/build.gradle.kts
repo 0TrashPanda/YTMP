@@ -34,3 +34,16 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+// The song graph's bench (tools/graph-bench), with the tests: it uses the same internals.
+sourceSets.test { kotlin.srcDir("../tools/graph-bench") }
+
+/** The classpath tools/graph-bench/bench.py starts its own Java with. */
+tasks.register("graphBenchClasspath") {
+    dependsOn(tasks.testClasses)
+    val classpath = sourceSets.test.get().runtimeClasspath
+    val out = layout.buildDirectory.file("graph-bench.classpath")
+    inputs.files(classpath)
+    outputs.file(out)
+    doLast { out.get().asFile.writeText(classpath.asPath) }
+}

@@ -929,6 +929,30 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         return out
     }
 
+    /** A version of a song as it's kept, for [eachSource]. */
+    internal class Source(val id: String, val node: String, val key: String, val durationMs: Long, val song: Song, val updatedAt: Long)
+
+    /** Every version of every song (tools/graph-bench compares what the graph holds before and after a change). */
+    internal fun eachSource(row: (Source) -> Unit) = db.use { c ->
+        c.createStatement().use { s ->
+            s.executeQuery("SELECT source_id, song_id, match_key, duration_ms, data, updated_at FROM song_sources JOIN songs ON songs.id = song_id").use { rows ->
+                while (rows.next()) row(Source(rows.getString(1), rows.getString(2), rows.getString(3), rows.getLong(4), ProtocolJson.decodeFromString(Song.serializer(), rows.getString(5)), rows.getLong(6)))
+            }
+        }
+    }
+
+    /** A radio as it was fetched, for [eachFetch]. */
+    internal data class Fetch(val id: String, val seed: String, val at: Long, val way: String, val account: String, val reportedBy: String, val songs: List<String>)
+
+    /** Every radio kept (tools/graph-bench). */
+    internal fun eachFetch(row: (Fetch) -> Unit) = db.use { c ->
+        c.createStatement().use { s ->
+            s.executeQuery("SELECT id, seed, fetched_at, way, account_id, reported_by, songs FROM radio_fetches").use { rows ->
+                while (rows.next()) row(Fetch(rows.getString(1), rows.getString(2), rows.getLong(3), rows.getString(4), rows.getString(5), rows.getString(6), ProtocolJson.decodeFromString(ids, rows.getString(7))))
+            }
+        }
+    }
+
     // --- nodes and edges ------------------------------------------------------------------
 
     private data class Edge(val from: String, val to: String, val scope: String, val account: String)
