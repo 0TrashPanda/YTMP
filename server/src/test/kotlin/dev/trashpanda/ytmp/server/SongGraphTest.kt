@@ -44,7 +44,7 @@ class SongGraphTest {
     private fun edges(scope: String): Map<String, List<Int>> = db.use { c ->
         c.prepareStatement(
             """SELECT a.source_id AS f, b.source_id AS t, solo_plays, shared_plays, skips FROM song_edges e
-               JOIN song_sources a ON a.song_id = e.from_song JOIN song_sources b ON b.song_id = e.to_song WHERE scope = ? ORDER BY f, t""",
+               JOIN song_sources a ON a.song = e.from_song JOIN song_sources b ON b.song = e.to_song JOIN song_edge_kinds k ON k.n = e.kind WHERE scope = ? ORDER BY f, t""",
         ).use {
             it.setString(1, scope)
             it.executeQuery().use { rows ->
@@ -89,7 +89,7 @@ class SongGraphTest {
         play("bob", song("ytm:b"), room = "PARTY", shared = true, playedAt = partyStart + 200_000)
 
         assertEquals(mapOf("ytm:a>ytm:b" to listOf(0, 1, 0)), edges(SongGraph.SERVER))
-        assertEquals(2, db.use { c -> c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM song_edges WHERE scope = 'personal'").use { it.next(); it.getInt(1) } } })
+        assertEquals(2, db.use { c -> c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM song_edges JOIN song_edge_kinds ON n = kind WHERE scope = 'personal'").use { it.next(); it.getInt(1) } } })
         // Solo only: Anna's party doesn't count for her, but everyone's listening still does.
         assertEquals(listOf("ytm:b"), similar("ytm:a", use = HistoryRadio.SOLO))
         assertEquals(listOf("ytm:b"), similar("ytm:a", account = null))
@@ -226,7 +226,7 @@ class SongGraphTest {
     private fun nearEdges(scope: String): Map<String, List<Int>> = db.use { c ->
         c.prepareStatement(
             """SELECT a.source_id AS f, b.source_id AS t, seen, rank_sum FROM song_edges e
-               JOIN song_sources a ON a.song_id = e.from_song JOIN song_sources b ON b.song_id = e.to_song WHERE scope = ? ORDER BY f, t""",
+               JOIN song_sources a ON a.song = e.from_song JOIN song_sources b ON b.song = e.to_song JOIN song_edge_kinds k ON k.n = e.kind WHERE scope = ? ORDER BY f, t""",
         ).use {
             it.setString(1, scope)
             it.executeQuery().use { rows -> buildMap { while (rows.next()) put("${rows.getString("f")}>${rows.getString("t")}", listOf(rows.getInt(3), rows.getInt(4))) } }

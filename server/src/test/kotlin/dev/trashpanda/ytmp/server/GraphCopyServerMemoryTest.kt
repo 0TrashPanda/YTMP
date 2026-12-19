@@ -34,11 +34,12 @@ fun main(args: Array<String>) {
     fun numbers(count: Int) = "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${count - 1})"
     db.transaction { c ->
         c.createStatement().use { s ->
-            s.executeUpdate("INSERT INTO songs (id, match_key, duration_ms) ${numbers(50_000)} SELECT 'song-number-' || i, 'title ' || i || '|artist', 200000 FROM n")
-            s.executeUpdate("INSERT INTO song_sources (source_id, song_id, data, updated_at) ${numbers(50_000)} SELECT 'ytm:video' || i, 'song-number-' || i, '{}', 0 FROM n")
+            s.executeUpdate("INSERT INTO songs (n, id, match_key, duration_ms) ${numbers(50_000)} SELECT i, 'song-number-' || i, 'title ' || i || '|artist', 200000 FROM n")
+            s.executeUpdate("INSERT INTO song_sources (source_id, song, data, updated_at) ${numbers(50_000)} SELECT 'ytm:video' || i, i, '{}', 0 FROM n")
+            s.executeUpdate("INSERT INTO song_edge_kinds (n, scope, account_id) VALUES (1, 'ytm', '')")
             s.executeUpdate(
-                """INSERT INTO song_edges (from_song, to_song, scope, account_id, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum)
-                   ${numbers(800_000)} SELECT 'song-number-' || (i / 16), 'song-number-' || ((i / 16 + 1 + (i % 16) * 997) % 50000), 'ytm', '', 0, 0, 0, 22, 1795593000000, 1, 22 FROM n""",
+                """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum)
+                   ${numbers(800_000)} SELECT i / 16, (i / 16 + 1 + (i % 16) * 997) % 50000, 1, 0, 0, 0, 22, 1795593000000, 1, 22 FROM n""",
             )
         }
     }

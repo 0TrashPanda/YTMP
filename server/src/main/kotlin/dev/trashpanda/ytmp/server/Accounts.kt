@@ -125,9 +125,11 @@ class Accounts(private val db: Database, private val clock: () -> Long = System:
      */
     fun delete(accountId: String, globalId: String) = db.transaction { c ->
         if (c.isLastAdmin(accountId)) throw AccountException("This is the only server admin. Make someone else admin first.")
-        for (table in listOf("sessions", "account_data", "plays", "episode_progress", "song_edges", "radio_fetches", "history_imports", "graph_groups", "graph_groups_made")) {
+        for (table in listOf("sessions", "account_data", "plays", "episode_progress", "radio_fetches", "history_imports", "graph_groups", "graph_groups_made")) {
             c.prepareStatement("DELETE FROM $table WHERE account_id = ?").use { it.setString(1, accountId); it.executeUpdate() }
         }
+        c.prepareStatement("DELETE FROM song_edges WHERE kind IN (SELECT n FROM song_edge_kinds WHERE account_id = ?)").use { it.setString(1, accountId); it.executeUpdate() }
+        c.prepareStatement("DELETE FROM song_edge_kinds WHERE account_id = ?").use { it.setString(1, accountId); it.executeUpdate() }
         Social.forget(c, accountId)
         c.prepareStatement("DELETE FROM invites WHERE created_by = ? AND used_by IS NULL").use { it.setString(1, accountId); it.executeUpdate() }
         c.prepareStatement("DELETE FROM room_copies WHERE account = ?").use { it.setString(1, globalId); it.executeUpdate() }

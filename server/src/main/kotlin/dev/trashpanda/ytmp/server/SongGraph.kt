@@ -27,6 +27,7 @@ import kotlinx.serialization.builtins.serializer
 import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.lang.ref.SoftReference
+import java.util.BitSet
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -79,6 +80,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      */
     @Synchronized
     fun played(accountId: String, report: PlayReport) = db.transaction { c ->
+        kindNumbers.clear()
         val current = Heard(report.song, report.playedAt, report.heardMs, report.skipped, report.roomCode, report.shared, imported = false)
         // The songs before it, newest first: the one right before, and for "soon after" the two before that.
         val earlier = c.prepareStatement(
@@ -136,6 +138,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     private fun rebuild(b: Building) = db.transaction { c ->
+        kindNumbers.clear()
         val started = System.currentTimeMillis()
         c.prepareStatement("INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value").use {
             it.setString(1, REBUILDS_SETTING)
@@ -143,8 +146,8 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             it.executeUpdate()
         }
         val total = c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM plays").use { if (it.next()) it.getInt(1) else 0 } }
-        c.createStatement().use { it.executeUpdate("DELETE FROM song_edges WHERE scope NOT IN ('$YTM', '$YTM_ACCOUNT') OR seen > 0") }
-        val nodes = HashMap<String, String>()
+        c.createStatement().use { it.executeUpdate("DELETE FROM song_edges WHERE kind NOT IN (${kinds(c).numbers { it.scope == YTM || it.scope == YTM_ACCOUNT }}) OR seen > 0") }
+        val nodes = HashMap<String, Int>()
         val edges = HashMap<Edge, Counts>()
         val near = HashMap<Edge, NearCounts>()
         // A play several accounts heard (same room, same start, same song) counts once for the server.
@@ -205,7 +208,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** The edges of every kept radio fetch. Returns how many fetches. */
-    private fun rebuildRadios(c: Connection, nodes: HashMap<String, String>, b: Building): Int {
+    private fun rebuildRadios(c: Connection, nodes: HashMap<String, Int>, b: Building): Int {
         val total = c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM radio_fetches").use { if (it.next()) it.getInt(1) else 0 } }.coerceAtLeast(1)
         class Ytm(var seen: Int = 0, var best: Int = Int.MAX_VALUE, var rankSum: Int = 0, var at: Long = 0)
         val edges = HashMap<Edge, Ytm>()
@@ -243,7 +246,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      * Songs close together in a radio ([placed]: its songs' nodes, in order) go together too:
      * each to the next [NEAR_WINDOW], with the later one's place and how far apart. Weak links.
      */
-    private fun nearLinks(placed: List<String?>, account: String): List<Triple<Edge, Int, Int>> = buildList {
+    private fun nearLinks(placed: List<Int?>, account: String): List<Triple<Edge, Int, Int>> = buildList {
         for (i in placed.indices) {
             val a = placed[i] ?: continue
             for (j in i + 1..min(placed.lastIndex, i + NEAR_WINDOW)) {
@@ -259,11 +262,13 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      * radio also puts the two songs together: a one-off from metal to lo-fi rarely is.
      */
     private fun confirm(c: Connection) {
-        c.createStatement().use {
+        val kinds = kinds(c)
+        val radios = kinds.numbers { it.scope == YTM || it.scope == YTM_ACCOUNT || it.scope == RADIO_NEAR }
+        for ((imported, kind) in kinds) if (kind.scope == IMPORTED) c.createStatement().use {
+            val near = kinds.numbers { (it.scope == PERSONAL_NEAR || it.scope == IMPORTED_NEAR) && it.account == kind.account }
             it.executeUpdate(
-                """UPDATE song_edges SET confirmed = 1 WHERE confirmed = 0 AND scope = '$IMPORTED' AND EXISTS (
-                     SELECT 1 FROM song_edges r WHERE (r.scope IN ('$YTM', '$YTM_ACCOUNT', '$RADIO_NEAR')
-                       OR (r.scope IN ('$PERSONAL_NEAR', '$IMPORTED_NEAR') AND r.account_id = song_edges.account_id AND r.seen >= 2))
+                """UPDATE song_edges SET confirmed = 1 WHERE confirmed = 0 AND kind = $imported AND EXISTS (
+                     SELECT 1 FROM song_edges r WHERE (r.kind IN ($radios) OR (r.kind IN ($near) AND r.seen >= 2))
                      AND ((r.from_song = song_edges.from_song AND r.to_song = song_edges.to_song) OR (r.from_song = song_edges.to_song AND r.to_song = song_edges.from_song)))""",
             )
         }
@@ -312,6 +317,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             runCatching {
                 synchronized(this) {
                     db.transaction { c ->
+                        kindNumbers.clear()
                         // A seed the graph doesn't know yet (only its ID): the radio is kept, its edges come with a rebuild.
                         val seed = songs.firstOrNull { it.id == seedSongId }?.let { node(c, it) } ?: nodeOf(c, seedSongId)
                         val sourceIds = music.map { song -> song.id.take(256).also { node(c, song) } }
@@ -404,29 +410,29 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         return variant == variant(use, tuning) && MadeFrom.parse(made)?.stillFor(madeFrom()) == true
     }
 
-    private fun full(c: Connection, accountId: String?, use: HistoryRadio, tuning: GraphTuning, groupOf: Map<String, Int>): GraphFull {
+    private fun full(c: Connection, accountId: String?, use: HistoryRadio, tuning: GraphTuning, groupOf: Map<Int, Int>): GraphFull {
         val edges = edges(c, null, accountId, use, both = false)
-        val used = HashSet<String>()
+        val used = BitSet()
         for (e in edges) {
-            used += e.from
-            used += e.to
+            used.set(e.from)
+            used.set(e.to)
         }
-        val sources = HashMap<String, MutableList<String>>()
-        c.createStatement().use { s -> s.executeQuery("SELECT source_id, song_id FROM song_sources").use { rows -> while (rows.next()) if (rows.getString(2) in used) sources.getOrPut(rows.getString(2)) { mutableListOf() } += rows.getString(1) } }
+        val sources = HashMap<Int, MutableList<String>>()
+        c.createStatement().use { s -> s.executeQuery("SELECT source_id, song FROM song_sources").use { rows -> while (rows.next()) if (used[rows.getInt(2)]) sources.getOrPut(rows.getInt(2)) { mutableListOf() } += rows.getString(1) } }
         val nodes = ArrayList<GraphFullNode>()
-        val index = HashMap<String, Int>()
+        val index = IntArray(used.length()) { -1 }
         c.createStatement().use { s ->
-            s.executeQuery("SELECT id, match_key, duration_ms FROM songs").use { rows ->
+            s.executeQuery("SELECT n, match_key, duration_ms FROM songs ORDER BY n").use { rows ->
                 while (rows.next()) {
-                    val id = rows.getString(1)
-                    if (id !in used) continue
+                    val id = rows.getInt(1)
+                    if (!used[id]) continue
                     index[id] = nodes.size
                     nodes += GraphFullNode(sources[id].orEmpty(), rows.getString(2), rows.getLong(3))
                 }
             }
         }
         val kinds = EdgeKind.entries
-        val groups = IntArray(nodes.size) { -1 }.also { g -> for ((id, i) in index) g[i] = groupOf[id] ?: -1 }
+        val groups = IntArray(nodes.size) { -1 }.also { g -> index.forEachIndexed { id, i -> if (i >= 0) g[i] = groupOf[id] ?: -1 } }
         return GraphFull(
             now = clock(),
             tuning = tuning,
@@ -436,8 +442,9 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             version = copyVersion(use, tuning),
             edges = GraphRows().also { rows ->
                 for (e in edges) {
-                    val from = index[e.from] ?: continue
-                    val to = index[e.to] ?: continue
+                    val from = index[e.from]
+                    val to = index[e.to]
+                    if (from < 0 || to < 0) continue
                     rows.add(
                         longArrayOf(
                             from.toLong(), to.toLong(), kinds.indexOf(kindOf(e.scope)).toLong(), e.solo.toLong(), e.shared.toLong(), e.skips.toLong(),
@@ -450,8 +457,17 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** The nodes that go with [seed], best first ([GraphRank.rank]: a walk from it, its group first). */
-    private fun ranked(c: Connection, seed: String, accountId: String?, use: HistoryRadio, tuning: GraphTuning): List<String> =
-        GraphRank.rank(seed, { nodes -> edges(c, nodes, accountId, use, both = true).map { it.toGraphEdge() } }, use, tuning, clock(), groupsFor(accountId, use, tuning))
+    private fun ranked(c: Connection, seed: Int, accountId: String?, use: HistoryRadio, tuning: GraphTuning): List<Int> {
+        // The walk knows songs by their IDs.
+        val numbers = hashMapOf(name(c, seed) to seed)
+        fun named(song: Int) = name(c, song).also { numbers[it] = song }
+        val group = groupsFor(accountId, use, tuning)
+        return GraphRank.rank(
+            name(c, seed),
+            { songs -> edges(c, songs.map(numbers::getValue), accountId, use, both = true).map { it.toGraphEdge(named(it.from), named(it.to)) } },
+            use, tuning, clock(), group?.let { of -> { id: String -> of(numbers.getValue(id)) } },
+        ).map(numbers::getValue)
+    }
 
     /**
      * What the graph says about a radio from [seed] for [accountId]: its songs, and of those and
@@ -476,11 +492,11 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     private fun playStats(c: Connection, accountId: String, songIds: List<String>): Map<String, PlayStats> {
         if (songIds.isEmpty()) return emptyMap()
         // The sources of the same songs: a local file heard counts for its YouTube Music song too.
-        val nodeOfSource = HashMap<String, String>()
-        inList(c, "SELECT source_id, song_id FROM song_sources WHERE source_id", songIds) { nodeOfSource[it.getString(1)] = it.getString(2) }
-        val sourcesOfNode = HashMap<String, MutableList<String>>()
-        inList(c, "SELECT source_id, song_id FROM song_sources WHERE song_id", nodeOfSource.values.distinct()) {
-            sourcesOfNode.getOrPut(it.getString(2)) { mutableListOf() } += it.getString(1)
+        val nodeOfSource = HashMap<String, Int>()
+        inList(c, "SELECT source_id, song FROM song_sources WHERE source_id", songIds) { nodeOfSource[it.getString(1)] = it.getInt(2) }
+        val sourcesOfNode = HashMap<Int, MutableList<String>>()
+        inList(c, "SELECT source_id, song FROM song_sources WHERE song", nodeOfSource.values.distinct()) {
+            sourcesOfNode.getOrPut(it.getInt(2)) { mutableListOf() } += it.getString(1)
         }
         val all = (songIds + sourcesOfNode.values.flatten()).distinct()
         val bySource = HashMap<String, PlayStats>()
@@ -507,15 +523,15 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     fun view(accountId: String, seedSongId: String?, tuning: GraphTuning, use: HistoryRadio = HistoryRadio.ALL): GraphView = db.use { c ->
         val now = clock()
         val seed = seedSongId?.let { nodeOf(c, it) }
-        val nodes: List<String>
+        val nodes: List<Int>
         val edges: List<StoredEdge>
         if (seed != null) {
             val first = edges(c, listOf(seed), accountId, use, both = true)
-            val score = HashMap<String, Double>()
+            val score = HashMap<Int, Double>()
             for (e in first) score.merge(if (e.from == seed) e.to else e.from, weight(e, use, tuning, now), Double::plus)
             val near = score.entries.sortedByDescending { it.value }.take(VIEW_NEIGHBOURS).map { it.key }
             val second = edges(c, near.take(VIEW_SECOND_FROM), accountId, use, both = false)
-            val score2 = HashMap<String, Double>()
+            val score2 = HashMap<Int, Double>()
             for (e in second) if (e.to != seed && e.to !in near) score2.merge(e.to, weight(e, use, tuning, now), Double::plus)
             val far = score2.entries.sortedByDescending { it.value }.take(VIEW_SECOND).map { it.key }
             nodes = listOf(seed) + near + far
@@ -531,36 +547,36 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         val plays = nodePlays(c, accountId, nodes)
         val group = groupsFor(accountId, use, tuning)
         GraphView(
-            seed = seed,
-            nodes = nodes.mapNotNull { n -> songs[n]?.let { (song, sources) -> GraphNode(n, song, plays[n] ?: 0, sources.any { it.startsWith("local:") }, sources, group?.invoke(n)) } },
-            edges = edges.distinctBy { listOf(it.from, it.to, it.scope) }.map { it.toGraphEdge() },
+            seed = seed?.let { name(c, it) },
+            nodes = nodes.mapNotNull { n -> songs[n]?.let { (song, sources) -> GraphNode(name(c, n), song, plays[n] ?: 0, sources.any { it.startsWith("local:") }, sources, group?.invoke(n)) } },
+            edges = edges.distinctBy { listOf(it.from, it.to, it.scope) }.map { it.toGraphEdge(name(c, it.from), name(c, it.to)) },
             tuning = tuning,
             now = now,
         )
     }
 
     /** [accountId]'s most played songs (nodes), most first. */
-    private fun mostPlayed(c: Connection, accountId: String, limit: Int): List<String> {
+    private fun mostPlayed(c: Connection, accountId: String, limit: Int): List<Int> {
         val counts = HashMap<String, Int>()
         c.prepareStatement("SELECT song_id, COUNT(*) FROM plays WHERE account_id = ? AND skipped = ? GROUP BY song_id").use {
             it.setString(1, accountId)
             it.setBoolean(2, false)
             it.executeQuery().use { rows -> while (rows.next()) counts[rows.getString(1)] = rows.getInt(2) }
         }
-        val byNode = HashMap<String, Int>()
+        val byNode = HashMap<Int, Int>()
         val top = counts.entries.sortedByDescending { it.value }.take(limit * 3)
-        val nodes = HashMap<String, String>()
-        inList(c, "SELECT source_id, song_id FROM song_sources WHERE source_id", top.map { it.key }) { nodes[it.getString(1)] = it.getString(2) }
+        val nodes = HashMap<String, Int>()
+        inList(c, "SELECT source_id, song FROM song_sources WHERE source_id", top.map { it.key }) { nodes[it.getString(1)] = it.getInt(2) }
         for ((source, n) in top) nodes[source]?.let { byNode.merge(it, n, Int::plus) }
         return byNode.entries.sortedByDescending { it.value }.take(limit).map { it.key }
     }
 
     /** How often [accountId] heard each of [nodes] (any of its sources). */
-    private fun nodePlays(c: Connection, accountId: String, nodes: List<String>): Map<String, Int> {
-        val sources = HashMap<String, String>()
-        inList(c, "SELECT source_id, song_id FROM song_sources WHERE song_id", nodes) { sources[it.getString(1)] = it.getString(2) }
+    private fun nodePlays(c: Connection, accountId: String, nodes: List<Int>): Map<Int, Int> {
+        val sources = HashMap<String, Int>()
+        inList(c, "SELECT source_id, song FROM song_sources WHERE song", nodes) { sources[it.getString(1)] = it.getInt(2) }
         if (sources.isEmpty()) return emptyMap()
-        val out = HashMap<String, Int>()
+        val out = HashMap<Int, Int>()
         c.prepareStatement("SELECT song_id, COUNT(*) FROM plays WHERE account_id = ? AND song_id IN (${sources.keys.joinToString(", ") { "?" }}) GROUP BY song_id").use {
             it.setString(1, accountId)
             sources.keys.forEachIndexed { i, s -> it.setString(i + 2, s) }
@@ -570,11 +586,11 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** A song for each node (YouTube Music's version with a cover first), and all its versions' IDs. */
-    private fun nodeSongs(c: Connection, nodes: List<String>): Map<String, Pair<Song, List<String>>> {
-        val versions = HashMap<String, MutableList<Song>>()
-        inList(c, "SELECT song_id, data FROM song_sources WHERE song_id", nodes) { rows ->
+    private fun nodeSongs(c: Connection, nodes: List<Int>): Map<Int, Pair<Song, List<String>>> {
+        val versions = HashMap<Int, MutableList<Song>>()
+        inList(c, "SELECT song, data FROM song_sources WHERE song", nodes) { rows ->
             runCatching { ProtocolJson.decodeFromString(Song.serializer(), rows.getString(2)) }.getOrNull()
-                ?.let { versions.getOrPut(rows.getString(1)) { mutableListOf() } += it }
+                ?.let { versions.getOrPut(rows.getInt(1)) { mutableListOf() } += it }
         }
         return versions.mapValues { (_, songs) ->
             val best = songs.firstOrNull { it.id.startsWith("ytm:") && it.thumbnails.isNotEmpty() }
@@ -591,7 +607,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      * else's own ([others]: not the server's links, which hold [accountId]'s plays again) and
      * YouTube Music's radios. Old plays count as much as new ones: it's all your music.
      */
-    private class PartLinks(val nodes: List<String>, val from: IntArray, val to: IntArray, val mine: DoubleArray, val others: DoubleArray, val radios: DoubleArray) {
+    private class PartLinks(val nodes: List<Int>, val from: IntArray, val to: IntArray, val mine: DoubleArray, val others: DoubleArray, val radios: DoubleArray) {
         val total = DoubleArray(from.size) { mine[it] + others[it] + radios[it] }
     }
 
@@ -599,38 +615,38 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         val now = clock()
         val t = tuning.copy(halfLifeDays = 0.0)
         val own = setOf(PERSONAL, PERSONAL_NEAR, IMPORTED, IMPORTED_NEAR)
-        val sums = HashMap<Pair<String, String>, DoubleArray>()
+        val kinds = kinds(c)
+        val sums = HashMap<Pair<Int, Int>, DoubleArray>()
         c.prepareStatement(
-            """SELECT from_song, to_song, scope, account_id, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at, confirmed FROM song_edges
-               WHERE scope IN ('$PERSONAL', '$PERSONAL_NEAR', '$IMPORTED', '$IMPORTED_NEAR', '$YTM', '$YTM_ACCOUNT', '$RADIO_NEAR')""",
+            """SELECT from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at, confirmed FROM song_edges
+               WHERE kind IN (${kinds.numbers { it.scope != SERVER }})""",
         ).use { statement ->
             statement.executeQuery().use { rows ->
                 while (rows.next()) {
-                    val scope = rows.getString("scope")
-                    val account = rows.getString("account_id")
+                    val (scope, account) = kinds.getValue(rows.getInt("kind"))
                     val part = when {
                         scope in own -> if (account != accountId) 1 else if (use != HistoryRadio.OFF) 0 else continue
                         scope == YTM_ACCOUNT -> if (account == accountId) 2 else continue
                         else -> if (account.isEmpty() || account == accountId) 2 else continue
                     }
-                    val from = rows.getString("from_song")
-                    val to = rows.getString("to_song")
+                    val from = rows.getInt("from_song")
+                    val to = rows.getInt("to_song")
                     if (from == to) continue
                     val rank = rows.getInt("ytm_rank").takeUnless { rows.wasNull() }
                     val e = StoredEdge(
                         from, to, scope, rows.getInt("solo_plays"), rows.getInt("shared_plays"), rows.getInt("skips"), rank,
                         rows.getInt("seen"), rows.getInt("rank_sum"), rows.getLong("updated_at"), rows.getInt("confirmed") != 0,
                     )
-                    sums.getOrPut(if (from < to) from to to else to to from) { DoubleArray(3) }[part] += weight(e, use, t, now)
+                    sums.getOrPut(if (name(c, from) < name(c, to)) from to to else to to from) { DoubleArray(3) }[part] += weight(e, use, t, now)
                 }
             }
         }
         // A part that counts less than nothing (skipped more than heard) adds nothing.
         sums.values.forEach { w -> for (k in 0 until 3) if (w[k] < 0) w[k] = 0.0 }
         sums.values.removeIf { it.sum() <= 0 }
-        val nodes = sums.keys.flatMap { listOf(it.first, it.second) }.distinct().sorted()
+        val nodes = sums.keys.flatMap { listOf(it.first, it.second) }.distinct().sortedBy { name(c, it) }
         val index = nodes.withIndex().associate { it.value to it.index }
-        val list = sums.entries.sortedWith(compareBy({ it.key.first }, { it.key.second }))
+        val list = sums.entries.sortedWith(compareBy({ index.getValue(it.key.first) }, { index.getValue(it.key.second) }))
         return PartLinks(
             nodes,
             IntArray(list.size) { index.getValue(list[it].key.first) },
@@ -642,7 +658,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** Each node's group (0: the biggest), from all of [accountId]'s graph ([partLinks]): the same as the whole-graph view's. */
-    private fun findGroups(c: Connection, accountId: String?, use: HistoryRadio, tuning: GraphTuning): Map<String, Int> {
+    private fun findGroups(c: Connection, accountId: String?, use: HistoryRadio, tuning: GraphTuning): Map<Int, Int> {
         val links = partLinks(c, accountId, use, tuning)
         val group = GraphGroups.find(links.nodes.size, links.from, links.to, links.total)
         return links.nodes.withIndex().associate { it.value to group[it.index] }
@@ -687,7 +703,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         return made
     }
 
-    private class Groups(val madeFrom: MadeFrom, val of: Map<String, Int>)
+    private class Groups(val madeFrom: MadeFrom, val of: Map<Int, Int>)
     private val groups = ConcurrentHashMap<String, Groups>()
     private val groupsPending = ConcurrentHashMap.newKeySet<String>()
 
@@ -699,7 +715,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      * Kept in the database; when the graph changed since ([MadeFrom.stillFor]) they're worked
      * out again off this thread, and till then the ones from before count (or none).
      */
-    private fun groupsFor(accountId: String?, use: HistoryRadio, tuning: GraphTuning, c: Connection? = null): ((String) -> Int?)? {
+    private fun groupsFor(accountId: String?, use: HistoryRadio, tuning: GraphTuning, c: Connection? = null): ((Int) -> Int?)? {
         val account = accountId.orEmpty()
         val variant = variant(use, tuning)
         val key = "$account|$variant"
@@ -715,7 +731,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                 }
             }
         }
-        return have?.of?.let { m -> { id: String -> m[id] } }
+        return have?.of?.let { m -> { song: Int -> m[song] } }
     }
 
     /** Works out [accountId]'s groups and keeps them (also in the database). */
@@ -740,26 +756,26 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             it.setString(2, variant)
             it.executeQuery().use { rows -> if (rows.next()) MadeFrom.parse(rows.getString(1)) else null }
         } ?: return null
-        val of = HashMap<String, Int>()
-        c.prepareStatement("SELECT song_id, grp FROM graph_groups WHERE account_id = ? AND variant = ?").use {
+        val of = HashMap<Int, Int>()
+        c.prepareStatement("SELECT song, grp FROM graph_groups WHERE account_id = ? AND variant = ?").use {
             it.setString(1, account)
             it.setString(2, variant)
-            it.executeQuery().use { rows -> while (rows.next()) of[rows.getString(1)] = rows.getInt(2) }
+            it.executeQuery().use { rows -> while (rows.next()) of[rows.getInt(1)] = rows.getInt(2) }
         }
         return Groups(from, of)
     }
 
     /** Keeps [groups] as [account]'s only ones: the ones of another way of weighing go. */
-    private fun saveGroups(account: String, variant: String, from: MadeFrom, groups: Map<String, Int>) = db.transaction { t ->
+    private fun saveGroups(account: String, variant: String, from: MadeFrom, groups: Map<Int, Int>) = db.transaction { t ->
         for (table in listOf("graph_groups", "graph_groups_made")) {
             t.prepareStatement("DELETE FROM $table WHERE account_id = ?").use { it.setString(1, account); it.executeUpdate() }
         }
-        t.prepareStatement("INSERT INTO graph_groups (account_id, variant, song_id, grp) VALUES (?, ?, ?, ?)").use { insert ->
+        t.prepareStatement("INSERT INTO graph_groups (account_id, variant, song, grp) VALUES (?, ?, ?, ?)").use { insert ->
             var n = 0
             for ((song, group) in groups) {
                 insert.setString(1, account)
                 insert.setString(2, variant)
-                insert.setString(3, song)
+                insert.setInt(3, song)
                 insert.setInt(4, group)
                 insert.addBatch()
                 if (++n % 1_000 == 0) insert.executeBatch()
@@ -782,7 +798,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** [accountId]'s groups as they are now: kept ones still good, else worked out now (the phone's copy, once a day). */
-    fun groupsNow(accountId: String?, use: HistoryRadio, tuning: GraphTuning): Map<String, Int> {
+    fun groupsNow(accountId: String?, use: HistoryRadio, tuning: GraphTuning): Map<Int, Int> {
         val key = "${accountId.orEmpty()}|${variant(use, tuning)}"
         val have = groups[key] ?: db.use { loadGroups(it, accountId.orEmpty(), variant(use, tuning)) }
         if (have != null && have.madeFrom.stillFor(madeFrom())) return have.of.also { groups[key] = have }
@@ -801,7 +817,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     private val mapLock = Any()
 
     /** Where each account's songs were on its last map (by node): a new map starts from there, so it doesn't jump around. */
-    private val places = ConcurrentHashMap<String, Map<String, Pair<Double, Double>>>()
+    private val places = ConcurrentHashMap<String, Map<Int, Pair<Double, Double>>>()
 
     /**
      * The whole graph as [accountId] sees it ([partLinks]), laid out and in groups ([GraphLayout],
@@ -894,7 +910,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             val song = songs[node]?.first
             val (count, first) = plays[node] ?: (0 to null)
             GraphMapNode(
-                song?.id ?: node, song?.title.orEmpty(), song?.artists?.joinToString(", ") { it.name }.orEmpty(),
+                song?.id ?: node.toString(), song?.title.orEmpty(), song?.artists?.joinToString(", ") { it.name }.orEmpty(),
                 count, first, (x[i] * 10).roundToLong() / 10.0, (y[i] * 10).roundToLong() / 10.0, group[i], coarse[i],
             )
         }
@@ -912,10 +928,10 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** How often [accountId] played each of [nodes] (not skipped, any version), and when first. */
-    private fun firstPlays(c: Connection, accountId: String, nodes: List<String>): Map<String, Pair<Int, Long>> {
-        val nodeOfSource = HashMap<String, String>()
-        inList(c, "SELECT source_id, song_id FROM song_sources WHERE song_id", nodes) { nodeOfSource[it.getString(1)] = it.getString(2) }
-        val out = HashMap<String, Pair<Int, Long>>()
+    private fun firstPlays(c: Connection, accountId: String, nodes: List<Int>): Map<Int, Pair<Int, Long>> {
+        val nodeOfSource = HashMap<String, Int>()
+        inList(c, "SELECT source_id, song FROM song_sources WHERE song", nodes) { nodeOfSource[it.getString(1)] = it.getInt(2) }
+        val out = HashMap<Int, Pair<Int, Long>>()
         c.prepareStatement("SELECT song_id, COUNT(*), MIN(played_at) FROM plays WHERE account_id = ? AND skipped = ? GROUP BY song_id").use {
             it.setString(1, accountId)
             it.setBoolean(2, false)
@@ -930,13 +946,13 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** A version of a song as it's kept, for [eachSource]. */
-    internal class Source(val id: String, val node: String, val key: String, val durationMs: Long, val song: Song, val updatedAt: Long)
+    internal class Source(val id: String, val node: Int, val key: String, val durationMs: Long, val song: Song, val updatedAt: Long)
 
     /** Every version of every song (tools/graph-bench compares what the graph holds before and after a change). */
     internal fun eachSource(row: (Source) -> Unit) = db.use { c ->
         c.createStatement().use { s ->
-            s.executeQuery("SELECT source_id, song_id, match_key, duration_ms, data, updated_at FROM song_sources JOIN songs ON songs.id = song_id").use { rows ->
-                while (rows.next()) row(Source(rows.getString(1), rows.getString(2), rows.getString(3), rows.getLong(4), ProtocolJson.decodeFromString(Song.serializer(), rows.getString(5)), rows.getLong(6)))
+            s.executeQuery("SELECT source_id, song, match_key, duration_ms, data, updated_at FROM song_sources JOIN songs ON n = song").use { rows ->
+                while (rows.next()) row(Source(rows.getString(1), rows.getInt(2), rows.getString(3), rows.getLong(4), ProtocolJson.decodeFromString(Song.serializer(), rows.getString(5)), rows.getLong(6)))
             }
         }
     }
@@ -955,7 +971,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
 
     // --- nodes and edges ------------------------------------------------------------------
 
-    private data class Edge(val from: String, val to: String, val scope: String, val account: String)
+    private data class Edge(val from: Int, val to: Int, val scope: String, val account: String)
 
     /** "Soon after" links: how often alone and in a party, the distances added up. */
     private data class NearCounts(val solo: Int, val shared: Int, val distance: Int, val lastAt: Long) {
@@ -971,10 +987,54 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     private data class StoredEdge(
-        val from: String, val to: String, val scope: String, val solo: Int, val shared: Int, val skips: Int,
+        val from: Int, val to: Int, val scope: String, val solo: Int, val shared: Int, val skips: Int,
         val ytmRank: Int?, val seen: Int, val rankSum: Int, val updatedAt: Long, val confirmed: Boolean,
     ) {
-        fun toGraphEdge() = GraphEdge(from, to, kindOf(scope), solo, shared, skips, seen, ytmRank, rankSum, updatedAt, confirmed)
+        /** With the songs' IDs (how much it counts doesn't need them). */
+        fun toGraphEdge(from: String = "", to: String = "") = GraphEdge(from, to, kindOf(scope), solo, shared, skips, seen, ytmRank, rankSum, updatedAt, confirmed)
+    }
+
+    /** A kind of link in `song_edge_kinds`: which, and whose ('' everyone's). */
+    private data class Kind(val scope: String, val account: String)
+
+    /** The kinds of links by their number: a few per account. */
+    private fun kinds(c: Connection): Map<Int, Kind> = c.createStatement().use { s ->
+        s.executeQuery("SELECT n, scope, account_id FROM song_edge_kinds ORDER BY n").use { rows -> buildMap { while (rows.next()) put(rows.getInt(1), Kind(rows.getString(2), rows.getString(3))) } }
+    }
+
+    /** The numbers of the kinds [which] wants, for `kind IN (…)`; none: 0, which is no kind (with NULL, `NOT IN` would never be true). */
+    private fun Map<Int, Kind>.numbers(which: (Kind) -> Boolean) = filterValues(which).keys.joinToString(", ").ifEmpty { "0" }
+
+    /** The kinds' numbers while something is learned: read again each time (an account may be gone since). */
+    private val kindNumbers = HashMap<Kind, Int>()
+
+    /** The number of [edge]'s kind; a new kind is added. */
+    private fun kindNumber(c: Connection, edge: Edge): Int {
+        if (kindNumbers.isEmpty()) kinds(c).forEach { (n, kind) -> kindNumbers[kind] = n }
+        return kindNumbers.getOrPut(Kind(edge.scope, edge.account)) {
+            ((kindNumbers.values.maxOrNull() ?: 0) + 1).also { n ->
+                c.prepareStatement("INSERT INTO song_edge_kinds (n, scope, account_id) VALUES (?, ?, ?)").use {
+                    it.setInt(1, n)
+                    it.setString(2, edge.scope)
+                    it.setString(3, edge.account)
+                    it.executeUpdate()
+                }
+            }
+        }
+    }
+
+    /** The songs' IDs by number: they stay the same, so they're read once (and again for new songs). */
+    @Volatile private var names = arrayOfNulls<String>(0)
+
+    /** The ID of [song]: what the graph view and the walk ([GraphRank]) call it. */
+    private fun name(c: Connection, song: Int): String {
+        names.getOrNull(song)?.let { return it }
+        val all = ArrayList<Pair<Int, String>>()
+        c.createStatement().use { s -> s.executeQuery("SELECT n, id FROM songs").use { rows -> while (rows.next()) all += rows.getInt(1) to rows.getString(2) } }
+        val read = arrayOfNulls<String>((all.maxOfOrNull { it.first } ?: 0) + 1)
+        for ((n, id) in all) read[n] = id
+        names = read
+        return read.getOrNull(song) ?: error("The graph has no song $song")
     }
 
     /** What [e] counts, the way [tuning] says. Kept the same as the graph view's (frontend/src/lib/graph.ts). */
@@ -1021,17 +1081,17 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         imported = getString("import_id").isNotEmpty(),
     )
 
-    private fun nodeOf(c: Connection, sourceId: String): String? =
-        c.prepareStatement("SELECT song_id FROM song_sources WHERE source_id = ?").use {
+    private fun nodeOf(c: Connection, sourceId: String): Int? =
+        c.prepareStatement("SELECT song FROM song_sources WHERE source_id = ?").use {
             it.setString(1, sourceId.take(256))
-            it.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
+            it.executeQuery().use { rows -> if (rows.next()) rows.getInt(1) else null }
         }
 
     /**
      * The node of [song]: the one it's a source of, or the same song from another source
      * ([SongMatch]), or a new one. [update]: keep the song's latest title, art, … for this source.
      */
-    private fun node(c: Connection, song: Song, update: Boolean = true): String {
+    private fun node(c: Connection, song: Song, update: Boolean = true): Int {
         val sourceId = song.id.take(256)
         val data = ProtocolJson.encodeToString(Song.serializer(), song)
         nodeOf(c, sourceId)?.let { id ->
@@ -1046,25 +1106,26 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
             return id
         }
         val key = SongMatch.key(song).take(600)
-        val same = c.prepareStatement("SELECT id, duration_ms FROM songs WHERE match_key = ?").use {
+        val same = c.prepareStatement("SELECT n, duration_ms FROM songs WHERE match_key = ? ORDER BY n").use {
             it.setString(1, key)
             it.executeQuery().use { rows ->
-                var found: String? = null
-                while (found == null && rows.next()) if (SongMatch.sameLength(rows.getLong(2), song.durationMs)) found = rows.getString(1)
+                var found: Int? = null
+                while (found == null && rows.next()) if (SongMatch.sameLength(rows.getLong(2), song.durationMs)) found = rows.getInt(1)
                 found
             }
         }
-        val id = same ?: Ids.random(12).also { id ->
-            c.prepareStatement("INSERT INTO songs (id, match_key, duration_ms) VALUES (?, ?, ?)").use {
-                it.setString(1, id)
-                it.setString(2, key)
-                it.setLong(3, song.durationMs)
+        val id = same ?: c.createStatement().use { s -> s.executeQuery("SELECT COALESCE(MAX(n), 0) + 1 FROM songs").use { it.next(); it.getInt(1) } }.also { n ->
+            c.prepareStatement("INSERT INTO songs (n, id, match_key, duration_ms) VALUES (?, ?, ?, ?)").use {
+                it.setInt(1, n)
+                it.setString(2, Ids.random(12))
+                it.setString(3, key)
+                it.setLong(4, song.durationMs)
                 it.executeUpdate()
             }
         }
-        c.prepareStatement("INSERT INTO song_sources (source_id, song_id, data, updated_at) VALUES (?, ?, ?, ?)").use {
+        c.prepareStatement("INSERT INTO song_sources (source_id, song, data, updated_at) VALUES (?, ?, ?, ?)").use {
             it.setString(1, sourceId)
-            it.setString(2, id)
+            it.setInt(2, id)
             it.setString(3, data)
             it.setLong(4, clock())
             it.executeUpdate()
@@ -1074,22 +1135,21 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
 
     private fun addEdge(c: Connection, edge: Edge, counts: Counts, at: Long) {
         c.prepareStatement(
-            """INSERT INTO song_edges (from_song, to_song, scope, account_id, solo_plays, shared_plays, skips, ytm_rank, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
-               ON CONFLICT (from_song, to_song, scope, account_id) DO UPDATE SET
+            """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+               ON CONFLICT (from_song, to_song, kind) DO UPDATE SET
                  solo_plays = song_edges.solo_plays + excluded.solo_plays,
                  shared_plays = song_edges.shared_plays + excluded.shared_plays,
                  skips = song_edges.skips + excluded.skips,
                  updated_at = CASE WHEN excluded.updated_at > song_edges.updated_at THEN excluded.updated_at ELSE song_edges.updated_at END""",
         ).use {
-            it.setString(1, edge.from)
-            it.setString(2, edge.to)
-            it.setString(3, edge.scope)
-            it.setString(4, edge.account)
-            it.setInt(5, counts.solo)
-            it.setInt(6, counts.shared)
-            it.setInt(7, counts.skips)
-            it.setLong(8, at)
+            it.setInt(1, edge.from)
+            it.setInt(2, edge.to)
+            it.setInt(3, kindNumber(c, edge))
+            it.setInt(4, counts.solo)
+            it.setInt(5, counts.shared)
+            it.setInt(6, counts.skips)
+            it.setLong(7, at)
             it.executeUpdate()
         }
     }
@@ -1097,24 +1157,23 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     /** A "soon after" edge: [counts] more (seen: how often in all; rank_sum: the distances). */
     private fun addNearEdge(c: Connection, edge: Edge, counts: NearCounts) {
         c.prepareStatement(
-            """INSERT INTO song_edges (from_song, to_song, scope, account_id, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?)
-               ON CONFLICT (from_song, to_song, scope, account_id) DO UPDATE SET
+            """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at)
+               VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?)
+               ON CONFLICT (from_song, to_song, kind) DO UPDATE SET
                  solo_plays = song_edges.solo_plays + excluded.solo_plays,
                  shared_plays = song_edges.shared_plays + excluded.shared_plays,
                  seen = song_edges.seen + excluded.seen,
                  rank_sum = song_edges.rank_sum + excluded.rank_sum,
                  updated_at = CASE WHEN excluded.updated_at > song_edges.updated_at THEN excluded.updated_at ELSE song_edges.updated_at END""",
         ).use {
-            it.setString(1, edge.from)
-            it.setString(2, edge.to)
-            it.setString(3, edge.scope)
-            it.setString(4, edge.account)
-            it.setInt(5, counts.solo)
-            it.setInt(6, counts.shared)
-            it.setInt(7, counts.solo + counts.shared)
-            it.setInt(8, counts.distance)
-            it.setLong(9, counts.lastAt)
+            it.setInt(1, edge.from)
+            it.setInt(2, edge.to)
+            it.setInt(3, kindNumber(c, edge))
+            it.setInt(4, counts.solo)
+            it.setInt(5, counts.shared)
+            it.setInt(6, counts.solo + counts.shared)
+            it.setInt(7, counts.distance)
+            it.setLong(8, counts.lastAt)
             it.executeUpdate()
         }
     }
@@ -1122,22 +1181,21 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     /** A YouTube Music edge seen [seen] more times, at best place [best], places adding up to [rankSum]. */
     private fun addYtmEdge(c: Connection, edge: Edge, seen: Int, best: Int, rankSum: Int, at: Long) {
         c.prepareStatement(
-            """INSERT INTO song_edges (from_song, to_song, scope, account_id, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at)
-               VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?)
-               ON CONFLICT (from_song, to_song, scope, account_id) DO UPDATE SET
+            """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at)
+               VALUES (?, ?, ?, 0, 0, 0, ?, ?, ?, ?)
+               ON CONFLICT (from_song, to_song, kind) DO UPDATE SET
                  ytm_rank = CASE WHEN song_edges.ytm_rank IS NULL OR excluded.ytm_rank < song_edges.ytm_rank THEN excluded.ytm_rank ELSE song_edges.ytm_rank END,
                  seen = song_edges.seen + excluded.seen,
                  rank_sum = song_edges.rank_sum + excluded.rank_sum,
                  updated_at = CASE WHEN excluded.updated_at > song_edges.updated_at THEN excluded.updated_at ELSE song_edges.updated_at END""",
         ).use {
-            it.setString(1, edge.from)
-            it.setString(2, edge.to)
-            it.setString(3, edge.scope)
-            it.setString(4, edge.account)
-            it.setInt(5, best)
-            it.setInt(6, seen)
-            it.setInt(7, rankSum)
-            it.setLong(8, at)
+            it.setInt(1, edge.from)
+            it.setInt(2, edge.to)
+            it.setInt(3, kindNumber(c, edge))
+            it.setInt(4, best)
+            it.setInt(5, seen)
+            it.setInt(6, rankSum)
+            it.setLong(7, at)
             it.executeUpdate()
         }
     }
@@ -1146,17 +1204,21 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
      * Edges from [nodes] (and, with [both], to them): the server's and YouTube Music's, and
      * [account]'s own (their listening as far as [use] allows, and their account's radios).
      */
-    private fun edges(c: Connection, nodes: List<String>?, account: String?, use: HistoryRadio, both: Boolean): List<StoredEdge> {
+    private fun edges(c: Connection, nodes: List<Int>?, account: String?, use: HistoryRadio, both: Boolean): List<StoredEdge> {
         // Null: all of them (the phone's copy).
         if (nodes != null && nodes.isEmpty()) return emptyList()
-        val list = nodes.orEmpty().joinToString(", ") { "?" }
-        val own = buildList {
-            if (use != HistoryRadio.OFF) addAll(listOf(PERSONAL, PERSONAL_NEAR, IMPORTED_NEAR))
-            add(YTM_ACCOUNT)
-            add(RADIO_NEAR)
+        val list = nodes.orEmpty().joinToString(", ")
+        val kinds = kinds(c)
+        val wanted = kinds.numbers { (scope, whose) ->
+            when (scope) {
+                // Every account's imported links: they're everyone's too (and the account's own, when it may).
+                IMPORTED -> true
+                PERSONAL, PERSONAL_NEAR, IMPORTED_NEAR -> whose == account && use != HistoryRadio.OFF
+                else -> whose.isEmpty() || whose == account
+            }
         }
         val sql = buildString {
-            append("SELECT from_song, to_song, scope, account_id, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at, confirmed FROM song_edges WHERE ")
+            append("SELECT from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at, confirmed FROM song_edges WHERE ")
             append(
                 when {
                     nodes == null -> "1 = 1"
@@ -1164,25 +1226,17 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                     else -> "from_song IN ($list)"
                 },
             )
-            // Every account's imported links: they're everyone's too (and the account's own, when it may).
-            append(" AND ((scope IN ('$SERVER', '$YTM', '$RADIO_NEAR') AND account_id = '') OR scope = '$IMPORTED'")
-            if (account != null) append(" OR (scope IN (${own.joinToString(", ") { "'$it'" }}) AND account_id = ?)")
-            append(")")
+            append(" AND kind IN ($wanted)")
         }
         val out = ArrayList<StoredEdge>()
-        // Each song's ID is in many links: one string for all of them, not one per link.
-        val strings = HashMap<String, String>()
-        fun one(s: String) = strings.getOrPut(s) { s }
-        val everyoneImported = HashMap<Pair<String, String>, StoredEdge>()
+        val everyoneImported = HashMap<Pair<Int, Int>, StoredEdge>()
         c.prepareStatement(sql).use { statement ->
-            var i = 1
-            if (nodes != null) repeat(if (both) 2 else 1) { nodes.forEach { node -> statement.setString(i++, node) } }
-            if (account != null) statement.setString(i, account)
             statement.executeQuery().use { rows ->
                 while (rows.next()) {
                     val rank = rows.getInt("ytm_rank").takeUnless { rows.wasNull() }
+                    val (scope, whose) = kinds.getValue(rows.getInt("kind"))
                     val e = StoredEdge(
-                        one(rows.getString("from_song")), one(rows.getString("to_song")), one(rows.getString("scope")),
+                        rows.getInt("from_song"), rows.getInt("to_song"), scope,
                         rows.getInt("solo_plays"), rows.getInt("shared_plays"), rows.getInt("skips"), rank,
                         rows.getInt("seen"), rows.getInt("rank_sum"), rows.getLong("updated_at"), rows.getInt("confirmed") != 0,
                     )
@@ -1190,7 +1244,7 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                         out += e
                         continue
                     }
-                    if (account != null && use != HistoryRadio.OFF && rows.getString("account_id") == account) out += e
+                    if (account != null && use != HistoryRadio.OFF && whose == account) out += e
                     everyoneImported.merge(e.from to e.to, e.copy(scope = SERVER_IMPORTED)) { a, b ->
                         a.copy(solo = a.solo + b.solo, skips = a.skips + b.skips, updatedAt = max(a.updatedAt, b.updatedAt), confirmed = a.confirmed || b.confirmed)
                     }
@@ -1201,12 +1255,12 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** A song for each of [nodes], in order: from the [prefer]red source (`ytm`, `local`, …) when there is one, else YouTube Music's. */
-    private fun songs(c: Connection, nodes: List<String>, prefer: String): List<Song> {
+    private fun songs(c: Connection, nodes: List<Int>, prefer: String): List<Song> {
         if (nodes.isEmpty()) return emptyList()
-        val sources = HashMap<String, MutableList<Song>>()
-        inList(c, "SELECT song_id, data FROM song_sources WHERE song_id", nodes) { rows ->
+        val sources = HashMap<Int, MutableList<Song>>()
+        inList(c, "SELECT song, data FROM song_sources WHERE song", nodes) { rows ->
             runCatching { ProtocolJson.decodeFromString(Song.serializer(), rows.getString("data")) }.getOrNull()
-                ?.let { sources.getOrPut(rows.getString("song_id")) { mutableListOf() } += it }
+                ?.let { sources.getOrPut(rows.getInt("song")) { mutableListOf() } += it }
         }
         return nodes.mapNotNull { node ->
             val versions = sources[node] ?: return@mapNotNull null
@@ -1215,11 +1269,11 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     /** Runs "[select] IN (…)" for [values], a few hundred at a time, calling [row] for each row. */
-    private fun inList(c: Connection, select: String, values: List<String>, row: (java.sql.ResultSet) -> Unit) {
+    private fun inList(c: Connection, select: String, values: List<Any>, row: (java.sql.ResultSet) -> Unit) {
         for (chunk in values.distinct().chunked(500)) {
             if (chunk.isEmpty()) continue
             c.prepareStatement("$select IN (${chunk.joinToString(", ") { "?" }})").use {
-                chunk.forEachIndexed { i, v -> it.setString(i + 1, v) }
+                chunk.forEachIndexed { i, v -> it.setObject(i + 1, v) }
                 it.executeQuery().use { rows -> while (rows.next()) row(rows) }
             }
         }

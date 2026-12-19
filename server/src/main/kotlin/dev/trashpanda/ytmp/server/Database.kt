@@ -313,10 +313,70 @@ class Database private constructor(private val url: String, private val user: St
             listOf(
                 "CREATE TABLE share_home_hidden (account_id VARCHAR(32) NOT NULL, kind VARCHAR(8) NOT NULL, target_id VARCHAR(32) NOT NULL, PRIMARY KEY (account_id, kind, target_id))",
             ),
+            // 16: the song graph in less space, the same data: links point to songs by number (songs.n), and
+            // say what kind they are and whose by a number too (song_edge_kinds)
+            listOf(
+                "CREATE TABLE songs_new (n INTEGER PRIMARY KEY, id VARCHAR(32) NOT NULL, match_key VARCHAR(600) NOT NULL, duration_ms BIGINT NOT NULL)",
+                "${SQLITE_ONLY}INSERT INTO songs_new (n, id, match_key, duration_ms) SELECT ROW_NUMBER() OVER (ORDER BY rowid), id, match_key, duration_ms FROM songs",
+                "${POSTGRES_ONLY}INSERT INTO songs_new (n, id, match_key, duration_ms) SELECT ROW_NUMBER() OVER (ORDER BY id), id, match_key, duration_ms FROM songs",
+                // Only to look the numbers up here.
+                "CREATE UNIQUE INDEX songs_new_id ON songs_new (id)",
+                "CREATE TABLE song_edge_kinds (n INTEGER PRIMARY KEY, scope VARCHAR(16) NOT NULL, account_id VARCHAR(32) NOT NULL)",
+                "INSERT INTO song_edge_kinds (n, scope, account_id) SELECT ROW_NUMBER() OVER (ORDER BY scope, account_id), scope, account_id FROM (SELECT DISTINCT scope, account_id FROM song_edges) k",
+                """${SQLITE_ONLY}CREATE TABLE song_edges_new (
+                    from_song INTEGER NOT NULL,
+                    to_song INTEGER NOT NULL,
+                    kind INTEGER NOT NULL,
+                    solo_plays INTEGER NOT NULL,
+                    shared_plays INTEGER NOT NULL,
+                    skips INTEGER NOT NULL,
+                    ytm_rank INTEGER,
+                    updated_at BIGINT NOT NULL,
+                    seen INTEGER NOT NULL DEFAULT 0,
+                    rank_sum INTEGER NOT NULL DEFAULT 0,
+                    confirmed INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (from_song, to_song, kind)
+                ) WITHOUT ROWID""",
+                """${POSTGRES_ONLY}CREATE TABLE song_edges_new (
+                    from_song INTEGER NOT NULL,
+                    to_song INTEGER NOT NULL,
+                    kind INTEGER NOT NULL,
+                    solo_plays INTEGER NOT NULL,
+                    shared_plays INTEGER NOT NULL,
+                    skips INTEGER NOT NULL,
+                    ytm_rank INTEGER,
+                    updated_at BIGINT NOT NULL,
+                    seen INTEGER NOT NULL DEFAULT 0,
+                    rank_sum INTEGER NOT NULL DEFAULT 0,
+                    confirmed INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (from_song, to_song, kind)
+                )""",
+                """INSERT INTO song_edges_new (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum, confirmed)
+                    SELECT a.n, b.n, k.n, solo_plays, shared_plays, skips, ytm_rank, updated_at, seen, rank_sum, confirmed FROM song_edges e
+                    JOIN songs_new a ON a.id = e.from_song JOIN songs_new b ON b.id = e.to_song
+                    JOIN song_edge_kinds k ON k.scope = e.scope AND k.account_id = e.account_id ORDER BY 1, 2, 3""",
+                "DROP TABLE song_edges",
+                "ALTER TABLE song_edges_new RENAME TO song_edges",
+                "CREATE INDEX song_edges_to ON song_edges (to_song, kind)",
+                "CREATE TABLE song_sources_new (source_id VARCHAR(256) PRIMARY KEY, song INTEGER NOT NULL, data TEXT NOT NULL, updated_at BIGINT NOT NULL)",
+                "${SQLITE_ONLY}INSERT INTO song_sources_new (source_id, song, data, updated_at) SELECT source_id, s.n, data, updated_at FROM song_sources o JOIN songs_new s ON s.id = o.song_id ORDER BY o.rowid",
+                "${POSTGRES_ONLY}INSERT INTO song_sources_new (source_id, song, data, updated_at) SELECT source_id, s.n, data, updated_at FROM song_sources o JOIN songs_new s ON s.id = o.song_id",
+                "DROP TABLE song_sources",
+                "ALTER TABLE song_sources_new RENAME TO song_sources",
+                "CREATE INDEX song_sources_song ON song_sources (song)",
+                "CREATE TABLE graph_groups_new (account_id VARCHAR(32) NOT NULL, variant VARCHAR(64) NOT NULL, song INTEGER NOT NULL, grp INTEGER NOT NULL, PRIMARY KEY (account_id, variant, song))",
+                "INSERT INTO graph_groups_new (account_id, variant, song, grp) SELECT account_id, variant, s.n, grp FROM graph_groups g JOIN songs_new s ON s.id = g.song_id",
+                "DROP TABLE graph_groups",
+                "ALTER TABLE graph_groups_new RENAME TO graph_groups",
+                "DROP INDEX songs_new_id",
+                "DROP TABLE songs",
+                "ALTER TABLE songs_new RENAME TO songs",
+                "CREATE INDEX songs_match_key ON songs (match_key)",
+            ),
         )
 
-        /** Migration 11 freed a lot of space: compact the file once after it. */
-        private const val COMPACTED_AT = 11
+        /** Migrations 11 and 16 freed a lot of space: compact the file once after them. */
+        private const val COMPACTED_AT = 16
         private const val SQLITE_ONLY = "sqlite:"
         private const val POSTGRES_ONLY = "postgres:"
 

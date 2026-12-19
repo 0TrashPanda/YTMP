@@ -113,7 +113,7 @@ private class Bench(file: File) : AutoCloseable {
     /** Everything the graph holds, with songs named by their first version (node IDs may change). */
     fun dump(name: String, groups: Boolean = true) {
         val sources = Lines()
-        val versions = HashMap<String, MutableList<SongGraph.Source>>()
+        val versions = HashMap<Any, MutableList<SongGraph.Source>>()
         graph.eachSource { versions.getOrPut(it.node) { mutableListOf() } += it }
         for (list in versions.values) {
             val first = list.minOf { it.id }
