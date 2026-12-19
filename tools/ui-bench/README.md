@@ -50,6 +50,18 @@ The bench can't see whether something looks good. `judge.mjs` puts an old and a 
 each other as A and B, in an order the judges don't know. `YTMP_CSS=file.css` puts a style sheet
 over the app, to check that the judges see when something is deliberately broken.
 
+Checked on 19 December 2026: the same pictures twice gave "no clear difference" three times out of
+three, and five deliberately broken versions all lost (one judge each).
+
+## Noise
+
+Five runs of the unchanged app: steps, reach and problems were the same every time. First response
+67-75 ms, slowest 231-320 ms, done 4535-4931 ms, dropped frames 12-20 (player) and 9-21 (Up next).
+A difference inside those is no difference. Pictures differ by at most 60 pixels, at the edges of covers.
+
+Known fault: with the queue beside Home, `moveSong` can take a row with the same name on Home for the
+one in the queue, and `queue-edit` then fails though the app is fine.
+
 ## Changing it
 
 Never change the bench in the same commit as the app: the numbers from before and after wouldn't
