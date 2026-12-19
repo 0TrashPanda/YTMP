@@ -207,7 +207,7 @@
 		enterkeyhint="search"
 		autocomplete="off"
 		spellcheck="false"
-		placeholder={prompt}
+		placeholder={library || wide.current ? prompt : 'Songs, artists, podcasts'}
 		aria-label={prompt}
 		role="combobox"
 		aria-expanded={active && rows.length > 0}
