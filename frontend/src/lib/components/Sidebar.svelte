@@ -5,11 +5,13 @@
 	import { libraryChanges } from '../libraryChanges.svelte';
 	import { getLibrary } from '../api';
 	import { fuzzyFind } from '../format';
+	import { thumbUrl } from '../images.svelte';
 	import type { SearchItemPlaylist } from '../protocol.gen';
 	import { local } from '../local.svelte';
 	import { youtube } from '../youtube.svelte';
 	import { listening } from '../listening.svelte';
 	import Icon from './Icon.svelte';
+	import Picture from './Picture.svelte';
 
 	let {
 		section,
@@ -87,9 +89,15 @@
 		</label>
 		<div class="hidden min-h-0 flex-1 flex-col overflow-y-auto p-2 lg:flex">
 			{#each shown as playlist (playlist.id)}
-				<button class="rounded-lg px-4 py-2 text-left hover:bg-raised" onclick={() => onPlaylist(playlist)}>
-					<span class="block truncate text-sm font-medium">{playlist.title}</span>
-					{#if playlist.author}<span class="block truncate text-xs text-muted">{playlist.author}</span>{/if}
+				{@const art = thumbUrl(playlist.thumbnails, 96)}
+				<button class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-raised" onclick={() => onPlaylist(playlist)}>
+					<span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded bg-raised text-muted">
+						{#if art}<Picture src={art} class="h-full w-full object-cover" />{:else}<Icon name="note" size={20} />{/if}
+					</span>
+					<span class="min-w-0 flex-1">
+						<span class="block truncate text-sm font-medium">{playlist.title}</span>
+						{#if playlist.author}<span class="block truncate text-xs text-muted">{playlist.author}</span>{/if}
+					</span>
 				</button>
 			{:else}
 				<p class="px-4 py-2 text-sm text-muted">No playlist matches “{query.trim()}”.</p>
