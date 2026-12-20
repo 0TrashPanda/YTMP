@@ -74,8 +74,10 @@ def main() -> None:
     system = {"Linux": "linux", "Windows": "windows"}.get(platform.system())
     if system is None or platform.machine().lower() not in ("x86_64", "amd64"):
         sys.exit(f"Only x86-64 Linux and Windows: {platform.system()} {platform.machine()}")
-    shutil.rmtree(OUT, ignore_errors=True)
-    OUT.mkdir(parents=True)
+    # Only its own folders: bundle_host.py can be filling the others at the same time.
+    for part in ("python", "deno"):
+        shutil.rmtree(OUT / part, ignore_errors=True)
+    OUT.mkdir(parents=True, exist_ok=True)
 
     target, sha = PYTHON[system]
     name = f"cpython-{PYTHON_VERSION}+{PYTHON_RELEASE}-{target}-install_only_stripped.tar.gz"

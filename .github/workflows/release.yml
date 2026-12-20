@@ -184,10 +184,6 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: YouTube Music module
-        run: python desktop/scripts/bundle_module.py
-
-      # This computer's host (desktop/host) and a Java runtime made for it with jlink.
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -196,17 +192,60 @@ jobs:
       # Saved on main only, like the APK's.
       - uses: gradle/actions/setup-gradle@v5
 
-      # The web app, bundled for the host's own page (playing offline).
-      - name: Web app
-        working-directory: frontend
+      # What this version changes in tauri.conf.json, the same for compiling and for the installer.
+      - name: Settings
+        working-directory: desktop
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
-          pnpm install --frozen-lockfile
-          pnpm build
+          config="{\"version\":\"$VERSION\"}"
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -f updater.pub ]; then
+            key="$(cat updater.pub)"
+            echo "YTMP_UPDATER_PUBKEY=$key" >> "$GITHUB_ENV"
+            # The bundler signs the update files and wants the public key in the config too.
+            config="{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$key\"}}}"
+          else
+            echo "::warning::No updater key: this build won't update itself"
+          fi
+          echo "$config" > release.conf.json
 
-      - name: This computer's host
-        run: python desktop/scripts/bundle_host.py
+      # The app is compiled while the files it bundles are made: compiling mostly uses one core.
+      # It doesn't need them yet (`"resources":[]`), only the next step puts them in.
+      - name: App, and the files it bundles
+        run: |
+          compile() {
+            set -e
+            cd desktop
+            pnpm install --frozen-lockfile
+            pnpm tauri build --no-bundle --config release.conf.json --config '{"bundle":{"resources":[]}}'
+          }
+          # The YouTube Music module: Python and Deno.
+          module() { python desktop/scripts/bundle_module.py; }
+          # The web app, for the host's own page (playing offline).
+          web() { set -e; cd frontend; pnpm install --frozen-lockfile; pnpm build; }
+          # This computer's host (desktop/host); bundle_host.py below finds it built.
+          gradle() { ./gradlew :desktop-host:installDist -q; }
 
-      - name: App
+          # Each with its own log, shown when it's done. Not `compile || ...`: that would turn
+          # off its `set -e`.
+          declare -A running
+          start() { "$1" > "$RUNNER_TEMP/$1.log" 2>&1 & running[$1]=$!; }
+          finish() {
+            local result=0
+            wait "${running[$1]}" || result=$?
+            echo "::group::$1"; cat "$RUNNER_TEMP/$1.log"; echo "::endgroup::"
+            [ $result = 0 ] || { echo "::error::$1 failed"; exit 1; }
+          }
+          start compile; start module; start web; start gradle
+          finish web
+          finish gradle
+          # A Java runtime made for the host with jlink, and all of it in the app's resources.
+          python desktop/scripts/bundle_host.py
+          finish module
+          finish compile
+
+      - name: Installer
         working-directory: desktop
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -214,23 +253,19 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          pnpm install --frozen-lockfile
-          config="{\"version\":\"$VERSION\"}"
-          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -f updater.pub ]; then
-            export YTMP_UPDATER_PUBKEY="$(cat updater.pub)"
-            # The bundler signs the update files and wants the public key in the config too.
-            config="{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$YTMP_UPDATER_PUBKEY\"}}}"
-          else
-            echo "::warning::No updater key: this build won't update itself"
-          fi
           if [ "$BUNDLE" = appimage ]; then
             # linuxdeploy looks for every library the files in the AppImage need: the Java
             # runtime's own (libjava.so needs libjvm.so, in lib/server) are only found like this.
             java="$PWD/src-tauri/resources/java/lib"
             export LD_LIBRARY_PATH="$java/server:$java${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            # The libraries' licences all at once, instead of linuxdeploy's one by one.
+            export DISABLE_COPYRIGHT_FILES_DEPLOYMENT=1
+            scripts/appimage_licences.sh > licences.conf.json
+          else
+            echo '{}' > licences.conf.json
           fi
           # --verbose: linuxdeploy's output, when an AppImage fails.
-          pnpm tauri build --verbose --bundles "$BUNDLE" --config "$config"
+          pnpm tauri bundle --verbose --bundles "$BUNDLE" --config release.conf.json --config licences.conf.json
           mkdir -p ../out
           if [ "$BUNDLE" = appimage ]; then
             file="ytmp-$VERSION-linux-x86_64.AppImage"
@@ -247,6 +282,8 @@ jobs:
         with:
           name: desktop-${{ matrix.platform }}
           path: out/
+          # Compressed already.
+          compression-level: 0
 
   publish:
     # The desktop apps into the release the APK's job made (each one that built), and
@@ -269,7 +306,8 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           mkdir -p out
-          find out -type f ! -name '*.sig' -exec gh release upload "$GITHUB_REF_NAME" {} --clobber --repo "$REPO" \;
+          # All in one go: gh uploads them at the same time.
+          find out -type f ! -name '*.sig' -exec gh release upload "$GITHUB_REF_NAME" --clobber --repo "$REPO" {} +
 
       - name: latest.json
         env:
