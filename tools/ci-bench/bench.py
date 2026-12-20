@@ -18,8 +18,8 @@ import shutil
 import statistics
 import subprocess
 import sys
-import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,6 +46,7 @@ def env() -> dict[str, str]:
     e["PATH"] = os.pathsep.join([str(Path.home() / ".cargo" / "bin"), MINGW, e["PATH"]])
     e["RUSTFLAGS"] = "-C link-args=-Wl,--stack,16777216"
     e["CARGO_INCREMENTAL"] = "0"
+    e["CARGO_BUILD_JOBS"] = "4"  # Cargo counts the whole PC's CPUs
     e["JAVA_HOME"] = JDK
     # Its own Gradle home: its own daemon, so stopping it leaves other sessions' alone.
     e["GRADLE_USER_HOME"] = str(WORK / "gradle-home")
@@ -58,7 +59,7 @@ def run(cmd: list[str], log: str, **kw) -> float:
     with open(WORK / "logs" / log, "w", encoding="utf8") as out:
         code = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, env=kw.pop("env", env()), **kw).returncode
     if code:
-        sys.exit(f"{cmd[0]} failed ({code}): {WORK / 'logs' / log}")
+        raise RuntimeError(f"{cmd[0]} failed ({code}): {WORK / 'logs' / log}")
     return time.perf_counter() - start
 
 
@@ -74,7 +75,8 @@ def rust(lane: str = "") -> dict[str, float]:
     target = target_dir()
     for f in (TAURI / "src").glob("main.rs"):
         os.utime(f)
-    e = env() | {"CARGO_TARGET_DIR": str(target)}
+    # Without the bundled files, as release.yml compiles it: they're being made at that moment.
+    e = env() | {"CARGO_TARGET_DIR": str(target), "TAURI_CONFIG": '{"bundle":{"resources":[]}}'}
     t = run(["cargo", "build", "--locked", "--bins", "--features", "tauri/custom-protocol", "--release"],
             f"rust{lane}.log", cwd=TAURI, env=e, shell=os.name == "nt")
     exe = target / "release" / ("ytmp-desktop.exe" if os.name == "nt" else "ytmp-desktop")
@@ -85,6 +87,9 @@ def clean_host(e: dict[str, str]) -> None:
     subprocess.run([str(ROOT / "gradlew.bat"), "--stop"], cwd=ROOT, env=e, capture_output=True)
     for m in HOST_MODULES:
         shutil.rmtree(ROOT / m / "build", ignore_errors=True)
+    for made in ("java", "host", "web"):
+        if (TAURI / "resources" / made).exists():
+            shutil.rmtree(TAURI / "resources" / made)
     # A release has new code: nothing of it in Gradle's build cache.
     shutil.rmtree(WORK / "gradle-home" / "caches" / "build-cache-1", ignore_errors=True)
 
@@ -120,7 +125,8 @@ def files() -> dict[str, float]:
     got: dict[str, float] = {}
 
     def module() -> None:
-        got["files.module"] = run([sys.executable, "desktop/scripts/bundle_module.py"], "files-module.log", cwd=ROOT, env=e)
+        got["files.module"] = run([sys.executable, "tools/ci-bench/cached.py", str(WORK / "downloads"), "desktop/scripts/bundle_module.py"],
+                                  "files-module.log", cwd=ROOT, env=e)
 
     def web() -> None:
         got["files.web"] = run(["pnpm", "build"], "files-web.log", cwd=ROOT / "frontend", env=e, shell=os.name == "nt")
@@ -130,17 +136,23 @@ def files() -> dict[str, float]:
 
     def web_and_host() -> None:
         together(web, gradle)
+        web_and_host_rest()
+
+    def web_and_host_rest() -> None:
         got["files.host"] = run([sys.executable, "desktop/scripts/bundle_host.py"], "files-host.log", cwd=ROOT, env=e)
 
     start = time.perf_counter()
-    together(module, web_and_host)
+    if os.environ.get("LANES") == "1":  # one after another, to compare
+        module(), web(), gradle(), web_and_host_rest()
+    else:
+        together(module, web_and_host)
     return {"files": time.perf_counter() - start} | got
 
 
 def together(*lanes) -> None:
-    threads = [threading.Thread(target=f) for f in lanes]
-    [t.start() for t in threads]
-    [t.join() for t in threads]
+    with ThreadPoolExecutor(len(lanes)) as pool:
+        for lane in [pool.submit(f) for f in lanes]:
+            lane.result()
 
 
 def overlap() -> dict[str, float]:
@@ -162,6 +174,14 @@ def main() -> None:
     p.add_argument("--note", default="")
     a = p.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
+    # One at a time: two runs change each other's files, not only their times.
+    lock = open(WORK / "lock", "w")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        sys.exit("Another bench run is busy")
     if a.prepare:
         PARTS[a.part]()
         print(a.part, "prepared")
