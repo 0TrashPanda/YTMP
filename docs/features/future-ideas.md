@@ -118,3 +118,19 @@ always goes to YouTube Music (see [sharing](rooms/sharing.md#holding-phones-toge
 into: doing the right thing on its own, for example a YTMP link (the server's, or an app link
 YTMP verifies) that opens YTMP where it's installed and sends anyone else on to YouTube Music,
 or knowing whether the other phone has YTMP before it reads the tag.
+
+## Voice control with Claude
+
+Control the room by voice with Claude (for example set as the phone's assistant, or in
+Claude's voice mode): *"what's playing?"*, *"skip this one"*, *"add some Daft Punk to the
+queue"*.
+
+- Claude can't press buttons in other apps on Android (as the phone's assistant it only does
+  texts, email, maps, calendar, alarms and Health), so the phone's media controls don't help.
+- Instead the **server** would offer Claude its own tools as a **custom connector** (a remote
+  MCP server, for example at `/mcp`), signed in with your YTMP account. Claude then talks to
+  the room directly, on the phone or anywhere else.
+- Tools to offer: what's playing, play/pause, skip, volume, and search + add to the queue
+  (or play next), in your own rooms, with the same permissions as in the app.
+- Needs the server on public HTTPS (port 443) and an OAuth or API-key sign-in. Only reaches
+  rooms on the server, not offline rooms hosted on a phone.
