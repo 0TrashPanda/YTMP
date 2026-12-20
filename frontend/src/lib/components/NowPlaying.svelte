@@ -387,7 +387,7 @@
 	<div class="flex shrink-0 {bottom ? 'pb-2' : 'border-b border-white/10'}" role="tablist">
 		{#each TABS as [value, label] (value)}
 			<button
-				class="flex-1 py-4 text-sm font-bold {tab === value && (sheet || wide.current) ? 'border-b-2 border-white text-white' : 'text-muted'}"
+				class="flex-1 {bottom ? 'py-2' : 'py-4'} text-sm font-bold {tab === value && (sheet || wide.current) ? 'border-b-2 border-white text-white' : 'text-muted'}"
 				role="tab"
 				aria-selected={tab === value}
 				onclick={() => pickTab(value)}>{label}</button
@@ -485,7 +485,7 @@
 	>
 		<!-- The song: everything on phones, only the art on desktop (the player bar has the rest, like YTM). -->
 		<div
-			class="flex min-h-0 min-w-0 flex-1 touch-pan-x flex-col items-center justify-center pb-2 gap-5 px-4"
+			class="flex min-h-0 min-w-0 flex-1 touch-pan-x flex-col items-center justify-center pb-3 lg:pb-2 gap-5 px-4"
 			role="presentation"
 			ontouchstart={onTouchStart}
 			ontouchmove={onTouchMove}
