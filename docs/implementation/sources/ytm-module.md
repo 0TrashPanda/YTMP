@@ -19,6 +19,21 @@ gets stream links from the listener's own IP address (see
 requests from any web page (CORS, `Access-Control-Allow-Private-Network`); the key keeps
 other pages out. Without a key it sends no CORS headers.
 
+## Pages in other languages ✅
+
+YouTube Music's pages come in the server's `language`, shelf titles included, and ytmusicapi
+reads some pages by those titles. Search doesn't depend on them any more
+(`core._search_without_titles`): before ytmusicapi reads a search page, the first shelf of a
+filtered search (the one asked for; YouTube pads with others after it) loses its title, and the
+top result's label becomes `parse.TOP_RESULT`. Before, ytmusicapi 1.12.3 kept a filtered shelf
+only when its title had the English filter name in it ("song"), so song, video and album searches
+came back empty in every other language; 1.12.4 translates the name, which still misses Hindi
+(गाने). Tests: `test_song_search_in_another_language`, `test_top_result_playlist_is_kept`.
+
+Still read by their titles, in ytmusicapi (not verified in other languages): an artist page's
+shelves (albums, singles, videos, playlists: `parse_channel_contents`), and the kind of a search
+result in the mixed search (from its subtitle, "Playlist • …").
+
 ## YouTube's bot check and PO tokens ✅
 
 After too many lookups from one network (yt-dlp's estimate: ~300 songs an hour signed out),

@@ -1,5 +1,6 @@
 <script lang="ts">
-	// An artist page: top songs, albums and singles, and what of theirs is in your library
+	// An artist page: top songs, albums and singles, videos and playlists (most of a YouTube
+	// channel's page, opened as an artist), and what of theirs is in your library
 	// (librarySearch.svelte.ts), in the order of Settings → Artist pages (sectionOrder.svelte.ts).
 	// The library section never holds up the page: it joins once your library is there.
 	import { smallUrl, thumbUrl } from '../images.svelte';
@@ -49,6 +50,7 @@
 	let error = $state<string | null>(null);
 	let showAllSongs = $state(false);
 	let showAllMine = $state(false);
+	let showAllVideos = $state(false);
 	let showBio = $state(false);
 
 	$effect(() => {
@@ -57,6 +59,7 @@
 		error = null;
 		showAllSongs = false;
 		showAllMine = false;
+		showAllVideos = false;
 		getArtist(artistId)
 			.then((a) => artistId === id && (artist = a))
 			.catch((e) => (error = e instanceof Error ? e.message : "Couldn't load the artist"));
@@ -76,6 +79,12 @@
 
 	const openAlbum = (album: AlbumSummary) => onAlbum({ id: album.id, name: album.title });
 
+	// A server or phone from before they came sends neither.
+	const videos = $derived(artist?.videos ?? []);
+	const playlistCards = $derived(
+		(artist?.playlists ?? []).flatMap((item) => itemCard(item, { onArtist: () => {}, onAlbum, onPlaylist: (p) => onPlaylist(p), onPodcast }) ?? [])
+	);
+
 	/** The sections with something to show, in your order. */
 	const sections = $derived.by(() => {
 		if (!artist) return [];
@@ -83,13 +92,16 @@
 			...(mine.songs.length || mineCards.length ? [LIBRARY_SECTION] : []),
 			...(artist.songs.length || artist.songsPlaylistId ? ['songs'] : []),
 			...(artist.albums.length ? ['albums'] : []),
-			...(artist.singles.length ? ['singles'] : [])
+			...(artist.singles.length ? ['singles'] : []),
+			...(videos.length ? ['videos'] : []),
+			...(playlistCards.length ? ['playlists'] : [])
 		];
 		return artistOrder.arrange(shown, (key) => key);
 	});
 
 	async function radio() {
-		const first = artist?.songs[0];
+		// A channel has no songs: its first video.
+		const first = artist?.songs[0] ?? videos[0];
 		if (!first) return;
 		await startRadio(room, first, onToast, artist!.name);
 	}
@@ -115,12 +127,12 @@
 			<h1 class="truncate text-3xl font-black sm:text-5xl">{artist?.name ?? name}</h1>
 			<div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3">
 				{#if room.can('start_radio')}
-					<button class="hit flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40" disabled={!artist} onclick={radio}>
+					<button class="hit flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40" disabled={!artist || (!artist.songs.length && !videos.length)} onclick={radio}>
 						<Icon name="radio" size={18} /> Radio
 					</button>
 				{/if}
 				{#if room.can('add_songs')}
-					<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40" disabled={!artist} onclick={() => addAll('end')}>
+					<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40" disabled={!artist?.songs.length} onclick={() => addAll('end')}>
 						<Icon name="playlistAdd" size={18} /> <span class="max-sm:sr-only">Add top songs</span>
 					</button>
 				{/if}
@@ -176,6 +188,21 @@
 				<section class="flex flex-col gap-3">
 					<h2 class="px-2 text-xl font-bold">Singles & EPs</h2>
 					<AlbumGrid albums={artist.singles} onOpen={openAlbum} />
+				</section>
+			{:else if key === 'videos'}
+				<section class="flex flex-col gap-1">
+					<h2 class="px-2 pb-1 text-xl font-bold">Videos</h2>
+					<SongList {room} songs={showAllVideos ? videos : videos.slice(0, 5)} page={{ artist: id }} {onToast} {onMenu} />
+					{#if videos.length > 5}
+						<button class="self-start rounded-full px-3 py-1.5 text-sm text-muted hover:bg-raised hover:text-white" onclick={() => (showAllVideos = !showAllVideos)}>
+							{showAllVideos ? 'Show less' : `Show all ${videos.length}`}
+						</button>
+					{/if}
+				</section>
+			{:else if key === 'playlists'}
+				<section class="flex flex-col gap-3">
+					<h2 class="px-2 text-xl font-bold">Playlists</h2>
+					<CardGrid cards={playlistCards} />
 				</section>
 			{/if}
 		{/each}

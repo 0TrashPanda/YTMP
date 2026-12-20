@@ -178,6 +178,7 @@ class YtmCore:
         On the phone, the app hands pot.py a WebView instead."""
         self._ytm = YTMusic(language=language, location=location)
         keep.record(self._ytm)
+        _search_without_titles(self._ytm)
         self._ydl_opts = {
             "format": "bestaudio[ext=m4a]/bestaudio",
             "noplaylist": True,
@@ -231,6 +232,7 @@ class YtmCore:
         headers.update({"cookie": cookie, "x-goog-authuser": "0", "x-origin": _YTM_ORIGIN, "origin": _YTM_ORIGIN, "authorization": "SAPISIDHASH 0"})
         user = YTMusic(auth=dict(headers), language=self._language, location=self._location)
         keep.record(user)
+        _search_without_titles(user)
         account = _account(user)
         self._user = user
         return account
@@ -331,7 +333,7 @@ class YtmCore:
         return song
 
     def artist(self, artist_id: str) -> dict:
-        """An artist page: their top songs, albums and singles."""
+        """An artist page: their top songs, albums and singles, videos and playlists."""
         try:
             a = self._ytm.get_artist(artist_id)
         except Exception as e:
@@ -359,6 +361,9 @@ class YtmCore:
             "albums": parse.once([parse.album_summary(x, "Album") for x in (a.get("albums") or {}).get("results") or [] if x.get("browseId")]),
             "singles": parse.once([parse.album_summary(x, "Single") for x in (a.get("singles") or {}).get("results") or [] if x.get("browseId")]),
             "songsPlaylistId": (songs_section.get("browseId") or "").removeprefix("VL") or None,
+            # A channel opened as an artist has only these (lofi channels, podcast makers).
+            "videos": parse.once([s for v in (a.get("videos") or {}).get("results") or [] if (s := parse.song_from_search(v))]),
+            "playlists": parse.once([p for x in (a.get("playlists") or {}).get("results") or [] if (p := parse.channel_playlist(x))]),
         }
 
     def album(self, album_id: str) -> dict:
@@ -1166,6 +1171,47 @@ def _artist_any_header(ytm: YTMusic, artist_id: str) -> dict | None:
         artist["songs"]["results"] = parse_playlist_items(shelf.get("contents") or [])
     artist.update(ytm.parser.parse_channel_contents(results))
     return artist
+
+
+def _search_without_titles(ytm: YTMusic) -> None:
+    """Makes [ytm]'s searches independent of the page's language.
+
+    ytmusicapi reads a search page by its shelves' titles, which are in the page's language:
+    a filtered search keeps a shelf only when its title contains the English filter name
+    ("song"; 1.12.4 translates it, which misses Hindi's गाने), and the top result's label is
+    the only thing that says it is one. So before ytmusicapi reads it, the first shelf of a
+    filtered search (the one asked for; later ones are YouTube's padding) loses its title, and
+    the top result's label becomes parse.TOP_RESULT, whatever language the page is in.
+    """
+    send = ytm._send_request
+
+    def search(endpoint, body, *args, **kwargs):
+        response = send(endpoint, body, *args, **kwargs)
+        # A continuation (more of a shelf) has no titles; only the first page does.
+        if endpoint != "search" or args or kwargs or not isinstance(response, dict):
+            return response
+        return _untitled(response, filtered=bool(body.get("params")))
+
+    ytm._send_request = search
+
+
+def _untitled(response: dict, filtered: bool) -> dict:
+    """A copy of a search page with the titles ytmusicapi depends on taken care of (keep.py
+    keeps the page as YouTube sent it)."""
+    response = copy.deepcopy(response)
+    for tab in nav(response, ["contents", "tabbedSearchResultsRenderer", "tabs"], True) or []:
+        sections = nav(tab, ["tabRenderer", "content", "sectionListRenderer", "contents"], True) or []
+        first_shelf = True
+        for section in sections:
+            card = section.get("musicCardShelfRenderer") if isinstance(section, dict) else None
+            runs = nav(card or {}, ["header", "musicCardShelfHeaderBasicRenderer", "title", "runs"], True)
+            if runs:
+                card["header"]["musicCardShelfHeaderBasicRenderer"]["title"]["runs"] = [{"text": parse.TOP_RESULT}]
+            shelf = section.get("musicShelfRenderer") if isinstance(section, dict) else None
+            if shelf is not None and filtered and first_shelf:
+                shelf.pop("title", None)
+                first_shelf = False
+    return response
 
 
 def _keeping(what: str, method):

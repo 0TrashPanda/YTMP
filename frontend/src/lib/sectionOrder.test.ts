@@ -42,13 +42,13 @@ describe('the order of the search page', () => {
 describe("the order of an artist's page", () => {
 	const arrange = (order: string[], shown: string[]) => artistOrder.arrange(shown, (k) => k, order);
 
-	it('has your library right above songs, then albums and singles', () => {
-		expect(artistOrder.defaults).toEqual(['library', 'songs', 'albums', 'singles']);
+	it('has your library right above songs, then albums and singles, then videos and playlists', () => {
+		expect(artistOrder.defaults).toEqual(['library', 'songs', 'albums', 'singles', 'videos', 'playlists']);
 		expect(arrange([], ['songs', 'albums', 'singles', 'library'])).toEqual(['library', 'songs', 'albums', 'singles']);
 	});
 
 	it('keeps an order saved before the library section came, with library above songs', () => {
-		expect(artistOrder.full(['albums', 'songs', 'singles'])).toEqual(['albums', 'library', 'songs', 'singles']);
+		expect(artistOrder.full(['albums', 'songs', 'singles'])).toEqual(['albums', 'library', 'songs', 'singles', 'videos', 'playlists']);
 	});
 
 	it('still shows sections it has no name for (podcasts, episodes, new ones), last', () => {
@@ -57,14 +57,14 @@ describe("the order of an artist's page", () => {
 
 	it('is its own setting, apart from the search page', () => {
 		artistOrder.move('albums', 'library');
-		expect(settings.artistOrder.set).toHaveBeenCalledWith(['albums', 'library', 'songs', 'singles']);
+		expect(settings.artistOrder.set).toHaveBeenCalledWith(['albums', 'library', 'songs', 'singles', 'videos', 'playlists']);
 		expect(settings.searchOrder.set).not.toHaveBeenCalled();
 		artistOrder.reset();
 		expect(settings.artistOrder.set).toHaveBeenLastCalledWith([]);
 	});
 
 	it('lists every named section for the settings page, in your order', () => {
-		expect(artistOrder.list().map((s) => s.name)).toEqual(['From your library', 'Songs', 'Albums', 'Singles & EPs']);
+		expect(artistOrder.list().map((s) => s.name)).toEqual(['From your library', 'Songs', 'Albums', 'Singles & EPs', 'Videos', 'Playlists']);
 		expect(artistOrder.isDefault()).toBe(true);
 	});
 });

@@ -139,6 +139,20 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **Reading a page by its words** (Dec 2026). Found by `tools/ytm-mess-hunt.py`, not by a
+  user: on a server set to Japanese, Hindi or Portuguese, song search came back empty although
+  YouTube sent 20 songs. ytmusicapi kept a search shelf only when its title had the English
+  word in it ("song"), and the title is in the page's language (曲, गाने, Músicas). The module
+  had the same mistake: the top result was recognized by its label "Top result". The same run
+  found two more things nobody had reported: a playlist as the top result has only a
+  `playlistId` (it was left out), and a YouTube channel opened as an artist has only Videos and
+  Playlists, which the artist page didn't have (it showed a photo and nothing else).
+  *Lessons:* read a page by its structure (where a shelf is, what kind of IDs it holds), never
+  by words YouTube translates; where a library does, take care of it before the library reads
+  the page. Tests that only feed English pages can't catch this: the saved pages in
+  `tests/data` now include one in Hindi. Mess that users don't report (a section missing, a
+  page that's just empty) is found by looking for it: run `ytm-mess-hunt.py` now and then.
+
 - **A screen that comes back empty** (Dec 2026). Going back to the Android app sometimes showed
   a white screen until the app was closed for good. Reproduced on the emulator: leave the app
   while it is still starting, let Android stop it, open it from Recents; the WebView had saved

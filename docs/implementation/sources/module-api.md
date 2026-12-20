@@ -154,7 +154,7 @@ module now answers `search`, `suggestions`, `stream`, `audio`, `radio`, `artist`
 | GET | `/songs/{id}` | Song details |
 | GET | `/albums/{id}` ✅ | Album with songs (see Recommendations below); also by the album's playlist ID (`OLAK5uy_…`), as album links have it |
 | GET | `/songs/{id}` ✅ | One song (or episode, with its podcast) by its ID, for a pasted link |
-| GET | `/artists/{id}` ✅ | Artist: top songs, albums, singles |
+| GET | `/artists/{id}` ✅ | Artist: top songs, albums, singles, videos, playlists |
 | GET | `/podcasts/{id}` ✅ | A podcast: `PodcastPage` (`id, title, author, description, thumbnails, episodes: [{ song, date, description }]`). Episodes are `Song`s with `podcast: { id, name }` |
 | GET | `/playlists/{id}` | Public playlist with songs ✅ (`PlaylistPage`: `id, title, author, description, thumbnails, songs, songCount`), in parts like `/me/playlists/{id}`: the first (~100 songs) with `more`; `?more=…` answers with only the next songs |
 | GET | `/resolve?url=` | Turn a YTM/YT URL into `{ type, item }` (for links pasted in search) |
@@ -179,7 +179,7 @@ module now answers `search`, `suggestions`, `stream`, `audio`, `radio`, `artist`
 |--------|------|-------------|
 | GET | `/radio?seed=&cursor=` ✅ | YTM radio from a song, artist, album or playlist ID (`seed`): an endless list via `cursor`. ✅ Songs only, `limit` (default 25) instead of `cursor`; the host keeps it endless by asking again from the last song |
 | GET | `/songs/{id}/related` | Related songs |
-| GET | `/artists/{id}` | ✅ Artist page: name, art, description, top songs, albums, singles |
+| GET | `/artists/{id}` | ✅ Artist page: name, art, description, top songs, albums, singles, videos, playlists (`videos` and `playlists` are most of a channel's page; empty from a module before them) |
 | GET | `/albums/{id}` | ✅ Album page: title, kind, year, artists, art, songs |
 
 A server stores the radios it fetches as **YTM edges** in the song graph (see

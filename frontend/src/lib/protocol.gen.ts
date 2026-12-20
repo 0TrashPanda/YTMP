@@ -1409,42 +1409,6 @@ export interface AlbumSummary {
   thumbnails: Thumbnail[];
 }
 
-export interface ArtistPage {
-  id: string;
-  name: string;
-  thumbnails: Thumbnail[];
-  description: string | null;
-  songs: Song[];
-  albums: AlbumSummary[];
-  singles: AlbumSummary[];
-  songsPlaylistId: string | null;
-}
-
-export interface AlbumPage {
-  id: string;
-  title: string;
-  kind: string;
-  year: string | null;
-  artists: ArtistRef[];
-  thumbnails: Thumbnail[];
-  songs: Song[];
-}
-
-export interface PlaylistPage {
-  id: string;
-  title: string;
-  author: string | null;
-  description: string | null;
-  thumbnails: Thumbnail[];
-  songs: Song[];
-  owned: boolean;
-  itemIds: string[];
-  more: string | null;
-  songCount: number | null;
-}
-
-export type SearchType = "all" | "songs" | "videos" | "albums" | "artists" | "community_playlists" | "featured_playlists" | "podcasts" | "episodes";
-
 export interface SearchItemAlbum {
   kind: "album";
   album: AlbumSummary;
@@ -1487,6 +1451,44 @@ export type SearchItem =
   | SearchItemPlaylist
   | SearchItemPodcast
   | SearchItemSong;
+
+export interface ArtistPage {
+  id: string;
+  name: string;
+  thumbnails: Thumbnail[];
+  description: string | null;
+  songs: Song[];
+  albums: AlbumSummary[];
+  singles: AlbumSummary[];
+  songsPlaylistId: string | null;
+  videos: Song[];
+  playlists: SearchItem[];
+}
+
+export interface AlbumPage {
+  id: string;
+  title: string;
+  kind: string;
+  year: string | null;
+  artists: ArtistRef[];
+  thumbnails: Thumbnail[];
+  songs: Song[];
+}
+
+export interface PlaylistPage {
+  id: string;
+  title: string;
+  author: string | null;
+  description: string | null;
+  thumbnails: Thumbnail[];
+  songs: Song[];
+  owned: boolean;
+  itemIds: string[];
+  more: string | null;
+  songCount: number | null;
+}
+
+export type SearchType = "all" | "songs" | "videos" | "albums" | "artists" | "community_playlists" | "featured_playlists" | "podcasts" | "episodes";
 
 export interface SearchSection {
   title: string;

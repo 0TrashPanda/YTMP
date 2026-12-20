@@ -31,6 +31,13 @@ data class ArtistPage(
     val singles: List<AlbumSummary>,
     /** All their songs, as a playlist (YTM's "Show all"). */
     val songsPlaylistId: String? = null,
+    /**
+     * Their videos. Most of a channel's page (a YouTube channel opened as an artist: lofi
+     * channels, "Various Artists", podcast makers), which has no songs or albums.
+     */
+    val videos: List<Song> = emptyList(),
+    /** Their playlists, as SearchItem.Playlist (YTM's "Playlists" shelf). */
+    val playlists: List<SearchItem> = emptyList(),
 )
 
 @Serializable

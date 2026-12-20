@@ -107,7 +107,10 @@ export const artistOrder = new SectionOrder(
 		[LIBRARY_SECTION, 'From your library'],
 		['songs', 'Songs'],
 		['albums', 'Albums'],
-		['singles', 'Singles & EPs']
+		['singles', 'Singles & EPs'],
+		// Most of a channel's page (a YouTube channel opened as an artist).
+		['videos', 'Videos'],
+		['playlists', 'Playlists']
 	],
 	settings.artistOrder
 );

@@ -94,7 +94,7 @@ def search_item(r: dict) -> dict | None:
             "kind": "podcast",
             "id": r["browseId"],
             "title": r.get("title") or "",
-            "author": r.get("author") or (r.get("artists") or [{}])[0].get("name"),
+            "author": author_name(r.get("author")) or (r.get("artists") or [{}])[0].get("name"),
             "thumbnails": thumbnails(r.get("thumbnails") or []),
         }
     if kind == "album" and r.get("browseId"):
@@ -115,13 +115,14 @@ def search_item(r: dict) -> dict | None:
             "name": r.get("artist") or ref.get("name") or "",
             "thumbnails": thumbnails(r.get("thumbnails") or []),
         }
-    if kind == "playlist" and r.get("browseId"):
+    # A playlist as the top result has only its playlistId.
+    if kind == "playlist" and (playlist_id := r.get("browseId") or r.get("playlistId")):
         count = r.get("itemCount")
         return {
             "kind": "playlist",
-            "id": r["browseId"],
+            "id": playlist_id,
             "title": r.get("title") or "",
-            "author": r.get("author"),
+            "author": author_name(r.get("author")),
             "itemCount": int(count) if isinstance(count, (int, str)) and str(count).isdigit() else None,
             "thumbnails": thumbnails(r.get("thumbnails") or []),
         }
@@ -167,6 +168,21 @@ def playlist_songs(tracks: list[dict], places: bool) -> dict:
     return {"songs": [s for _, s in pairs], "itemIds": [t.get("setVideoId") or "" for t, _ in pairs] if places else []}
 
 
+def channel_playlist(p: dict) -> dict | None:
+    """A playlist on an artist's or channel's page as a SearchItem.Playlist, or None without an ID."""
+    playlist_id = p.get("playlistId") or (p.get("browseId") or "").removeprefix("VL")
+    if not playlist_id:
+        return None
+    return {
+        "kind": "playlist",
+        "id": playlist_id,
+        "title": p.get("title") or "",
+        "author": None,
+        "itemCount": None,
+        "thumbnails": thumbnails(p.get("thumbnails") or []),
+    }
+
+
 def library_playlist(p: dict) -> dict | None:
     if not p.get("playlistId"):
         return None
@@ -192,11 +208,22 @@ def library_podcast(p: dict) -> dict | None:
     return None
 
 
+# The top result's label in a search: core._search_without_titles sets it, whatever the page's language.
+TOP_RESULT = "Top result"
+
+
+def author_name(author) -> str | None:
+    """An author as text: ytmusicapi gives it as text, or (a top result) as a list of {name, id}."""
+    if isinstance(author, list):
+        return ", ".join(a.get("name") or "" for a in author if isinstance(a, dict)) or None
+    return author if isinstance(author, str) and author else None
+
+
 def search_type(r: dict) -> str | None:
     """Which search type (chip) a result of the "all" search belongs to."""
     kind = r.get("resultType")
     if kind == "playlist":
-        return "featured_playlists" if r.get("author") == _YTM_AUTHOR else "community_playlists"
+        return "featured_playlists" if author_name(r.get("author")) == _YTM_AUTHOR else "community_playlists"
     return {
         "song": "songs", "video": "videos", "album": "albums", "artist": "artists", "podcast": "podcasts", "episode": "episodes",
     }.get(kind)
@@ -211,14 +238,14 @@ def sections_from_all(results: list[dict], songs: list[dict], videos: list[dict]
     complete = {r["videoId"]: r for r in songs + videos if r.get("videoId")}
     sections: list[dict] = []
     for r in results:
-        if r.get("category") == "Top result":
+        if r.get("category") == TOP_RESULT:
             r = complete.get(r.get("videoId"), r) if r.get("videoId") else r
             if item := search_item(r):
-                sections.append({"title": "Top result", "type": None, "items": [item]})
+                sections.append({"title": TOP_RESULT, "type": None, "items": [item]})
             break
     by_type: dict[str, list[dict]] = {}
     for r in results:
-        if r.get("category") != "Top result" and (t := search_type(r)) and (item := search_item(r)):
+        if r.get("category") != TOP_RESULT and (t := search_type(r)) and (item := search_item(r)):
             by_type.setdefault(t, []).append(item)
     for t, filtered in (("songs", songs), ("videos", videos)):
         items = [item for r in filtered if (item := search_item(r))]

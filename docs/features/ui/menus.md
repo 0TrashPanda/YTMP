@@ -42,8 +42,10 @@ song's menu on an album's or artist's page has no *Go to* that same page.
 > menu is customisable ✅ (below). The current song has the menu too: right-click
 > the album art in the full player or the player bar, or its ⋮.
 >
-> **Artist pages** show the artist's top songs, albums and singles, with *Radio* and
-> *Add top songs*. **Show all** under the songs opens all their songs (YTM's list, up to 200)
+> **Artist pages** show the artist's top songs, albums and singles, their videos and their
+> playlists, with *Radio* and *Add top songs*. A YouTube channel opens as an artist page too
+> (lofi channels, *Various Artists*, podcast makers): it has no songs or albums, so its page is
+> its *Videos* and *Playlists*, and *Radio* starts from its first video. **Show all** under the songs opens all their songs (YTM's list, up to 200)
 > as a page with *Play*, *Play next* and *Add to queue*.
 >
 > **From your library** on an artist's page ✅ (signed in to YouTube Music): their songs you
@@ -57,8 +59,8 @@ song's menu on an album's or artist's page has no *Go to* that same page.
 > nothing of theirs, you're not signed in, or your library isn't there yet.
 >
 > **The order of an artist's page** ✅ (*Settings → Artist pages*, or *Change the order of
-> these sections* at the bottom of the page): move *From your library*, *Songs*, *Albums* and
-> *Singles & EPs* up and down; *Defaults* puts them back. A section the saved order doesn't
+> these sections* at the bottom of the page): move *From your library*, *Songs*, *Albums*,
+> *Singles & EPs*, *Videos* and *Playlists* up and down; *Defaults* puts them back. A section the saved order doesn't
 > know yet goes where the default order puts it, and one YouTube Music adds that YTMP has no
 > name for goes last. **Album pages** list the songs in order, with *Play*, *Play next* and
 > *Add to queue*. Artist and album names under the current song open them.

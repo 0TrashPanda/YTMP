@@ -400,3 +400,56 @@ def test_liked_music_when_youtube_answers_as_signed_out(monkeypatch):
     c = _replaying(monkeypatch, "liked_music_signed_out.json")
     with pytest.raises(core.NotFound):
         c.playlist("LM", personal=True)
+
+
+def _replaying_in(monkeypatch, name: str, language: str, change=None) -> core.YtmCore:
+    """Like _replaying, for a module set to [language]; [change] edits the page first."""
+    page = json.loads((DATA / name).read_text(encoding="utf-8"))
+    if change:
+        change(page)
+    monkeypatch.setattr(core.YTMusic, "_send_request", lambda self, endpoint, body, *a, **k: page, raising=False)
+    return core.YtmCore(language=language)
+
+
+@pytest.mark.parametrize("language", ["hi", "en"])
+def test_song_search_in_another_language(monkeypatch, language):
+    """A filtered search's shelf has a title in the page's language (Hindi: गाने). ytmusicapi
+    skipped a shelf whose title didn't contain the English filter name ("song"), so every song,
+    video and album search came back empty on a server set to another language (1.12.4 translates
+    it, which still misses Hindi). The module doesn't depend on the title."""
+    c = _replaying_in(monkeypatch, "search_songs_hindi.json", language)
+    songs = c.search("music", type="songs")["sections"][0]["items"]
+    assert len(songs) == 3
+    assert all(s["kind"] == "song" and s["song"]["title"] for s in songs)
+
+
+def _top_result_title(page: dict, title: str) -> None:
+    tab = page["contents"]["tabbedSearchResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]
+    card = tab["sectionListRenderer"]["contents"][0]["musicCardShelfRenderer"]
+    # YouTube sent this one without the label (ytmusicapi then says "Top result"); others have it.
+    card["header"] = {"musicCardShelfHeaderBasicRenderer": {"title": {"runs": [{"text": title}]}}}
+
+
+@pytest.mark.parametrize("label", ["Top result", "上位の検索結果"])
+def test_top_result_playlist_is_kept(monkeypatch, label):
+    """A playlist as the top result ("Rain Sounds" for "white noise") has only a playlistId, no
+    browseId, and its author as a list: it was left out. And the top result was recognized by
+    its English label only, so in another language it wasn't shown as the top result."""
+    c = _replaying_in(monkeypatch, "search_top_result_playlist.json", "en", change=lambda p: _top_result_title(p, label))
+    sections = c.search("white noise")["sections"]
+    assert sections[0]["title"] == "Top result"
+    top = sections[0]["items"][0]
+    assert top["kind"] == "playlist" and top["title"] == "Rain Sounds"
+    assert top["id"].removeprefix("VL").startswith("RDCLAK5uy_")
+    assert top["author"] == "YouTube Music"
+
+
+def test_channel_page_has_its_videos_and_playlists(monkeypatch):
+    """A channel (Mystic Chill, White Noise, Various Artists, podcast makers) is opened as an
+    artist, but its page has only Videos and Playlists, which the artist page left out: it
+    showed a photo and nothing else."""
+    page = _replaying(monkeypatch, "artist_channel_videos_playlists.json").artist("UCYYdFBhLw-WIgUWh4A0PhMg")
+    assert page["name"] == "Mystic Chill"
+    assert len(page["videos"]) == 2 and all(v["id"].startswith("ytm:") and v["title"] for v in page["videos"])
+    assert len(page["playlists"]) == 1  # the only one it has
+    assert all(p["kind"] == "playlist" and p["id"] and p["title"] for p in page["playlists"])
