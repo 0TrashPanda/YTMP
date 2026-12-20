@@ -39,8 +39,8 @@
  "slower_together": 1.0,
  "local": {
   "windows.together": 106.2,
-  "windows.bundle": 87.8,
-  "linux.together": 106.2,
-  "linux.bundle": 110.8
+  "windows.bundle": 27.1,
+  "linux.together": 88.0,
+  "linux.bundle": 114.4
  }
 }
