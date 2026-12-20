@@ -82,6 +82,12 @@ tools/          smoke-test.py (checks a running phone or server), chrome90-test.
   computer, your own module and the host): `cd frontend &&
   pnpm test:player` (`scripts/player-test.mjs` and `tests/player/harness.ts`; needs Chromium,
   Chrome or Edge, or `YTMP_CHROME`; headless and muted).
+- Looking for messy YouTube Music answers (real requests, read-only, sparing):
+  `ytm-module/.venv/Scripts/python tools/ytm-mess-hunt.py [--budget 200] [--signed-in]`. It
+  refuses every request that could change an account, spaces requests 2–3 s apart and stops at
+  the bot check. Every page goes to `~/.cache/ytmp/mess-hunt/<time>/` (outside the repo: signed-in
+  pages show your library), checked for missing titles, duplicates, what the module drops, and the
+  protocol's types; `summary.json` lists what was odd.
 - After changing anything in `protocol/`, run `./gradlew :protocol:generateTs` to update the
   web app's types (`frontend/src/lib/protocol.gen.ts`).
 - yt-dlp needs a JavaScript runtime for YouTube: Deno by default, or set
