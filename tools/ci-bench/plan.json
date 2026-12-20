@@ -5,7 +5,7 @@
     "linux": ["setup", "apt", "module", "web", "host", "crates", "rust", "bundle", "upload"],
     "android": ["setup", "web", "apk", "upload"],
     "publish": ["publish"],
-    "docker": ["setup", "server", "cache", "module", "end"]
+    "docker": ["setup", "server", "module", "end"]
   },
   "slower_together": 1.0,
   "local": {}
