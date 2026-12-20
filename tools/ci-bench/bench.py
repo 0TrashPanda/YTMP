@@ -1,6 +1,6 @@
 """Measures the parts of the release build on this PC (see README.md).
 
-    python tools/ci-bench/bench.py rust|host|overlap [--rounds N] [--prepare]
+    python tools/ci-bench/bench.py rust|host|nsis|files|overlap [--rounds N] [--prepare]
 
 Every part runs on 4 logical CPUs, what a free GitHub runner has. Each round's time is added to
 WORK/times.tsv. --prepare does the part once without writing down its time (fills the caches).
@@ -77,33 +77,81 @@ def rust(lane: str = "") -> dict[str, float]:
     e = env() | {"CARGO_TARGET_DIR": str(target)}
     t = run(["cargo", "build", "--locked", "--bins", "--features", "tauri/custom-protocol", "--release"],
             f"rust{lane}.log", cwd=TAURI, env=e, shell=os.name == "nt")
-    exe = target / "release" / ("ytmp.exe" if os.name == "nt" else "ytmp")
+    exe = target / "release" / ("ytmp-desktop.exe" if os.name == "nt" else "ytmp-desktop")
     return {"rust": t, "exe_mb": exe.stat().st_size / 1e6}
+
+
+def clean_host(e: dict[str, str]) -> None:
+    subprocess.run([str(ROOT / "gradlew.bat"), "--stop"], cwd=ROOT, env=e, capture_output=True)
+    for m in HOST_MODULES:
+        shutil.rmtree(ROOT / m / "build", ignore_errors=True)
+    # A release has new code: nothing of it in Gradle's build cache.
+    shutil.rmtree(WORK / "gradle-home" / "caches" / "build-cache-1", ignore_errors=True)
 
 
 def host(lane: str = "") -> dict[str, float]:
     """bundle_host.py from a clean checkout with a cold Gradle daemon, its programs timed apart."""
     e = env()
-    subprocess.run([str(ROOT / "gradlew.bat"), "--stop"], cwd=ROOT, env=e, capture_output=True)
-    for m in HOST_MODULES:
-        shutil.rmtree(ROOT / m / "build", ignore_errors=True)
+    clean_host(e)
     marks = WORK / "logs" / f"host{lane}.json"
     t = run([sys.executable, str(Path(__file__).with_name("timed.py")), str(marks),
              str(ROOT / "desktop" / "scripts" / "bundle_host.py")], f"host{lane}.log", cwd=ROOT, env=e)
     return {"host": t} | {"host." + k: v for k, v in json.loads(marks.read_text()).items()}
 
 
-def overlap() -> dict[str, float]:
-    """Compiling the app while the host is made, on the same 4 CPUs."""
+def nsis() -> dict[str, float]:
+    """The installer, made by Tauri with its own NSIS from the app that `rust` compiled."""
+    target = target_dir()
+    shutil.copy2(target / "release" / "ytmp-desktop.exe", target / "release" / "ytmp.exe")
+    (ROOT / "desktop" / "release.conf.json").write_text('{"version":"0.0.1"}')
+    e = env() | {"CARGO_TARGET_DIR": str(target)}
+    t = run(["pnpm", "tauri", "bundle", "--bundles", "nsis", "--config", "release.conf.json"],
+            "nsis.log", cwd=ROOT / "desktop", env=e, shell=True)
+    setup = target / "release" / "bundle" / "nsis" / "YTMP_0.0.1_x64-setup.exe"
+    return {"nsis": t, "setup_mb": setup.stat().st_size / 1e6}
+
+
+def files() -> dict[str, float]:
+    """The bundled files as release.yml makes them: the module | the web app and Gradle, then
+    bundle_host.py. From a clean checkout, like `host`."""
+    e = env()
+    clean_host(e)
+    e["CI"] = "1"
     got: dict[str, float] = {}
-    lanes = [threading.Thread(target=lambda f=f: got.update(f("-overlap"))) for f in (rust, host)]
+
+    def module() -> None:
+        got["files.module"] = run([sys.executable, "desktop/scripts/bundle_module.py"], "files-module.log", cwd=ROOT, env=e)
+
+    def web() -> None:
+        got["files.web"] = run(["pnpm", "build"], "files-web.log", cwd=ROOT / "frontend", env=e, shell=os.name == "nt")
+
+    def gradle() -> None:
+        got["files.gradle"] = run([str(ROOT / "gradlew.bat"), ":desktop-host:installDist", "-q"], "files-gradle.log", cwd=ROOT, env=e)
+
+    def web_and_host() -> None:
+        together(web, gradle)
+        got["files.host"] = run([sys.executable, "desktop/scripts/bundle_host.py"], "files-host.log", cwd=ROOT, env=e)
+
     start = time.perf_counter()
-    [x.start() for x in lanes]
-    [x.join() for x in lanes]
-    return {"overlap": time.perf_counter() - start, "overlap.rust": got["rust"], "overlap.host": got["host"]}
+    together(module, web_and_host)
+    return {"files": time.perf_counter() - start} | got
 
 
-PARTS = {"rust": rust, "host": host, "overlap": overlap}
+def together(*lanes) -> None:
+    threads = [threading.Thread(target=f) for f in lanes]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+
+
+def overlap() -> dict[str, float]:
+    """Compiling the app while the bundled files are made, on the same 4 CPUs."""
+    got: dict[str, float] = {}
+    start = time.perf_counter()
+    together(lambda: got.update(rust("-overlap")), lambda: got.update(files()))
+    return {"overlap": time.perf_counter() - start, "overlap.rust": got["rust"]} | {"overlap." + k: v for k, v in got.items() if k.startswith("files")}
+
+
+PARTS = {"rust": rust, "host": host, "nsis": nsis, "files": files, "overlap": overlap}
 
 
 def main() -> None:

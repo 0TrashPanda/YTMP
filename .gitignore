@@ -27,3 +27,6 @@ logs/
 
 # Android
 local.properties
+
+# The version and signing key of a release (.github/workflows/release.yml)
+desktop/release.conf.json
