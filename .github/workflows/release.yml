@@ -24,6 +24,8 @@ on:
     branches: [main]
     paths:
       - desktop/src-tauri/Cargo.lock
+      # The release profile: compiled dependencies differ with it.
+      - desktop/src-tauri/Cargo.toml
       - gradle/libs.versions.toml
       - gradle/wrapper/gradle-wrapper.properties
   schedule:
