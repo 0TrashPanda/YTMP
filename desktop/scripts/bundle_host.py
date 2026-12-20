@@ -58,14 +58,18 @@ def main() -> None:
 
     java = OUT / "java"
     shutil.rmtree(java, ignore_errors=True)
+    # Not compressed: the installer and the AppImage do that, and better than twice.
     subprocess.run(
         [jdk_tool("jlink"), "--add-modules", ",".join(modules), "--strip-debug", "--no-header-files", "--no-man-pages",
-         "--compress", "zip-6", "--generate-cds-archive", "--output", str(java)],
+         "--compress", "zip-0", "--generate-cds-archive", "--output", str(java)],
         check=True,
     )
     # jlink makes some files read-only (the licences): the app's build couldn't copy over them again.
     for f in java.rglob("*"):
         os.chmod(f, 0o755 if f.is_dir() else 0o644 | (0o111 if f.parent.name == "bin" else 0))
+    # The archive for a Java with 32 GB or more of memory: the app gives the host 256 MB.
+    for unused in java.rglob("classes_nocoops.jsa"):
+        unused.unlink()
     size = sum(f.stat().st_size for f in java.rglob("*") if f.is_file())
     print(f"java runtime: {size // 1024 // 1024} MB in {java}")
 
