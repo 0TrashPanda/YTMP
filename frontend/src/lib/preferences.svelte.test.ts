@@ -86,4 +86,19 @@ describe('preferences', () => {
 		expect(puts).toEqual([{ songMenu: { items: ['a'] } }]);
 		vi.useRealTimers();
 	});
+
+	it("another device's old copy doesn't put a setting back that was set back to its default", async () => {
+		// The laptop saw "dim" on the account earlier and keeps it in its browser.
+		account = { dislikeButton: 'dim' };
+		let { preferences } = await import('./preferences.svelte');
+		await preferences.load();
+		// Meanwhile the phone picks Hidden (the default): the key goes from the account.
+		account = {};
+		// The laptop opens the app again.
+		vi.resetModules();
+		({ preferences } = await import('./preferences.svelte'));
+		await preferences.load();
+		expect(preferences.get('dislikeButton')).toBeUndefined();
+		expect(account).toEqual({});
+	});
 });

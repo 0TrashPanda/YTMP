@@ -146,6 +146,10 @@ What earlier bugs taught, so they aren't learned twice.
   took the account's old "Dimmed" again. *Lessons:* what still has to go up is kept in storage
   too (`ytmp.preferencesPending`), and goes up at once when the app goes to the background. A
   removal needs a trace of its own: an absent key can't tell "never set" from "just cleared".
+  The second, bigger cause was the same mistake on the account side: every device that opened
+  the app put up each preference it had and the account didn't, taken as "set before logging
+  in". A laptop or desktop app with the old "Dimmed" in its copy put it right back. Now only
+  keys changed on that device go up.
 - **A crash that asks for what made it crash** (Dec 2026, 0.61.x). Once the copy of the song graph
   arrived whole (the streaming fix below), it didn't fit in the desktop host's 256 MB: each link
   was a list of 11 `Long` objects. Out of memory the host exits, the app starts it again, and a

@@ -104,8 +104,8 @@ class Preferences {
 	}
 
 	/**
-	 * Takes your preferences from your account, once per page. What this browser has and the
-	 * account doesn't (set before logging in, or the first time) goes up to the account.
+	 * Takes your preferences from your account, once per page. What was changed in this browser
+	 * and isn't on the account yet (set before logging in, or offline) goes up to the account.
 	 */
 	load(): Promise<void> {
 		return (this.#loading ??= (async () => {
@@ -115,10 +115,10 @@ class Preferences {
 				return;
 			}
 			try {
-				const stored = await this.#ask();
-				const mine = this.#values;
-				this.#markChanged(...Object.keys(mine).filter((k) => !(k in stored)));
-				this.#take(stored);
+				// Only what was changed here goes up (#changed, kept in this browser). Not every key
+				// the account lacks: that's also one set back to its default on another device, and
+				// this browser's old copy would put it back (the dislike button kept coming back).
+				this.#take(await this.#ask());
 				this.onAccount = true;
 				await this.#upload();
 			} catch {
