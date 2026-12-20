@@ -36,6 +36,7 @@ what's planned is marked there.
   `cd desktop && pnpm install && pnpm tauri dev`; an AppImage: `pnpm tauri build --bundles appimage`.
 - After changing anything in `protocol/`: `./gradlew :protocol:generateTs` (new request types
   must also be added as roots in `protocol/.../tsgen/TsGenerator.kt`).
+- The release build's time, measured on this PC before trying a change on GitHub: `tools/ci-bench/README.md`.
 - Running the server locally needs Java 21 (`JAVA_HOME=/usr/lib/jvm/java-21-openjdk`):
   `./gradlew :server:installDist`, then `server/build/install/server/bin/server ytmp.toml`,
   with the module from `ytm-module/.venv/bin/ytmp-ytm` (`YTMP_MODULE_KEY`, `YTMP_YTM_PORT`,

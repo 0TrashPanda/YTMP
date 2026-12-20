@@ -25,6 +25,11 @@ env:
 
 jobs:
   images:
+    # The two images at the same time.
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [server, module]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -71,8 +76,10 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      # No build cache: a tag can't read another tag's, and saving one took longer than the build
+      # (and filled the space the app builds' caches need).
       - name: Server image
-        if: github.event_name != 'schedule'
+        if: matrix.image == 'server' && github.event_name != 'schedule'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -84,11 +91,9 @@ jobs:
             ${{ env.REGISTRY }}/ytmp-server:${{ steps.release.outputs.version }}
             ${{ env.REGISTRY }}/ytmp-server:latest
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=server
-          cache-to: type=gha,mode=max,scope=server
 
       - name: Module image
-        if: steps.check.outputs.skip != 'true'
+        if: matrix.image == 'module' && steps.check.outputs.skip != 'true'
         uses: docker/build-push-action@v6
         with:
           context: ytm-module

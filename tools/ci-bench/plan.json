@@ -1,0 +1,46 @@
+{
+ "about": "How the workflows do the steps now. A list: one after another. A list in it: lanes at the same time, each a list of steps. `local` is the newest local time (seconds) of a step changed from baseline.json.",
+ "jobs": {
+  "windows": [
+   "setup",
+   "together",
+   "bundle",
+   "upload"
+  ],
+  "linux": [
+   "setup",
+   "apt",
+   "together",
+   "bundle",
+   "upload"
+  ],
+  "android": [
+   "setup",
+   "web",
+   "apk",
+   "upload"
+  ],
+  "publish": [
+   "publish"
+  ],
+  "docker": [
+   "setup",
+   [
+    [
+     "server"
+    ],
+    [
+     "module"
+    ]
+   ],
+   "end"
+  ]
+ },
+ "slower_together": 1.0,
+ "local": {
+  "windows.together": 106.2,
+  "windows.bundle": 27.1,
+  "linux.together": 88.0,
+  "linux.bundle": 114.4
+ }
+}

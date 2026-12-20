@@ -1,0 +1,162 @@
+{
+ "about": "GitHub: the middle time per step (seconds) of v0.61.0, v0.61.1, v0.62.0, v0.63.1 and v0.63.2, with the lowest and highest. Local: this PC, 4 CPUs, the unchanged code. `together` is module + web + host + crates + rust, one after another. Linux here: a Ryzen 7 5800H on 4 CPUs; its `together` uses Windows' numbers for the start.",
+ "github": {
+  "windows": {
+   "setup": [
+    60,
+    42,
+    75
+   ],
+   "module": [
+    19,
+    13,
+    25
+   ],
+   "web": [
+    17,
+    11,
+    20
+   ],
+   "host": [
+    112,
+    60,
+    133
+   ],
+   "crates": [
+    16,
+    12,
+    20
+   ],
+   "rust": [
+    180,
+    113,
+    208
+   ],
+   "bundle": [
+    119,
+    81,
+    138
+   ],
+   "upload": [
+    8,
+    6,
+    10
+   ],
+   "together": [
+    344
+   ]
+  },
+  "linux": {
+   "setup": [
+    34,
+    25,
+    45
+   ],
+   "apt": [
+    32,
+    24,
+    49
+   ],
+   "module": [
+    11,
+    9,
+    17
+   ],
+   "web": [
+    11,
+    6,
+    13
+   ],
+   "host": [
+    88,
+    57,
+    101
+   ],
+   "crates": [
+    2,
+    1,
+    5
+   ],
+   "rust": [
+    112,
+    87,
+    154
+   ],
+   "bundle": [
+    202,
+    140,
+    242
+   ],
+   "upload": [
+    10,
+    7,
+    12
+   ],
+   "together": [
+    224
+   ]
+  },
+  "android": {
+   "setup": [
+    20,
+    15,
+    30
+   ],
+   "web": [
+    10,
+    9,
+    11
+   ],
+   "apk": [
+    135,
+    125,
+    202
+   ],
+   "upload": [
+    8,
+    5,
+    10
+   ]
+  },
+  "publish": {
+   "publish": [
+    25,
+    20,
+    32
+   ]
+  },
+  "docker": {
+   "setup": [
+    20,
+    15,
+    25
+   ],
+   "server": [
+    108,
+    100,
+    125
+   ],
+   "cache": [
+    99,
+    90,
+    130
+   ],
+   "module": [
+    23,
+    20,
+    26
+   ],
+   "end": [
+    8,
+    5,
+    10
+   ]
+  }
+ },
+ "local": {
+  "windows.together": 223.9,
+  "windows.bundle": 87.8,
+  "linux.together": 183.68,
+  "linux.bundle": 155.1
+ }
+}
