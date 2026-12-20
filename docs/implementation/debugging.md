@@ -139,6 +139,15 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A screen that comes back empty** (Dec 2026). Going back to the Android app sometimes showed
+  a white screen until the app was closed for good. Reproduced on the emulator: leave the app
+  while it is still starting, let Android stop it, open it from Recents; the WebView had saved
+  no page, `restoreState` loaded nothing, and nothing else did either. Also, a crash of the
+  page's process (shared by every WebView in the app, BotGuard's too) took the whole app down,
+  music included, because `MainActivity` didn't handle `onRenderProcessGone`. *Lessons:* the
+  app keeps the shown page's address itself and loads it (else home), never `restoreState`.
+  Every WebView handles `onRenderProcessGone`; the main one gets a new WebView with the same page.
+
 - **A setting that sets itself back** (Dec 2026). The dislike button set to Hidden kept coming
   back on the phone. Hidden is the default, and a setting back at its default is removed from
   your preferences, not saved. The change goes up to the account 600 ms later; when the app was
