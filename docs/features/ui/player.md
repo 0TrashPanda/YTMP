@@ -8,7 +8,7 @@ Like YTM:
   message says why. A new song shows as loading while it's looked up, not as paused.
 
 - **Mini player** ✅ (phones): at the bottom of every page. The song, **Play on**
-  (cast icon), play/pause and next, and a thin progress line. **Tap it or swipe it up** to open the full player.
+  (cast icon), play/pause and next, and a thin progress line. **Tap it or swipe it up** to open the full player; swiped, the player comes up with the finger, like YTM, and slides back down when let go low (a quick flick up opens it).
 - **Full player** ✅: the album art (with its blurred colours behind it), the song (the
   artist, album and podcast open their page), the position (click or drag to seek), previous,
   play/pause, next (and back 10 s / ahead 30 s for episodes), with **shuffle** and
@@ -76,7 +76,7 @@ Like YTM:
   and save, beside the artist) and the player bar on computers. Hidden (the default: hold thumbs
   up to dislike), Dimmed (darker until you point at it) or Normal.
 - **Swiping up on the player's tabs** ✅ (Settings → Player): opens **that tab**
-  (default) or **always Up next**, wherever on the tabs you swipe.
+  (default) or **always Up next**, wherever on the tabs you swipe The sheet comes up with the finger, like the player.
 - **Order of the player's tabs** ✅ (Settings → Player): **Up next first** (default,
   like YTM: Up next · Lyrics · Related) or **Related first** (Related · Lyrics · Up next).
 - **Up next opens at the current song** ✅, right away (no scrolling down to it); when the

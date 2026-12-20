@@ -8,8 +8,19 @@ import { listening } from './listening.svelte';
 import { read, write } from './storage';
 
 const KEY = 'ytmp.preferences';
+/** Keys changed here and not on the account yet, kept so closing the app doesn't lose them. */
+const PENDING_KEY = 'ytmp.preferencesPending';
 /** Coming back to the page asks the account again at most this often. */
 const REFRESH_MS = 10_000;
+
+function pending(): Set<string> {
+	try {
+		const value = JSON.parse(read(PENDING_KEY) ?? '[]') as unknown;
+		return new Set(Array.isArray(value) ? value.filter((k): k is string => typeof k === 'string') : []);
+	} catch {
+		return new Set();
+	}
+}
 
 function cached(): Record<string, unknown> {
 	try {
@@ -27,8 +38,12 @@ class Preferences {
 	/** Saving on your account failed (they're kept in this browser). */
 	error = $state(false);
 	#loading: Promise<void> | null = null;
-	/** Keys changed and not on the account yet. */
-	#changed = new Set<string>();
+	/**
+	 * Keys changed and not on the account yet. Kept in this browser too: a key set back to its
+	 * default is gone from [#values], so after closing the app it would look never set, and the
+	 * account's old value would come back (the dislike button showing again).
+	 */
+	#changed = pending();
 	#saving: ReturnType<typeof setTimeout> | undefined;
 	#asked = 0;
 
@@ -36,7 +51,10 @@ class Preferences {
 		if (typeof document === 'undefined') return;
 		document.addEventListener('visibilitychange', () => {
 			if (document.visibilityState === 'visible') void this.refresh();
+			// Going to the background (an Android app may be closed there): up now, not in a moment.
+			else this.#flush();
 		});
+		window.addEventListener('pagehide', () => this.#flush());
 	}
 
 	/** The value of [key] (undefined: not set). Reactive: it changes when the account answers. */
@@ -51,13 +69,26 @@ class Preferences {
 		else next[key] = $state.snapshot(value);
 		this.#values = next;
 		write(KEY, JSON.stringify(next));
-		this.#changed.add(key);
+		this.#markChanged(key);
 		// A few clicks in a row (moving something down a list) go up once.
 		clearTimeout(this.#saving);
 		if (this.onAccount) this.#saving = setTimeout(() => void this.#upload(), 600);
 	}
 
+	#markChanged(...keys: string[]): void {
+		for (const k of keys) this.#changed.add(k);
+		write(PENDING_KEY, JSON.stringify([...this.#changed]));
+	}
+
+	#flush(): void {
+		if (!this.#saving) return;
+		clearTimeout(this.#saving);
+		this.#saving = undefined;
+		void this.#upload();
+	}
+
 	async #upload(): Promise<void> {
+		this.#saving = undefined;
 		if (!this.#changed.size) return;
 		const change = Object.fromEntries([...this.#changed].map((k) => [k, this.#values[k] ?? null]));
 		this.#changed.clear();
@@ -68,11 +99,13 @@ class Preferences {
 			for (const k of Object.keys(change)) this.#changed.add(k);
 			this.error = true;
 		}
+		// Changed again while it went up: still pending.
+		write(PENDING_KEY, JSON.stringify([...this.#changed]));
 	}
 
 	/**
-	 * Takes your preferences from your account, once per page. What this browser has and the
-	 * account doesn't (set before logging in, or the first time) goes up to the account.
+	 * Takes your preferences from your account, once per page. What was changed in this browser
+	 * and isn't on the account yet (set before logging in, or offline) goes up to the account.
 	 */
 	load(): Promise<void> {
 		return (this.#loading ??= (async () => {
@@ -82,10 +115,10 @@ class Preferences {
 				return;
 			}
 			try {
-				const stored = await this.#ask();
-				const mine = this.#values;
-				for (const k of Object.keys(mine)) if (!(k in stored) || this.#changed.has(k)) this.#changed.add(k);
-				this.#take(stored);
+				// Only what was changed here goes up (#changed, kept in this browser). Not every key
+				// the account lacks: that's also one set back to its default on another device, and
+				// this browser's old copy would put it back (the dislike button kept coming back).
+				this.#take(await this.#ask());
 				this.onAccount = true;
 				await this.#upload();
 			} catch {
