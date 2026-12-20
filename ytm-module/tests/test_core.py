@@ -74,9 +74,16 @@ class FakeYdl:
         return {"url": FakeYdl.result, "ext": "m4a", "available_at": FakeYdl.available_at, "duration": getattr(FakeYdl, "duration", None)}
 
 
+def _old_link(client: str = "") -> core.StreamInfo:
+    """A link looked up an hour ago. Not "now": Windows' clock can go 16 ms without moving, and a
+    link as new as the question counts as the fresh one."""
+    now = core.time.time()
+    return core.StreamInfo("https://old", now + 3600, "audio/mp4", None, client=client, resolved_at=now - 3600)
+
+
 def test_fresh_stream_skips_the_cache(monkeypatch):
     ytm = _bare_core()
-    ytm._streams = {"abc": core.StreamInfo("https://old", core.time.time() + 3600, "audio/mp4", None)}
+    ytm._streams = {"abc": _old_link()}
     monkeypatch.setattr(core.yt_dlp, "YoutubeDL", FakeYdl)
     monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999")
     assert ytm.stream("ytm:abc").url == "https://old"
@@ -880,8 +887,7 @@ def test_a_cut_off_link_turns_to_the_tv_player_for_a_while(monkeypatch):
     monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999&c=TVHTML5")
     ytm = _bare_core()
     ytm._cut_off = core._CutOff()
-    old = core.StreamInfo("https://old", core.time.time() + 3600, "audio/mp4", None, client="visionos")
-    ytm._streams = {"abc": old}
+    ytm._streams = {"abc": _old_link(client="visionos")}
     assert ytm.stream("ytm:abc", fresh=True).client == "tvhtml5"
     assert FakeYdl.opts[-1]["extractor_args"]["youtube"]["player_client"] == ["tv_samsung", "default", "-visionos"]
     ytm.stream("ytm:other")
@@ -914,7 +920,7 @@ def test_two_asking_for_a_fresh_link_at_once_get_one_lookup(monkeypatch):
     monkeypatch.setattr(core.yt_dlp, "YoutubeDL", SlowYdl)
     monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999&c=TVHTML5")
     ytm = _bare_core()
-    ytm._streams = {"abc": core.StreamInfo("https://old", core.time.time() + 3600, "audio/mp4", None, client="visionos")}
+    ytm._streams = {"abc": _old_link(client="visionos")}
     answers = []
     first = core.threading.Thread(target=lambda: answers.append(ytm.stream("ytm:abc", fresh=True).url))
     first.start()
