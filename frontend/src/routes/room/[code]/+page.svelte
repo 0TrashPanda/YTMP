@@ -333,7 +333,10 @@
 		void [room?.can('skip'), room?.can('seek'), room?.can('output_volume')];
 		// The notification while it plays on speakers or TVs.
 		void s?.outputs.some((o) => o.active);
-		untrack(() => player?.sync());
+		// Not before the room has opened and "Play here" is decided (below): a page that loads
+		// while the app plays this room (Android brought the app back) would first say "not
+		// playing here", and the music would stop for a moment.
+		untrack(() => autoStarted && player?.sync());
 	});
 
 	// Solo rooms play on this device by default (unless you turned it off in that room); in
@@ -350,15 +353,25 @@
 		// Reloaded between two songs for a new version: it played here, so it plays on.
 		const wanted =
 			!!resume || appUpdate.resumes(code) || (visibility === 'private' ? !saved.soloOff(code) : player.canStartWithoutGesture && saved.listening);
-		if (!wanted) return;
+		// Not playing here: the player hears the room now (playing here, enable does).
+		if (!wanted) {
+			untrack(() => player!.sync());
+			return;
+		}
 		untrack(() => {
-			if (player!.enabled) return;
+			if (player!.enabled) {
+				player!.sync();
+				return;
+			}
 			if (player!.canStartWithoutGesture) {
 				const opened = room!;
 				void player!.enable().then(() => {
 					if (resume && playsOn(resume, opened)) void opened.run({ kind: 'Play' }, false);
 				});
-			} else startOnFirstGesture();
+			} else {
+				player!.sync();
+				startOnFirstGesture();
+			}
 		});
 	});
 

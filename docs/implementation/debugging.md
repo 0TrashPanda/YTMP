@@ -153,6 +153,16 @@ What earlier bugs taught, so they aren't learned twice.
   `tests/data` now include one in Hindi. Mess that users don't report (a section missing, a
   page that's just empty) is found by looking for it: run `ytm-mess-hunt.py` now and then.
 
+- **A fresh page that speaks before it knows** (Dec 2026). On Android, music playing in the
+  background stopped for a split second when the app was opened. The logs showed the page
+  loading again (Android had stopped the screen in the background, or its page's process), and
+  the new room page telling the phone's player "not playing here, no song" before it had even
+  joined the room; the player stopped following the room and unloaded the song, and a moment
+  later the page switched *Play here* on and the song loaded again. *Lessons:* a page that
+  drives something already running (the app's player, a speaker) says nothing until it knows
+  what it wants: the room page talks to the player only once the room has opened and *Play
+  here* is decided.
+
 - **A screen that comes back empty** (Dec 2026). Going back to the Android app sometimes showed
   a white screen until the app was closed for good. Reproduced on the emulator: leave the app
   while it is still starting, let Android stop it, open it from Recents; the WebView had saved
