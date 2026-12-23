@@ -36,7 +36,7 @@ const { RoomConnection } = await import('./room.svelte');
 const item = (itemId: string): QueueItem =>
 	({ itemId, song: { id: itemId, title: itemId, durationMs: 200_000 }, addedBy: 'p1', addedByName: 'Anna', addedAt: 0, result: null, origin: 'manual' }) as QueueItem;
 
-function connected(party = false) {
+function connected(party = false, history: QueueItem[] = []) {
 	const room = new RoomConnection('ROOM', 'Anna');
 	room.connect();
 	const socket = FakeSocket.last;
@@ -47,7 +47,7 @@ function connected(party = false) {
 			...(party ? [{ id: 'p2', name: 'Bram', isOwner: false, online: true, listening: true, speakers: [], allow: [], deny: [], roleId: 'owner' }] : [])
 		],
 		queue: [item('q1'), item('q2')],
-		history: [],
+		history,
 		nowPlaying: { item: item('now'), streamUrl: 'https://stream' },
 		playback: { playing: true, positionMs: 0, hostTimeMs: Date.now(), starting: false, speed: 1, loading: false },
 		outputs: [],
@@ -173,10 +173,10 @@ describe('RoomConnection', () => {
 	});
 
 	it('offers Undo for the played songs, only when there are any', () => {
-		const { room } = connected();
-		room.run({ kind: 'ClearHistory' });
-		expect(room.undo).toBeNull();
-		room.state!.history = [item('h1')];
+		const { room: empty } = connected();
+		empty.run({ kind: 'ClearHistory' });
+		expect(empty.undo).toBeNull();
+		const { room } = connected(false, [item('h1')]);
 		room.run({ kind: 'ClearHistory' });
 		expect(room.state?.history).toEqual([]);
 		expect(room.undo).toEqual({ text: 'Removed the played songs', command: { kind: 'UndoRemoveItems' } });

@@ -81,6 +81,13 @@ export class RoomConnection {
 	private hostState: RoomState | null = null;
 	/** My commands the host hasn't answered yet, already shown in [state] (optimistic.ts). */
 	private guesses: { id: string; command: Command; by: Sender }[] = [];
+	/**
+	 * A plain copy of [state], which show() compares against: comparing through [state] itself
+	 * reads every song through the page's reactive state (2,000 songs: ~0.3 s a tap on a phone).
+	 */
+	private shown: RoomState | null = null;
+	/** [shown]'s parts as JSON, worked out once (show() compares them on every tap and event). */
+	private shownJson = new Map<keyof RoomState, string>();
 	/** Errors already shown as a notice, so whoever ran the command doesn't say it again. */
 	private noticed = new WeakSet<ErrorInfo>();
 	private bestRtt = Infinity;
@@ -364,9 +371,12 @@ export class RoomConnection {
 			at: Math.round(this.hostNow() + (Number.isFinite(this.bestRtt) ? this.bestRtt / 2 : 0)),
 			itemId: (index) => `${id}.${index}`
 		};
-		if (!predict(structuredClone(this.hostState), command, by)) return false;
+		// With nothing else waiting, this is what show() would work out: no second copy of the room.
+		const alone = this.guesses.length === 0;
+		const next = structuredClone(this.hostState);
+		if (!predict(next, command, by)) return false;
 		this.guesses.push({ id, command, by });
-		this.show();
+		this.show(alone ? next : undefined);
 		return true;
 	}
 
@@ -374,18 +384,38 @@ export class RoomConnection {
 	 * Shows the host's room with my unanswered commands on top. Only what differs is replaced,
 	 * so the page redraws just that.
 	 */
-	private show(): void {
+	private show(guessed?: RoomState): void {
 		if (!this.hostState) return;
-		const next = structuredClone(this.hostState);
-		for (const g of this.guesses) predict(next, g.command, g.by);
+		let next = guessed;
+		if (!next) {
+			next = structuredClone(this.hostState);
+			for (const g of this.guesses) predict(next, g.command, g.by);
+		}
 		const state = this.state;
-		if (!state) {
+		const shown = this.shown;
+		if (!state || !shown) {
 			this.state = next;
+			this.shown = structuredClone(next);
+			this.shownJson.clear();
 			return;
 		}
 		for (const key of Object.keys(next) as (keyof RoomState)[]) {
-			if (JSON.stringify(state[key]) !== JSON.stringify(next[key])) (state as Record<keyof RoomState, unknown>)[key] = next[key];
+			const json = JSON.stringify(next[key]);
+			let was = this.shownJson.get(key);
+			if (was === undefined) this.shownJson.set(key, (was = JSON.stringify(shown[key])));
+			if (was !== json) {
+				(state as Record<keyof RoomState, unknown>)[key] = next[key];
+				(shown as Record<keyof RoomState, unknown>)[key] = structuredClone(next[key]);
+				this.shownJson.set(key, json);
+			}
 		}
+	}
+
+	/** Shows [state] as it is (no commands of mine on top). */
+	private showPlain(state: RoomState): void {
+		this.state = structuredClone(state);
+		this.shown = structuredClone(state);
+		this.shownJson.clear();
 	}
 
 	dismissNotice(id: number): void {
@@ -412,7 +442,7 @@ export class RoomConnection {
 				this.migrationKey = message.migrationKey;
 				this.participantId = message.participantId;
 				this.hostState = message.state;
-				this.state = structuredClone(message.state);
+				this.showPlain(message.state);
 				this.followCode(message.state);
 				if (this.sentAccountToken && !message.accountId) {
 					// Expired, or from an auth server this host doesn't trust (any more).
@@ -427,7 +457,7 @@ export class RoomConnection {
 			case 'snapshot':
 				this.hostState = message.state;
 				if (this.guesses.length) this.show();
-				else this.state = structuredClone(message.state);
+				else this.showPlain(message.state);
 				this.followCode(message.state);
 				this.seq = message.seq;
 				this.waitingForSnapshot = false;
@@ -467,7 +497,11 @@ export class RoomConnection {
 		applyEvent(s, e);
 		// With my commands on top (when there are any), or the same change to what's shown.
 		if (this.guesses.length) this.show();
-		else if (this.state) applyEvent(this.state, structuredClone(e));
+		else if (this.state) {
+			applyEvent(this.state, structuredClone(e));
+			if (this.shown) applyEvent(this.shown, structuredClone(e));
+			this.shownJson.clear();
+		}
 		if (e.kind === 'RoomUpdated') this.followCode(s);
 		// Not what I did myself ("Anna paused").
 		else if (e.kind === 'Notice' && e.notFor !== this.participantId) this.addNotice(e.message);
