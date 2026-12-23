@@ -82,6 +82,27 @@ work runs, at most 8 s). The web app's own module gets `?urgency=soon` for its n
 Up to 0.61 there were two levels on the phone only, and the next-song lookup counted as *now*:
 search, lyrics and likes waited ~5 s at every song's start (see [debugging](debugging.md#lessons)).
 
+## Staying up
+
+What keeps a server running when something goes wrong, and where it is:
+
+- **Hangs:** `server/Watchdog.kt` asks the database, the coroutine threads and its own
+  `/api/health` every minute; when one hasn't answered for 10 minutes it logs every thread and
+  stops, so Docker starts it again. The module has the same (`ytm-module/ytmp_ytm/watchdog.py`:
+  its event loop and lookup threads). On in Docker, else only with `YTMP_WATCHDOG` /
+  `YTMP_YTM_WATCHDOG` = `on`. Why 10 minutes is next to the number.
+- **Out of memory:** `-XX:+ExitOnOutOfMemoryError` and a memory limit per container
+  (`deploy/docker-compose.yml`, the `pot` helper too): the one that ran away restarts, not the machine.
+- **One bad room or song:** saving rooms and the rooms' cleanup go on with the others when one
+  fails (`RoomManager`), and so does the song cache's genre lookup (`SongCache.genreLoop`). A
+  command that fails answers with an error instead of dropping the connection (`Room.handle`).
+- **Oversized input:** room messages at most 8 MB (`maxFrameSize`), JSON bodies at most 32 MB
+  (`JsonBodyLimit` in `host/Application.kt`); uploads stream to disk and are left out.
+- **A full disk:** the server's song cache leaves 1 GB free (`keepFreeBytes`) for the database and logs.
+- **Long database work:** the song graph's rebuild reads on a connection of its own (see
+  [storage](storage.md#song-graph)), so the shared one isn't held for all of it.
+- **Stopping:** rooms are saved on stop; Docker gives it 30 seconds (`stop_grace_period`).
+
 ## Where things are in the code
 
 Where a new feature usually goes, so it lands next to what it's like.

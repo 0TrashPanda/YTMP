@@ -35,6 +35,21 @@ class Database private constructor(private val url: String, private val user: St
         }
     }
 
+    /**
+     * Runs [block] on a connection of its own, next to the one [use] shares, in one read
+     * transaction (it sees the database as it was when it started): for long reads that mustn't
+     * hold up everyone else (rebuilding the song graph). SQLite (WAL) and PostgreSQL both let it
+     * read while the other connection writes. Only reads: nothing it does is kept.
+     */
+    fun <T> reading(block: (Connection) -> T): T = DriverManager.getConnection(url, user, password).use { c ->
+        c.autoCommit = false
+        try {
+            block(c)
+        } finally {
+            runCatching { c.rollback() }
+        }
+    }
+
     /** The open connection, reopened if it was lost (e.g. PostgreSQL restarted). */
     private fun connection(): Connection {
         connection?.takeIf { !it.isClosed && it.isValid(2) }?.let { return it }

@@ -292,4 +292,11 @@ Proxmox (**Backup** → **Backup now**, or a scheduled backup job).
   for its own data (`JAVA_OPTS` in `docker-compose.yml`); full, it writes that file in the data
   volume (it holds private data, don't share it publicly) and starts again. Delete the file after
   looking at it: a new one is only written when there is none.
+- **"Watchdog: … hasn't answered for 10 minutes: restarting" in the logs:** the server (or the
+  YouTube Music module) hung, and stopped itself so Docker starts it again. The lines after it say
+  what every thread was doing: worth keeping for a bug report. `YTMP_WATCHDOG=off` (server) or
+  `YTMP_YTM_WATCHDOG=off` (module) in the service's `environment` turns it off; outside Docker it
+  is off unless set to `on` (only useful when something starts it again, like systemd's `Restart=`).
+- **The disk is nearly full:** the song cache leaves 1 GB free for the database and logs, whatever
+  its size setting says: it removes songs instead of filling the disk.
 - **Logs:** `docker compose logs -f` (add the two `-f` files with Caddy).

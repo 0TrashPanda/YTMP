@@ -204,9 +204,12 @@ weighs the raw edges of `GET /api/account/graph` with the same formula
 from is all kept (the plays and `radio_fetches`), **all of it is rebuilt**: on the first
 start with the graph or when its version changes, after deleting from a history, and after
 a Takeout import or removing one. `GET /api/account/graph/status` (`GraphBuildStatus`, no login:
-the rebuild holds the one database connection, and it says nothing personal) tells how far a
-rebuild got, for the pages' progress bar (`GraphBuildBar.svelte`, every 500 ms while busy). YTM edges from before radios were kept (`seen = 0`) stay
-until a kept radio makes the same one.
+it says nothing personal) tells how far a rebuild got, for the pages' progress bar (`GraphBuildBar.svelte`, every 500 ms while busy). YTM edges from before radios were kept (`seen = 0`) stay
+until a kept radio makes the same one. A rebuild reads the plays and works out the links on a
+connection of its own (`Database.reading`, a read transaction next to the shared connection), so
+logins, Home and radios go on; only saving them (in batches) holds the shared connection, about a
+third of the time it used to (bench `main`: 1.7 s of 2.5 s, before 5 s of 5 s). Plays reported
+meanwhile wait for the rebuild (`recordPlay` holds the graph), so none are missed.
 
 ### Radio hints
 

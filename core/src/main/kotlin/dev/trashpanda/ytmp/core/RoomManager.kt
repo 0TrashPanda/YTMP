@@ -289,16 +289,17 @@ class RoomManager(
         for (code in unsaved.toList()) {
             unsaved -= code
             val room = rooms[code] ?: continue
-            val saved = room.save()
-            // Closed while saving: don't bring it back. (Deletes run after this, on the same context.)
-            if (rooms[code] !== room) continue
+            // One room that can't be saved (or a hook that fails) mustn't stop the others being saved.
             try {
+                val saved = room.save()
+                // Closed while saving: don't bring it back. (Deletes run after this, on the same context.)
+                if (rooms[code] !== room) continue
                 store.save(saved)
+                if (saved.syncId != null) hooks.onRoomSaved(saved)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 log.warn("Couldn't save room {}", code, e)
             }
-            if (saved.syncId != null) hooks.onRoomSaved(saved)
         }
     }
 
@@ -318,16 +319,22 @@ class RoomManager(
         while (isActive) {
             delay(timeouts.checkInterval)
             for (room in rooms.values) {
-                val nobodyOnline = room.cleanup(timeouts.participantOffline.inWholeMilliseconds)
-                val idle = clock() - room.lastActive
-                timeouts.adminless?.let { room.checkAdminless(it.inWholeMilliseconds) }
-                val expired = when {
-                    room.alwaysOn -> false
-                    room.visibility == RoomVisibility.PUBLIC -> idle > timeouts.emptyRoom.inWholeMilliseconds
-                    room.ownerAccount == null -> timeouts.guestSoloRoom?.let { idle > it.inWholeMilliseconds } ?: false
-                    else -> false
+                // A room that fails here is skipped this time; the loop keeps going for the others.
+                try {
+                    val nobodyOnline = room.cleanup(timeouts.participantOffline.inWholeMilliseconds)
+                    val idle = clock() - room.lastActive
+                    timeouts.adminless?.let { room.checkAdminless(it.inWholeMilliseconds) }
+                    val expired = when {
+                        room.alwaysOn -> false
+                        room.visibility == RoomVisibility.PUBLIC -> idle > timeouts.emptyRoom.inWholeMilliseconds
+                        room.ownerAccount == null -> timeouts.guestSoloRoom?.let { idle > it.inWholeMilliseconds } ?: false
+                        else -> false
+                    }
+                    if (nobodyOnline && expired && rooms.remove(room.code, room)) remove(room)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    log.warn("Room {}: cleanup failed", room.code, e)
                 }
-                if (nobodyOnline && expired && rooms.remove(room.code, room)) remove(room)
             }
         }
     }

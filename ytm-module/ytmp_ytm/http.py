@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import os
@@ -18,7 +19,7 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from . import core, update
+from . import core, update, watchdog
 from .urgency import parse as urgency_of
 
 API_VERSION = 1
@@ -29,12 +30,20 @@ log = logging.getLogger("ytmp_ytm.http")
 _SLOW_CHUNK_S = 5.0
 
 
-def create_app(ytm: core.YtmCore, key: str | None) -> FastAPI:
+def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastAPI:
     http = httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=30.0), follow_redirects=True)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        # [watch]: restart when hung (watchdog.py).
+        beat = None
+        if watch:
+            dog = watchdog.Watchdog()
+            dog.start()
+            beat = asyncio.get_running_loop().create_task(dog.beat())
         yield
+        if beat:
+            beat.cancel()
         await http.aclose()
 
     app = FastAPI(title="YTMP YTM module", version=VERSION, lifespan=lifespan)
@@ -399,7 +408,7 @@ def main() -> None:
     ytm.warm_up()
     if os.environ.get("YTMP_YTM_UPDATE_DIR"):
         update.start()
-    app = create_app(ytm, os.environ.get("YTMP_MODULE_KEY") or None)
+    app = create_app(ytm, os.environ.get("YTMP_MODULE_KEY") or None, watch=watchdog.wanted())
     uvicorn.run(
         app,
         host=os.environ.get("YTMP_YTM_HOST", "127.0.0.1"),

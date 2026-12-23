@@ -35,6 +35,8 @@ services:
     # instead of the whole machine getting stuck (memswap = mem: no swapping).
     mem_limit: 1792m
     memswap_limit: 1792m
+    # On stop it saves every room first (where each song was): more than Docker's 10 seconds when the disk is slow.
+    stop_grace_period: 30s
     volumes:
       - ./ytmp.toml:/config/ytmp.toml:ro
       - ytmp-data:/var/lib/ytmp
@@ -67,6 +69,9 @@ services:
   # Makes the PO tokens (bgutil, ~180 MB of memory). Only the module reaches it.
   pot:
     image: brainicism/bgutil-ytdlp-pot-provider:latest
+    # It uses ~180 MB; if it runs away, only it is restarted.
+    mem_limit: 512m
+    memswap_limit: 512m
     labels:
       com.centurylinklabs.watchtower.enable: "true"
     restart: unless-stopped

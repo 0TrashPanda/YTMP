@@ -22,6 +22,7 @@ import dev.trashpanda.ytmp.protocol.SongCacheSettings
 import dev.trashpanda.ytmp.protocol.DownloadItem
 import dev.trashpanda.ytmp.protocol.UnmatchedSong
 import io.ktor.http.CacheControl
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -35,6 +36,7 @@ import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.origin
 import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.contentType
 import io.ktor.server.request.header
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
@@ -42,6 +44,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondFile
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -240,7 +243,7 @@ interface CacheSettings {
 
 /** What works without an account on an accounts-only host: what's needed to log in, and audio (speakers can't log in). */
 // A TV becoming a party screen has no account (/api/screens); linking it needs someone in the room.
-private val OPEN_WITHOUT_ACCOUNT = listOf("/api/host", "/api/auth/", "/api/account", "/api/admin/", "/api/audio/", "/api/screens", "/api/devices/")
+private val OPEN_WITHOUT_ACCOUNT = listOf("/api/health", "/api/host", "/api/auth/", "/api/account", "/api/admin/", "/api/audio/", "/api/screens", "/api/devices/")
 
 fun isLoopback(call: ApplicationCall): Boolean {
     val address = call.request.origin.remoteAddress
@@ -265,6 +268,9 @@ fun Application.ytmpModule(
     install(WebSockets) {
         pingPeriod = 20.seconds
         timeout = 30.seconds
+        // Room messages are small (a command; a long list of songs to add is a few hundred kB):
+        // a bigger one is a broken or hostile client, and would otherwise be kept in memory whole.
+        maxFrameSize = MAX_ROOM_MESSAGE_BYTES
     }
     install(CallLogging) {
         level = Level.INFO
@@ -272,7 +278,7 @@ fun Application.ytmpModule(
         // loading it), and anything that failed.
         filter { call ->
             val path = call.request.path()
-            (path.startsWith("/api") && path != "/api/log") || path == "/tv" || ((call.response.status()?.value ?: 0) >= 400 && path != "/favicon.ico")
+            (path.startsWith("/api") && path != "/api/log" && path != "/api/health") || path == "/tv" || ((call.response.status()?.value ?: 0) >= 400 && path != "/favicon.ico")
         }
         // Plain text: the log also goes to files.
         disableDefaultColors()
@@ -299,8 +305,21 @@ fun Application.ytmpModule(
         }
     }
 
+    // JSON bodies are read into memory whole: a huge one (a broken or hostile client) is turned
+    // away before it fills the memory. Uploads ([STREAMED_UPLOADS]) are read as they come.
+    val jsonBodyLimit = createRouteScopedPlugin("JsonBodyLimit") {
+        onCall { call ->
+            val length = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: return@onCall
+            if (length <= MAX_JSON_BODY_BYTES || !call.request.contentType().match(ContentType.Application.Json)) return@onCall
+            val path = call.request.path()
+            if (STREAMED_UPLOADS.any { it in path }) return@onCall
+            throw ApiException(HttpStatusCode.PayloadTooLarge, ErrorCode.INVALID, "That's too big to send here")
+        }
+    }
+
     routing {
         route("/api") {
+            install(jsonBodyLimit)
             install(accountsOnly)
             roomRoutes(host)
             catalogRoutes(host)
@@ -314,6 +333,8 @@ fun Application.ytmpModule(
             radioCrawlRoutes("/radio-crawl", sources.radioCrawl) { options.isLocal(it) }
             graphCopyRoutes("/graph-copy", sources.graphCopy) { options.isLocal(it) }
             clientLogRoute()
+            // The host answers at all (a server's watchdog asks it every minute, see server/Watchdog.kt).
+            get("/health") { call.respondText("ok") }
             // Another YTMP host that takes over a zones player asks what this host's zones had before.
             get("/zones/handover") {
                 val zoneHost = call.request.queryParameters["host"]
@@ -338,6 +359,15 @@ fun Application.ytmpModule(
 private data class ClientLogReport(val message: String, val room: String? = null)
 
 private const val CLIENT_LOG_MAX_LENGTH = 500
+
+/** The biggest JSON body the API takes, except on [STREAMED_UPLOADS] (see [ytmpModule]). */
+private const val MAX_JSON_BODY_BYTES = 32L * 1024 * 1024
+
+/** Routes that read what's sent as it comes (files, Takeout and playlist uploads, backups), however big. */
+private val STREAMED_UPLOADS = listOf("/api/convert/", "/api/devices/", "/takeout", "/api/account/imports", "/api/admin/restore")
+
+/** The biggest message a room connection takes (see [ytmpModule]). */
+private const val MAX_ROOM_MESSAGE_BYTES = 8L * 1024 * 1024
 
 private val clientLogLimit = PerMinuteLimit(perMinute = 20)
 

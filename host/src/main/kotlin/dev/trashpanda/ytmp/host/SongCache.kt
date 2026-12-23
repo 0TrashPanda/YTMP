@@ -105,6 +105,11 @@ class SongCache(
     /** Genre lookups: the first this long after start, then one song every [genreGapMs]. */
     private val genreStartMs: Long = GENRE_START_MS,
     private val genreGapMs: Long = GENRE_GAP_MS,
+    /**
+     * Free space the cache leaves on its disk, whatever [maxBytes] says (0: none). A server's
+     * database and logs share the disk: with it full they can't save anymore.
+     */
+    private val keepFreeBytes: Long = 0,
 ) : SharedGenres {
     @Volatile
     var dir: File = dir
@@ -702,7 +707,7 @@ class SongCache(
     fun hasRoom(): Boolean {
         if (maxBytes <= 0 || moving) return false
         val total = synchronized(lock) { entries.values.sumOf { it.size } }
-        return total + usualSongBytes() <= maxBytes / 10 * 9
+        return total + usualSongBytes() <= limitNow(total) / 10 * 9
     }
 
     /** How big a song here usually is: the cached songs' average, 4 MB when there are none. */
@@ -943,7 +948,7 @@ class SongCache(
         saveSoon()
         scope.launch {
             saveCover(song)
-            trim()
+            trim(limitNow(totalBytes))
         }
     }
 
@@ -994,6 +999,13 @@ class SongCache(
             removed++
         }
         log.info("Song cache: {} song(s) removed to make room ({} MB of {} MB)", removed, size / MB, limit / MB)
+    }
+
+    /** [maxBytes], or less when the disk would have under [keepFreeBytes] free with [total] in the cache. */
+    private fun limitNow(total: Long): Long {
+        if (keepFreeBytes <= 0) return maxBytes
+        val free = runCatching { dir.usableSpace }.getOrDefault(0L).takeIf { it > 0 } ?: return maxBytes
+        return minOf(maxBytes, (total + free - keepFreeBytes).coerceAtLeast(0))
     }
 
     private fun keepScore(entry: Entry, now: Long): Long {
@@ -1208,23 +1220,35 @@ class SongCache(
     private suspend fun genreLoop(lookup: GenreLookup) {
         delay(genreStartMs)
         while (true) {
-            val batch = nextForGenre()
-            if (batch.isEmpty()) {
-                // Nothing to look up: what was looked up goes to the server's list.
-                if (synchronized(lock) { unshared.isNotEmpty() }) askShare(emptyList())
-                withTimeoutOrNull(GENRE_RECHECK_MS) { genreSignal.receive() }
-                continue
-            }
-            // The owner's server's list first: what another device (or the server) found already.
-            if (askShare(batch)) continue
-            val song = batch.first()
-            if (!lookUpGenre(lookup, song)) {
+            // Something unexpected (a full disk, a bug) waits a while instead of ending the loop for good.
+            try {
+                genreStep(lookup)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Song cache: looking up genres failed, again in a while", e)
                 delay(GENRE_RETRY_MS)
-                continue
             }
-            if (synchronized(lock) { unshared.size } >= SHARE_EVERY) askShare(emptyList())
-            delay(genreGapMs)
         }
+    }
+
+    private suspend fun genreStep(lookup: GenreLookup) {
+        val batch = nextForGenre()
+        if (batch.isEmpty()) {
+            // Nothing to look up: what was looked up goes to the server's list.
+            if (synchronized(lock) { unshared.isNotEmpty() }) askShare(emptyList())
+            withTimeoutOrNull(GENRE_RECHECK_MS) { genreSignal.receive() }
+            return
+        }
+        // The owner's server's list first: what another device (or the server) found already.
+        if (askShare(batch)) return
+        val song = batch.first()
+        if (!lookUpGenre(lookup, song)) {
+            delay(GENRE_RETRY_MS)
+            return
+        }
+        if (synchronized(lock) { unshared.size } >= SHARE_EVERY) askShare(emptyList())
+        delay(genreGapMs)
     }
 
     /**

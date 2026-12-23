@@ -137,23 +137,42 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         }
     }
 
-    private fun rebuild(b: Building) = db.transaction { c ->
-        kindNumbers.clear()
-        val started = System.currentTimeMillis()
-        c.prepareStatement("INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value").use {
-            it.setString(1, REBUILDS_SETTING)
-            it.setString(2, (rebuilds(c) + 1).toString())
-            it.executeUpdate()
-        }
-        val total = c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM plays").use { if (it.next()) it.getInt(1) else 0 } }
-        val radios = radios(c)
-        forgetLinks(c, radios)
-        val nodes = HashMap<String, Int>()
-        val edges = HashMap<Edge, Counts>()
-        val near = HashMap<Edge, NearCounts>()
-        // A play several accounts heard (same room, same start, same song) counts once for the server.
-        val counted = HashSet<String>()
+    /**
+     * A link a rebuild found while reading the plays, by song (an index into [Found.songs]): made
+     * into an edge between nodes when saving. [counted]: the play, for the server's edge (once per play in a room).
+     */
+    private class FoundLink(val from: Int, val to: Int, val account: String, val imported: Boolean, val counts: Counts, val counted: String?)
+    private class FoundNear(val from: Int, val to: Int, val account: String, val imported: Boolean, val counts: NearCounts)
+
+    /** What reading the plays found: the links, in the order they came, and the songs, each the first time it came. */
+    private class Found {
         var plays = 0
+        val songs = ArrayList<Song>()
+        val index = HashMap<String, Int>()
+        /** In the order they came: a [FoundLink] or a [FoundNear]. */
+        val links = ArrayList<Any>()
+        /** The nodes the songs already have (read with the plays). */
+        val nodes = HashMap<Int, Int>()
+
+        fun song(s: Song): Int = index.getOrPut(s.id) { songs.add(s); songs.size - 1 }
+    }
+
+    /**
+     * Two parts. Reading every play and working out the links is most of the time: it reads on a
+     * connection of its own ([Database.reading]), so logins, Home and radios go on meanwhile.
+     * Only saving the links (the old ones go first) holds the database. New plays wait for the
+     * whole rebuild ([recordPlay][AccountService.recordPlay] holds this graph), so none are missed.
+     */
+    private fun rebuild(b: Building) {
+        val started = System.currentTimeMillis()
+        val found = db.reading { r -> readLinks(r, b) }
+        db.transaction { c -> saveLinks(c, b, found, started, saving = System.currentTimeMillis()) }
+    }
+
+    private fun readLinks(c: Connection, b: Building): Found {
+        val total = c.createStatement().use { s -> s.executeQuery("SELECT COUNT(*) FROM plays").use { if (it.next()) it.getInt(1) else 0 } }
+        var plays = 0
+        val f = Found()
         c.prepareStatement("SELECT account_id, song, played_at, heard_ms, skipped, room_code, shared, import_id FROM plays ORDER BY account_id, played_at").use { statement ->
             statement.executeQuery().use { rows ->
                 var account: String? = null
@@ -173,39 +192,87 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
                     }
                     if (chain.isNotEmpty() && !inSession(chain.last(), current)) chain.clear()
                     for ((h, distance) in soonAfter(chain, current)) {
-                        val from = nodes.getOrPut(h.song.id) { node(c, h.song, update = false) }
-                        val to = nodes.getOrPut(current.song.id) { node(c, current.song, update = false) }
-                        if (from != to) near.merge(Edge(from, to, if (current.imported) IMPORTED_NEAR else PERSONAL_NEAR, id), NearCounts.of(current, distance), NearCounts::plus)
+                        f.links += FoundNear(f.song(h.song), f.song(current.song), id, current.imported, NearCounts.of(current, distance))
                     }
                     chain.addLast(current)
                     if (chain.size > NEAR_LISTEN) chain.removeFirst()
                     val previous = before
                     before = current
                     if (previous == null || !follows(previous, current)) continue
-                    val from = nodes.getOrPut(previous.song.id) { node(c, previous.song, update = false) }
-                    val to = nodes.getOrPut(current.song.id) { node(c, current.song, update = false) }
-                    if (from == to) continue
-                    val counts = counts(current)
-                    edges.merge(Edge(from, to, if (current.imported) IMPORTED else PERSONAL, id), counts, Counts::plus)
-                    // Everyone's imported links are each account's, added up when read (see [edges]).
-                    if (!current.imported && counted.add("${current.roomCode}|${current.playedAt}|${current.song.id}")) {
-                        edges.merge(Edge(from, to, SERVER, ""), counts, Counts::plus)
-                    }
+                    val counted = if (current.imported) null else "${current.roomCode}|${current.playedAt}|${current.song.id}"
+                    f.links += FoundLink(f.song(previous.song), f.song(current.song), id, current.imported, counts(current), counted)
                 }
             }
         }
+        // The nodes the songs have already (nearly all of them: each play made its song's).
+        for ((i, song) in f.songs.withIndex()) nodeOf(c, song.id.take(256))?.let { f.nodes[i] = it }
+        f.plays = plays
+        return f
+    }
+
+    private fun saveLinks(c: Connection, b: Building, found: Found, started: Long, saving: Long) {
+        kindNumbers.clear()
+        c.prepareStatement("INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value").use {
+            it.setString(1, REBUILDS_SETTING)
+            it.setString(2, (rebuilds(c) + 1).toString())
+            it.executeUpdate()
+        }
+        val radios = radios(c)
+        forgetLinks(c, radios)
         b.step = "Saving what goes together"
-        val saving = (edges.size + near.size).coerceAtLeast(1)
+        // Nodes made in the same order as before reading and saving were apart: the same numbers.
+        val nodes = HashMap<Int, Int>()
+        fun node(song: Int) = nodes.getOrPut(song) { found.nodes[song] ?: node(c, found.songs[song], update = false) }
+        val edges = HashMap<Edge, Counts>()
+        val near = HashMap<Edge, NearCounts>()
+        // A play several accounts heard (same room, same start, same song) counts once for the server.
+        val counted = HashSet<String>()
+        for (link in found.links) {
+            when (link) {
+                is FoundNear -> {
+                    val from = node(link.from)
+                    val to = node(link.to)
+                    if (from != to) near.merge(Edge(from, to, if (link.imported) IMPORTED_NEAR else PERSONAL_NEAR, link.account), link.counts, NearCounts::plus)
+                }
+                is FoundLink -> {
+                    val from = node(link.from)
+                    val to = node(link.to)
+                    if (from == to) continue
+                    edges.merge(Edge(from, to, if (link.imported) IMPORTED else PERSONAL, link.account), link.counts, Counts::plus)
+                    // Everyone's imported links are each account's, added up when read (see [edges]).
+                    if (link.counted != null && counted.add(link.counted)) edges.merge(Edge(from, to, SERVER, ""), link.counts, Counts::plus)
+                }
+            }
+        }
+        val toSave = (edges.size + near.size).coerceAtLeast(1)
         var saved = 0
         fun savedOne() {
-            if (++saved % PROGRESS_EVERY == 0) b.fraction = READ_SHARE + SAVE_SHARE * saved / saving
+            if (++saved % PROGRESS_EVERY == 0) b.fraction = READ_SHARE + SAVE_SHARE * saved / toSave
         }
-        for ((edge, counts) in edges) addEdge(c, edge, counts, counts.lastAt).also { savedOne() }
-        for ((edge, counts) in near) addNearEdge(c, edge, counts).also { savedOne() }
+        // One statement each, sent in batches: most of the time the database is held, otherwise.
+        c.prepareStatement(ADD_EDGE).use { statement ->
+            for ((edge, counts) in edges) {
+                setEdge(c, statement, edge, counts, counts.lastAt)
+                statement.addBatch()
+                savedOne()
+                if (saved % SAVE_BATCH == 0) statement.executeBatch()
+            }
+            statement.executeBatch()
+        }
+        c.prepareStatement(ADD_NEAR_EDGE).use { statement ->
+            for ((edge, counts) in near) {
+                setNearEdge(c, statement, edge, counts)
+                statement.addBatch()
+                savedOne()
+                if (saved % SAVE_BATCH == 0) statement.executeBatch()
+            }
+            statement.executeBatch()
+        }
         b.step = "Comparing with YouTube Music's radios"
         b.fraction = READ_SHARE + SAVE_SHARE
         confirmAll(c, radios)
-        log.info("Song graph built from {} plays: {} edges and {} soon after, in {} ms", plays, edges.size, near.size, System.currentTimeMillis() - started)
+        val now = System.currentTimeMillis()
+        log.info("Song graph built from {} plays: {} edges and {} soon after, in {} ms (the database waited {} ms of it)", found.plays, edges.size, near.size, now - started, now - saving)
     }
 
     /** Before building them again: all links go, but those from radios from before they were kept, that none of [radios] made since. */
@@ -1126,48 +1193,39 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
     }
 
     private fun addEdge(c: Connection, edge: Edge, counts: Counts, at: Long) {
-        c.prepareStatement(
-            """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
-               ON CONFLICT (from_song, to_song, kind) DO UPDATE SET
-                 solo_plays = song_edges.solo_plays + excluded.solo_plays,
-                 shared_plays = song_edges.shared_plays + excluded.shared_plays,
-                 skips = song_edges.skips + excluded.skips,
-                 updated_at = CASE WHEN excluded.updated_at > song_edges.updated_at THEN excluded.updated_at ELSE song_edges.updated_at END""",
-        ).use {
-            it.setInt(1, edge.from)
-            it.setInt(2, edge.to)
-            it.setInt(3, kindNumber(c, edge))
-            it.setInt(4, counts.solo)
-            it.setInt(5, counts.shared)
-            it.setInt(6, counts.skips)
-            it.setLong(7, at)
+        c.prepareStatement(ADD_EDGE).use {
+            setEdge(c, it, edge, counts, at)
             it.executeUpdate()
         }
     }
 
+    private fun setEdge(c: Connection, it: java.sql.PreparedStatement, edge: Edge, counts: Counts, at: Long) {
+        it.setInt(1, edge.from)
+        it.setInt(2, edge.to)
+        it.setInt(3, kindNumber(c, edge))
+        it.setInt(4, counts.solo)
+        it.setInt(5, counts.shared)
+        it.setInt(6, counts.skips)
+        it.setLong(7, at)
+    }
+
     /** A "soon after" edge: [counts] more (seen: how often in all; rank_sum: the distances). */
     private fun addNearEdge(c: Connection, edge: Edge, counts: NearCounts) {
-        c.prepareStatement(
-            """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at)
-               VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?)
-               ON CONFLICT (from_song, to_song, kind) DO UPDATE SET
-                 solo_plays = song_edges.solo_plays + excluded.solo_plays,
-                 shared_plays = song_edges.shared_plays + excluded.shared_plays,
-                 seen = song_edges.seen + excluded.seen,
-                 rank_sum = song_edges.rank_sum + excluded.rank_sum,
-                 updated_at = CASE WHEN excluded.updated_at > song_edges.updated_at THEN excluded.updated_at ELSE song_edges.updated_at END""",
-        ).use {
-            it.setInt(1, edge.from)
-            it.setInt(2, edge.to)
-            it.setInt(3, kindNumber(c, edge))
-            it.setInt(4, counts.solo)
-            it.setInt(5, counts.shared)
-            it.setInt(6, counts.solo + counts.shared)
-            it.setInt(7, counts.distance)
-            it.setLong(8, counts.lastAt)
+        c.prepareStatement(ADD_NEAR_EDGE).use {
+            setNearEdge(c, it, edge, counts)
             it.executeUpdate()
         }
+    }
+
+    private fun setNearEdge(c: Connection, it: java.sql.PreparedStatement, edge: Edge, counts: NearCounts) {
+        it.setInt(1, edge.from)
+        it.setInt(2, edge.to)
+        it.setInt(3, kindNumber(c, edge))
+        it.setInt(4, counts.solo)
+        it.setInt(5, counts.shared)
+        it.setInt(6, counts.solo + counts.shared)
+        it.setInt(7, counts.distance)
+        it.setLong(8, counts.lastAt)
     }
 
     /**
@@ -1334,6 +1392,22 @@ class SongGraph(private val db: Database, private val clock: () -> Long = System
         /** In listening, a song goes with the ones up to this many songs after it ("soon after": 2 and 3). */
         const val NEAR_LISTEN = 3
         // The progress bar: how much of a rebuild reading the plays and saving the links take.
+        private const val SAVE_BATCH = 1000
+        private const val ADD_EDGE = """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+               ON CONFLICT (from_song, to_song, kind) DO UPDATE SET
+                 solo_plays = song_edges.solo_plays + excluded.solo_plays,
+                 shared_plays = song_edges.shared_plays + excluded.shared_plays,
+                 skips = song_edges.skips + excluded.skips,
+                 updated_at = CASE WHEN excluded.updated_at > song_edges.updated_at THEN excluded.updated_at ELSE song_edges.updated_at END"""
+        private const val ADD_NEAR_EDGE = """INSERT INTO song_edges (from_song, to_song, kind, solo_plays, shared_plays, skips, ytm_rank, seen, rank_sum, updated_at)
+               VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?)
+               ON CONFLICT (from_song, to_song, kind) DO UPDATE SET
+                 solo_plays = song_edges.solo_plays + excluded.solo_plays,
+                 shared_plays = song_edges.shared_plays + excluded.shared_plays,
+                 seen = song_edges.seen + excluded.seen,
+                 rank_sum = song_edges.rank_sum + excluded.rank_sum,
+                 updated_at = CASE WHEN excluded.updated_at > song_edges.updated_at THEN excluded.updated_at ELSE song_edges.updated_at END"""
         private const val READ_SHARE = 0.35
         private const val SAVE_SHARE = 0.5
         private const val PROGRESS_EVERY = 500

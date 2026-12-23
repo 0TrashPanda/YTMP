@@ -70,6 +70,12 @@ import java.net.URI
 // Lazy: logging is set up from the config (see [setUpLogs]), so nothing may log before that.
 private val log by lazy { LoggerFactory.getLogger("ytmp") }
 
+/**
+ * Disk space the song cache leaves free: the database, its backups and the logs live on the same
+ * disk, and with it full they can't save (accounts, history, rooms). 1 GB is a few hundred songs.
+ */
+private const val CACHE_KEEP_FREE_BYTES = 1L shl 30
+
 /** Usage: `server [path/to/ytmp.toml]`, or set YTMP_CONFIG. */
 fun main(args: Array<String>) {
     val configFile = (args.firstOrNull() ?: System.getenv("YTMP_CONFIG"))?.let(::File)
@@ -113,6 +119,10 @@ fun main(args: Array<String>) {
         val outputs = OutputDrivers(this, listOf(casts, sonos, mpd, zones, tvs))
 
         val db = Database.open(config.database)
+        if (watchdogWanted()) {
+            val selfHost = config.server.host.takeUnless { it == "0.0.0.0" || it == "::" || it.isBlank() } ?: "127.0.0.1"
+            Watchdog(db, this, healthUrl = "http://${if (':' in selfHost) "[$selfHost]" else selfHost}:${config.server.port}/api/health").start()
+        }
         val accounts = Accounts(db)
         // ytmp.toml's settings, with what the admin changed on the admin page over them.
         val settings = ServerSettings(accounts, config)
@@ -124,7 +134,7 @@ fun main(args: Array<String>) {
         graph.buildIfNeeded(accounts)
         val cached = CachedSource(ytm, RadioSource { seed -> ytm.radio(seed).also { graph.learnRadio(seed, it) } }, ytm, ytm)
         // Songs played here, kept so they start at once without a YouTube lookup.
-        val songCache = SongCache(config.cache.folder(config.database), live.cacheBytes, lookup = ytm, audio = ytm, scope = this, genreLookup = GenreLookup.online())
+        val songCache = SongCache(config.cache.folder(config.database), live.cacheBytes, lookup = ytm, audio = ytm, scope = this, genreLookup = GenreLookup.online(), keepFreeBytes = CACHE_KEEP_FREE_BYTES)
         log.info("Song cache: {} ({} MB at most)", songCache.dir, songCache.maxBytes / (1024 * 1024))
         val history = History(db)
         // YouTube Music's radios of the songs here, learned slowly for the song graph (the admin switches it on):
@@ -318,6 +328,16 @@ private fun Application.trustServers(auth: TrustedAuthServers, urls: List<String
             }
         }
     }
+
+/**
+ * The [Watchdog] stops a hung server so it's started again: on by default in Docker (which does
+ * that), elsewhere only with YTMP_WATCHDOG=on (systemd with Restart=, say). YTMP_WATCHDOG=off: never.
+ */
+private fun watchdogWanted(): Boolean = when (System.getenv("YTMP_WATCHDOG")?.lowercase()) {
+    "on", "true", "1" -> true
+    "off", "false", "0" -> false
+    else -> File("/.dockerenv").exists()
+}
 
 /** info or debug, while running (the admin page). */
 private fun setLogLevel(level: String) {
