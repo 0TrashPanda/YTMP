@@ -9,7 +9,7 @@
 	import Picture from './Picture.svelte';
 	import { getSong, search, similar } from '../api';
 	import { parseLink } from '../links';
-	import { addToQueue, menuAt, playNext, playNow, quoted, startRadio, tapSong } from '../songActions';
+	import { addToQueue, menuAt, playNext, playNow, quoted, startRadio } from '../songActions';
 	import { ACTION_ICONS, ACTION_NAMES, RowGestures, type QueueAction } from '../gestures.svelte';
 	import { itemCard } from '../cards';
 	import { openCardMenu } from '../cardMenu.svelte';
@@ -227,7 +227,7 @@
 		round: boolean;
 		/** A song: it can be swiped, and held, like in song lists. */
 		song?: Song;
-		open: () => void;
+		open: (event?: MouseEvent) => void;
 		prefetch?: () => void;
 		menu: (event: MouseEvent, atPointer: boolean) => void;
 	} {
@@ -240,7 +240,8 @@
 				small: smallUrl(song.thumbnails, 400),
 				round: false,
 				song,
-				open: () => tapSong(room, song, onToast),
+				// Like a tap on a song in the lists: Song menu too, and only what this room lets you do.
+				open: (event?: MouseEvent) => topGestures.act('tap', song, event ?? null, (event?.currentTarget as HTMLElement | undefined) ?? null),
 				menu: (event, atPointer) => onMenu({ song, place: 'search', ...menuAt(event.currentTarget as HTMLElement, event, atPointer) })
 			};
 		}
@@ -324,7 +325,7 @@
 						>
 							<button
 								class="group flex w-full items-center gap-4 rounded-lg p-4 pr-12 text-left {offset !== 0 ? 'bg-surface' : 'bg-raised hover:bg-line'}"
-								onclick={t.open}
+								onclick={(e) => t.open(e)}
 								onpointerenter={t.prefetch}
 								oncontextmenu={(e) => {
 									if (t.song) return topGestures.held(e, t.song);
