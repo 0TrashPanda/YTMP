@@ -75,18 +75,35 @@
 		room.run({ kind: command });
 	}
 
+	/**
+	 * The slots shown last time, by key: a song that didn't change keeps its slot, so its row
+	 * isn't worked out again (with 2,000 songs, every change redrew them all: most of a second).
+	 */
+	let shownSlots = new Map<string, Slot>();
+	const canReorder = $derived(room.can('reorder'));
+
 	const slots = $derived.by((): Slot[] => {
 		const s = roomState;
 		if (!s) return [];
+		const before = shownSlots;
+		const kept = new Map<string, Slot>();
+		const slot = (next: Slot): Slot => {
+			const old = before.get(next.key);
+			const same = old && old.kind === next.kind && (old.kind === 'header' || (next.kind !== 'header' && old.item === next.item));
+			const use = same ? old : next;
+			kept.set(use.key, use);
+			return use;
+		};
 		// Keys include the place: while events arrive one by one, a song can briefly be in two
 		// lists at once (e.g. already in the history and still current).
-		const out: Slot[] = s.history.map((item) => ({ kind: 'item', place: 'history', item, key: `h:${item.itemId}` }));
-		if (s.nowPlaying) out.push({ kind: 'current', item: s.nowPlaying.item, key: `c:${s.nowPlaying.item.itemId}` });
-		for (const item of s.queue) out.push({ kind: 'item', place: 'queue', item, key: `q:${item.itemId}` });
+		const out: Slot[] = s.history.map((item) => slot({ kind: 'item', place: 'history', item, key: `h:${item.itemId}` }));
+		if (s.nowPlaying) out.push(slot({ kind: 'current', item: s.nowPlaying.item, key: `c:${s.nowPlaying.item.itemId}` }));
+		for (const item of s.queue) out.push(slot({ kind: 'item', place: 'queue', item, key: `q:${item.itemId}` }));
 		if (s.autoplay.length > 0) {
-			out.push({ kind: 'header', key: 'autoplay-header' });
-			for (const item of s.autoplay) out.push({ kind: 'item', place: 'autoplay', item, key: `a:${item.itemId}` });
+			out.push(slot({ kind: 'header', key: 'autoplay-header' }));
+			for (const item of s.autoplay) out.push(slot({ kind: 'item', place: 'autoplay', item, key: `a:${item.itemId}` }));
 		}
+		shownSlots = kept;
 		// Never a row twice (a list with the same key twice would stop the page): the first one stays.
 		const seen = new Set<string>();
 		out.splice(0, out.length, ...out.filter((slot) => !seen.has(slot.key) && !!seen.add(slot.key)));
@@ -96,15 +113,77 @@
 		return out;
 	});
 
+	// --- only the rows around what's on screen are drawn -------------------------------------
+	// A long queue (2,000 songs) took seconds to open and most of a second per change on a
+	// phone with every row drawn. Rows have fixed heights (h-16, the Autoplay header h-12), so
+	// where each one is is known without drawing it.
+	const ROW = 64;
+	const HEADER = 48;
+	/** Drawn above and below what's on screen: room for gliding, dragging and fast flicks. */
+	const MARGIN = 1600;
+	const heightOf = (slot: Slot) => (slot.kind === 'header' ? HEADER : ROW);
+	/** Where each slot starts, in the list's own coordinates; the last entry is where they end. */
+	const tops = $derived.by(() => {
+		const out = new Array<number>(slots.length + 1);
+		out[0] = 0;
+		for (let i = 0; i < slots.length; i++) out[i + 1] = out[i] + heightOf(slots[i]);
+		return out;
+	});
+	let scrollTop = $state(0);
+	let viewHeight = $state(1000);
+	$effect(() => {
+		const el = list;
+		if (!el) return;
+		const seen = new ResizeObserver(() => (viewHeight = el.clientHeight || 1000));
+		seen.observe(el);
+		return () => seen.disconnect();
+	});
+	/** The first slot at or below [y]. */
+	function slotAt(y: number): number {
+		let lo = 0;
+		let hi = slots.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (tops[mid + 1] <= y) lo = mid + 1;
+			else hi = mid;
+		}
+		return lo;
+	}
+	/** The slots drawn: what's on screen with a margin, and always the one being dragged. */
+	const shownRange = $derived.by(() => {
+		let from = slotAt(Math.max(0, scrollTop - MARGIN));
+		let to = Math.min(slots.length, slotAt(scrollTop + viewHeight + MARGIN) + 1);
+		if (drag && drag.from < slots.length) {
+			from = Math.min(from, drag.from);
+			to = Math.max(to, drag.from + 1);
+		}
+		return { from, to };
+	});
+	const drawn = $derived(slots.slice(shownRange.from, shownRange.to));
+	/** Space for the slots not drawn, above and below the drawn ones. */
+	const spaceAbove = $derived(tops[shownRange.from]);
+	const spaceBelow = $derived(tops[slots.length] - tops[shownRange.to]);
+
+	function scrolled() {
+		scrollTop = list?.scrollTop ?? 0;
+		follow();
+	}
+
 	// Keep the current song at the top, with what's next under it and the history a scroll up:
 	// there right away when the list opens, gliding along when the song changes.
 	let placed = false;
 	$effect(() => {
 		roomState?.nowPlaying?.item.itemId;
 		tick().then(() => {
-			if (!list || list.scrollHeight <= list.clientHeight) return;
-			const current = list.querySelector<HTMLElement>('[data-current]');
-			if (current) list.scrollTo({ top: current.offsetTop, behavior: placed ? scrollBehavior() : 'instant' });
+			if (!list || tops[slots.length] <= list.clientHeight) return;
+			const current = slots.findIndex((slot) => slot.kind === 'current');
+			if (current >= 0) {
+				const behavior = placed ? scrollBehavior() : 'instant';
+				// Far away: what's in between isn't drawn, so jump.
+				const far = Math.abs(tops[current] - list.scrollTop) > MARGIN;
+				list.scrollTo({ top: tops[current], behavior: far ? 'instant' : behavior });
+				scrollTop = list.scrollTop;
+			}
 			placed = true;
 		});
 	});
@@ -149,15 +228,14 @@
 		} catch {
 			// The pointer is gone already.
 		}
-		const elements = [...(list?.querySelectorAll<HTMLElement>('[data-slot]') ?? [])];
 		drag = {
 			from: index,
 			startY: y,
 			startScroll: list?.scrollTop ?? 0,
 			pointerY: y,
 			offset: 0,
-			mids: elements.map((el) => el.offsetTop + el.offsetHeight / 2),
-			height: elements[index]?.offsetHeight ?? 64
+			mids: slots.map((slot, i) => tops[i] + heightOf(slot) / 2),
+			height: slots[index] ? heightOf(slots[index]) : ROW
 		};
 		cancelAnimationFrame(edgeScroll);
 		edgeScroll = requestAnimationFrame(scrollNearEdges);
@@ -176,7 +254,7 @@
 	let dragClick = false;
 
 	function press(event: PointerEvent, index: number) {
-		if (!room.can('reorder') || drag) return;
+		if (!canReorder || drag) return;
 		if (event.pointerType === 'mouse' && event.button !== 0) return;
 		if ((event.target as HTMLElement).closest('[data-no-drag]')) return;
 		const row = event.currentTarget as HTMLElement;
@@ -230,7 +308,8 @@
 			cancelAnimationFrame(edgeScroll);
 			drag = null;
 			heldStill = false;
-			const row = list?.querySelectorAll<HTMLElement>('[data-slot]')[slots.indexOf(slot)] ?? null;
+			const id = slot.kind === 'header' ? slot.key : slot.item.itemId;
+			const row = list?.querySelector<HTMLElement>(`[data-slot][data-id="${CSS.escape(id)}"]`) ?? null;
 			rows.act('hold', slot, null, row);
 			return;
 		}
@@ -324,7 +403,19 @@
 		moved = `${slot.item.song.title}: ${to + 1} of ${items.length}`;
 		const id = slot.item.itemId;
 		// Moving its row takes the focus away: back on its handle, once shown and once the host moved it.
-		const refocus = () => tick().then(() => list?.querySelector<HTMLElement>(`[data-move-id="${CSS.escape(id)}"]`)?.focus());
+		const refocus = async () => {
+			await tick();
+			// Moved out of what's drawn (Home, End): scroll to it first.
+			if (list && !list.querySelector(`[data-move-id="${CSS.escape(id)}"]`)) {
+				const at = slots.findIndex((s) => s.kind !== 'header' && s.item.itemId === id);
+				if (at >= 0) {
+					list.scrollTop = Math.max(0, tops[at] - list.clientHeight / 2);
+					scrollTop = list.scrollTop;
+					await tick();
+				}
+			}
+			list?.querySelector<HTMLElement>(`[data-move-id="${CSS.escape(id)}"]`)?.focus();
+		};
 		void refocus();
 		void room.run({ kind: 'MoveItem', itemId: id, list: slot.place, toIndex: to }).then(refocus);
 	}
@@ -583,8 +674,10 @@
 			{/if}
 		</div>
 	{/if}
-	<div bind:this={list} onscroll={follow} class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-80">
-		{#each slots as slot, index (slot.key)}
+	<div bind:this={list} onscroll={scrolled} class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-80">
+		<div style:height="{spaceAbove}px" aria-hidden="true"></div>
+		{#each drawn as slot, i (slot.key)}
+			{@const index = shownRange.from + i}
 			{@const dragging = drag?.from === index}
 			{@const id = slot.kind === 'header' ? slot.key : slot.item.itemId}
 			{@const instant = dragging || (!!glide && !glide.moving)}
@@ -662,9 +755,9 @@
 							class="flex min-w-0 flex-1 items-center gap-3 text-left h-full pl-2 {canOpen(slot) ? '' : 'cursor-default'}"
 							aria-disabled={!canOpen(slot)}
 							onclick={(e) => !dragClick && rows.act('tap', slot, e, e.currentTarget.parentElement)}
-							title={room.can('reorder') ? `${ACTION_NAMES[rows.of(slot).tap]}. Drag it to move it (or ↑ ↓)` : ACTION_NAMES[rows.of(slot).tap]}
+							title={canReorder ? `${ACTION_NAMES[rows.of(slot).tap]}. Drag it to move it (or ↑ ↓)` : ACTION_NAMES[rows.of(slot).tap]}
 							data-move-id={slot.item.itemId}
-							onkeydown={(e) => room.can('reorder') && moveKey(e, slot)}
+							onkeydown={(e) => canReorder && moveKey(e, slot)}
 						>
 							<Art song={slot.item.song} size={96} class="h-12 w-12" playing={slot.kind === 'current' ? playingMark(room, slot.item.song.id) : null} />
 							<div class="min-w-0 flex-1">
@@ -690,7 +783,7 @@
 						</div>
 						<!-- Touch screens: a handle that moves the song at once (holding the song works too).
 							 Moving and letting go go through the row's own handlers. -->
-						{#if room.can('reorder')}
+						{#if canReorder}
 							<button
 								class="tap hidden touch-none rounded-full p-1.5 text-muted pointer-coarse:block"
 								aria-label="Move {slot.item.song.title}"
@@ -712,6 +805,7 @@
 				</div>
 			{/if}
 		{/each}
+		<div style:height="{spaceBelow}px" aria-hidden="true"></div>
 		{#if roomState && !roomState.nowPlaying && roomState.queue.length === 0 && roomState.autoplay.length === 0}
 			<p class="px-2 py-8 text-center text-sm text-muted">The queue is empty. Search for a song to get started.</p>
 		{/if}
