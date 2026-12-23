@@ -881,7 +881,7 @@ def test_genres_are_youtube_musics_and_kept_for_a_day(monkeypatch):
 
 def test_a_cut_off_link_turns_to_the_tv_player_for_a_while(monkeypatch):
     # YouTube cuts the usual player's links off after their first MB (2026-11): its fresh
-    # links the same. The TV player stands in for an hour, for every song.
+    # links the same. The TV player stands in for a while (10 min), for every song.
     monkeypatch.setattr(core.yt_dlp, "YoutubeDL", FakeYdl)
     monkeypatch.setattr(FakeYdl, "opts", [])
     monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999&c=TVHTML5")
@@ -899,29 +899,10 @@ def test_a_cut_off_link_turns_to_the_tv_player_for_a_while(monkeypatch):
     assert FakeYdl.opts[-1]["extractor_args"]["youtube"]["player_client"] == ["tv_samsung"]
     monkeypatch.setattr(core.pot, "_botguard", None)
 
-    # An hour later the usual player is back.
+    # Once that pause is over the usual player is back.
     monkeypatch.setattr(ytm._cut_off, "_until", core.time.time() - 1)
     ytm.stream("ytm:fourth")
     assert "player_client" not in FakeYdl.opts[-1]["extractor_args"]["youtube"]
-
-
-def test_the_tv_player_stands_in_longer_while_the_usual_one_is_refused_right_away(monkeypatch):
-    now = [1_000_000.0]
-    monkeypatch.setattr(core.time, "time", lambda: now[0])
-    cut_off = core._CutOff()
-    assert cut_off.seen() == 60 * 60
-    assert cut_off.seen() == 0  # the same cut-off, seen again
-    now[0] += 60 * 60 + 60  # refused on the first song after the hour
-    assert cut_off.seen() == 2 * 60 * 60
-    now[0] += 2 * 60 * 60 + 60
-    assert cut_off.seen() == 4 * 60 * 60
-    now[0] += 4 * 60 * 60 + 60
-    assert cut_off.seen() == 8 * 60 * 60
-    now[0] += 8 * 60 * 60 + 60
-    assert cut_off.seen() == 8 * 60 * 60  # at most 8 h
-    # The usual player worked for a while after the pause: an hour again.
-    now[0] += 8 * 60 * 60 + core._CUT_OFF_FRESH_S + 60
-    assert cut_off.seen() == 60 * 60
 
 
 def test_two_asking_for_a_fresh_link_at_once_get_one_lookup(monkeypatch):
