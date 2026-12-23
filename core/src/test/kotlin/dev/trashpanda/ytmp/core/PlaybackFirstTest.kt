@@ -59,4 +59,27 @@ class PlaybackFirstTest {
         testScheduler.advanceUntilIdle()
         assertEquals(listOf("stream", "lyrics"), done)
     }
+
+    @Test
+    fun `the next song looked up early doesn't hold up search or lyrics`() = runTest {
+        // Seen on a phone (2026-12-23): lyrics and search waited ~5 s at every song's start,
+        // behind the next song's lookup, which nobody needed for minutes.
+        val gate = PlaybackFirst()
+        var at = -1L
+        launch { withContext(Urgency.SOON) { gate.stream { delay(5_000) } } }
+        launch { delay(100); gate.other { at = testScheduler.currentTime } }
+        testScheduler.advanceUntilIdle()
+        assertEquals(100L, at)
+    }
+
+    @Test
+    fun `the next song waits for what you're looking at, the background for both`() = runTest {
+        val gate = PlaybackFirst()
+        val done = mutableListOf<String>()
+        launch { gate.other { delay(1_000); done += "search" } }
+        launch { delay(100); withContext(Urgency.SOON) { gate.stream { delay(500); done += "next song" } } }
+        launch { delay(1_200); withContext(Urgency.BACKGROUND) { gate.stream { done += "cache" } } }
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("search", "next song", "cache"), done)
+    }
 }

@@ -47,6 +47,7 @@ def _bare_core() -> core.YtmCore:
     ytm._lock = core.threading.Lock()
     ytm._streams = {}
     ytm._resolving = {}
+    ytm._spares = {}
     ytm._ydl_opts = {"extractor_args": {"youtube": core._PLAYER_SKIP}}
     ytm._pot_url = None
     ytm._bot_check = core._BotCheck()
@@ -136,7 +137,7 @@ def test_yt_dlp_is_kept_between_lookups(monkeypatch):
     assert len(FakeYdl.opts) == 2
 
 
-def test_bot_check_pauses_lookups_for_longer_each_time(monkeypatch):
+def test_bot_check_pauses_lookups_for_two_minutes_each_time(monkeypatch):
     ytm = _bare_core()
     now = [1000.0]
     monkeypatch.setattr(core.time, "time", lambda: now[0])
@@ -146,27 +147,110 @@ def test_bot_check_pauses_lookups_for_longer_each_time(monkeypatch):
         "ERROR: [youtube] abc: Sign in to confirm you\u2019re not a bot. Use --cookies-from-browser or --cookies")
     monkeypatch.setattr(FakeYdl, "result", bot_check)
 
-    with pytest.raises(core.Blocked, match=r"bot check\)\. Try again in 2 min"):
+    with pytest.raises(core.Blocked, match=r"bot check\)\. Try again in 2 min") as e:
         ytm.stream("ytm:abc")
+    assert e.value.retry_at == 1000.0 + 120
     # While paused, YouTube isn't asked at all.
     now[0] += 60
     with pytest.raises(core.Blocked, match="Try again in 1 min"):
         ytm.stream("ytm:def")
     assert len(FakeYdl.opts) == 1
 
-    # Still blocked after the pause: twice as long.
+    # Still blocked after the pause: the same 2 minutes again, not longer.
     now[0] += 61
-    with pytest.raises(core.Blocked, match="Try again in 4 min"):
+    with pytest.raises(core.Blocked, match="Try again in 2 min"):
         ytm.stream("ytm:def")
     assert len(FakeYdl.opts) == 2
 
-    # Working again: the next bot check starts over at the shortest pause.
-    now[0] += 4 * 60 + 1
+    # "Try again now" asks YouTube during the pause, and plays once it works.
+    now[0] += 30
+    monkeypatch.setattr(FakeYdl, "result", "https://ok?expire=9999999999")
+    with pytest.raises(core.Blocked):
+        ytm.stream("ytm:def")
+    assert ytm.stream("ytm:def", retry=True).url == "https://ok?expire=9999999999"
+
+
+def test_background_work_and_playback_have_their_own_bot_check_pause(monkeypatch):
+    ytm = _bare_core()
+    now = [1000.0]
+    monkeypatch.setattr(core.time, "time", lambda: now[0])
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", FakeYdl)
+    monkeypatch.setattr(FakeYdl, "opts", [])
+    bot_check = core.yt_dlp.utils.DownloadError("ERROR: [youtube] abc: Sign in to confirm you\u2019re not a bot.")
+    monkeypatch.setattr(FakeYdl, "result", bot_check)
+
+    # The song cache runs into it: background work stops for hours, playback isn't held up.
+    with pytest.raises(core.Blocked, match="Try again in 120 min"):
+        ytm.stream("ytm:abc", level=core.urgency.BACKGROUND)
     monkeypatch.setattr(FakeYdl, "result", "https://ok?expire=9999999999")
     assert ytm.stream("ytm:def").url == "https://ok?expire=9999999999"
+    with pytest.raises(core.Blocked):
+        ytm.stream("ytm:ghi", level=core.urgency.BACKGROUND)
+    now[0] += 2 * 3600 + 1
+    assert ytm.stream("ytm:ghi", level=core.urgency.BACKGROUND).url == "https://ok?expire=9999999999"
+
+    # Playback runs into it: background work stops too, and doesn't get to try again now.
     monkeypatch.setattr(FakeYdl, "result", bot_check)
     with pytest.raises(core.Blocked, match="Try again in 2 min"):
-        ytm.stream("ytm:ghi")
+        ytm.stream("ytm:jkl")
+    now[0] += 3 * 60
+    monkeypatch.setattr(FakeYdl, "result", "https://ok?expire=9999999999")
+    with pytest.raises(core.Blocked, match="Try again in 117 min"):
+        ytm.stream("ytm:mno", level=core.urgency.BACKGROUND, retry=True)
+    assert ytm.stream("ytm:mno").url == "https://ok?expire=9999999999"
+
+
+def test_a_slow_lookup_someone_waits_for_asks_the_other_player_too(monkeypatch):
+    ytm = _bare_core()
+    monkeypatch.setattr(core, "_RACE_AFTER_S", 0.1)
+
+    class SlowUsualPlayer(FakeYdl):
+        lookups = 0
+
+        def extract_info(self, _url, download):
+            SlowUsualPlayer.lookups += 1
+            clients = self.params["extractor_args"]["youtube"].get("player_client") or []
+            if "tv_samsung" in clients:
+                return {"url": "https://tv?c=TVHTML5&expire=9999999999", "ext": "m4a"}
+            time.sleep(0.6)
+            return {"url": "https://usual?c=VISIONOS&expire=9999999999", "ext": "m4a"}
+
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", SlowUsualPlayer)
+    monkeypatch.setattr(FakeYdl, "opts", [])
+    # Someone waits: the TV player's link wins.
+    assert ytm.stream("ytm:abc").url.startswith("https://tv")
+    # The usual player's link, which came later, takes over when the TV one is refused.
+    time.sleep(0.8)
+    assert ytm.stream("ytm:abc", fresh=True).url.startswith("https://usual")
+    # The next song, looked up early, doesn't race: one lookup.
+    asked = SlowUsualPlayer.lookups
+    assert ytm.stream("ytm:def", level=core.urgency.SOON).url.startswith("https://usual")
+    assert SlowUsualPlayer.lookups == asked + 1
+
+
+def test_the_next_song_races_once_it_has_to_play(monkeypatch):
+    ytm = _bare_core()
+    monkeypatch.setattr(core, "_RACE_AFTER_S", 0.1)
+
+    class SlowUsualPlayer(FakeYdl):
+        def extract_info(self, _url, download):
+            clients = self.params["extractor_args"]["youtube"].get("player_client") or []
+            if "tv_samsung" in clients:
+                return {"url": "https://tv?c=TVHTML5&expire=9999999999", "ext": "m4a"}
+            time.sleep(1.5)
+            return {"url": "https://usual?c=VISIONOS&expire=9999999999", "ext": "m4a"}
+
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", SlowUsualPlayer)
+    answers = []
+    early = core.threading.Thread(target=lambda: answers.append(ytm.stream("ytm:abc", level=core.urgency.SOON).url))
+    early.start()
+    time.sleep(0.3)
+    # The song before it ended: the same lookup is now urgent, and the TV player is asked too.
+    started = time.monotonic()
+    assert ytm.stream("ytm:abc").url.startswith("https://tv")
+    assert time.monotonic() - started < 1.2
+    early.join()
+    assert answers[0].startswith("https://tv")
 
 
 def test_other_failures_dont_pause(monkeypatch):

@@ -12,16 +12,52 @@ from __future__ import annotations
 
 import subprocess
 import threading
+import time
 
 from yt_dlp.extractor.youtube.jsc._builtin.deno import DenoJCP
 from yt_dlp.extractor.youtube.jsc.provider import JsChallengeProviderError
 from yt_dlp.utils import Popen
 
+from . import urgency
+
 AT_ONCE = 2
 TIMEOUT_S = 30.0
 HEAP_MB = 512
 
-_slots = threading.BoundedSemaphore(AT_ONCE)
+
+class _Slots:
+    """[AT_ONCE] Denos at a time, the most urgent lookup first (urgency.py): a song someone
+    tapped doesn't wait behind the song cache filling. Same urgency: in no particular order."""
+
+    def __init__(self, count: int):
+        self._free = count
+        self._cond = threading.Condition()
+        self._waiting: list[urgency.Urgency] = []
+
+    def acquire(self, who: urgency.Urgency, timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        with self._cond:
+            self._waiting.append(who)
+            try:
+                while not (self._free > 0 and who.level <= min(w.level for w in self._waiting)):
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        return False
+                    # Not only when woken: a waiter's urgency can rise while it waits.
+                    self._cond.wait(min(left, 0.5))
+                self._free -= 1
+                return True
+            finally:
+                self._waiting.remove(who)
+                self._cond.notify_all()
+
+    def release(self) -> None:
+        with self._cond:
+            self._free += 1
+            self._cond.notify_all()
+
+
+_slots = _Slots(AT_ONCE)
 
 
 def _with_heap_cap(options: list[str]) -> list[str]:
@@ -35,7 +71,7 @@ def _with_heap_cap(options: list[str]) -> list[str]:
 def run(provider, stdin: str, options: list[str]) -> str:
     """DenoJCP._run_deno with the limits above; [provider] is the DenoJCP."""
     # Waiting longer than a solve may take: the lookups before it are stuck too.
-    if not _slots.acquire(timeout=TIMEOUT_S):
+    if not _slots.acquire(urgency.current.get() or urgency.Urgency(), timeout=TIMEOUT_S):
         raise JsChallengeProviderError(f"No free Deno after {TIMEOUT_S:.0f} s")
     try:
         cmd = [provider.runtime_info.path, "run", *_with_heap_cap(options), "-"]

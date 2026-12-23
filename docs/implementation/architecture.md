@@ -60,6 +60,28 @@ YTMP is made for a **small group of friends**, not for the general public.
 - **History & graph service** (on the auth server): listening history, recap, song graph,
   radio generation
 
+## Urgency
+
+Work on a source (YouTube, through the module) goes in one order everywhere: on the server,
+the desktop app and the phone. New code that asks YouTube for something picks its level.
+
+1. **Now**: a song someone is waiting to hear (tapped, or the room is stuck on it).
+2. **Looking**: what someone is looking at or tapping: search, a page, lyrics, likes.
+3. **Soon**: the next song, looked up early. It moves up to *now* once it has to play.
+4. **Background**: nobody waits: filling the song cache, the radio crawl, imports, saved playlists.
+
+In code: `Urgency` in `core/PlaybackFirst.kt`, set with `withContext(Urgency.SOON) { … }`
+(`BackgroundWork` is `Urgency.BACKGROUND`); a stream lookup without one counts as *now*, other
+work as *looking*. The host sends it with each stream lookup (`?urgency=`, `RemoteSourceModule`);
+the module gives the server's two JavaScript engines (`deno.py`) to the most urgent lookup
+first, races a second player only for *now* and *looking*, and pauses *background* longer
+after YouTube's bot check ([ytm-module](sources/ytm-module.md#urgency-and-racing-a-second-player-)).
+The phone runs its Python work in this order (`PlaybackFirst`: work waits while more urgent
+work runs, at most 8 s). The web app's own module gets `?urgency=soon` for its next song.
+
+Up to 0.61 there were two levels on the phone only, and the next-song lookup counted as *now*:
+search, lyrics and likes waited ~5 s at every song's start (see [debugging](debugging.md#lessons)).
+
 ## Where things are in the code
 
 Where a new feature usually goes, so it lands next to what it's like.

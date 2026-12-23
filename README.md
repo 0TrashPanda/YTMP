@@ -32,7 +32,9 @@ Music, without Premium, and not tied to a single music service.
   amplifier zones; equalizer, sleep timer, downloads on the phone, a song cache and offline
   playlists on the phone and the computer (with genres), a *Local* tab with your own music;
   on the phone songs load in one go (easy on the battery on mobile data) and play on through
-  network switches.
+  network switches; a slow song asks a second YouTube player at once; when YouTube's bot check
+  stops songs, a shield on the mini player says why, tries again every 2 minutes, and can play
+  saved songs meanwhile.
   → [playback and outputs](docs/features/playback-and-outputs.md), [sources](docs/features/music/sources.md)
 - **People and accounts**: optional YTMP accounts with listening history, your YouTube Music
   sign-in (on the phone or the server), friends and shared songs, your rooms on all your

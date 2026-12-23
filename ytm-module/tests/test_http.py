@@ -100,7 +100,7 @@ def test_audio_goes_on_with_a_fresh_link_when_youtube_stops_the_old_one(monkeypa
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(youtube)))
     resolved: list[bool] = []
 
-    def stream(self, song_id: str, fresh: bool = False) -> core.StreamInfo:
+    def stream(self, song_id: str, fresh: bool = False, level: int = 1, retry: bool = False) -> core.StreamInfo:
         resolved.append(fresh)
         return core.StreamInfo(f"https://{'new' if fresh else 'old'}/a", core.time.time() + 3600, "audio/mp4", None)
 

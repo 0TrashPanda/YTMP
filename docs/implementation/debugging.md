@@ -345,6 +345,16 @@ What earlier bugs taught, so they aren't learned twice.
   which has every play; YouTube Music's gives the newest songs. *Lessons:* a fake of an outside
   service copies what it really sends, not what the code hopes for; check a rule against real
   data once before relying on it.
+- **Search and lyrics waited for the next song** (Dec 2026). On the phone, every song's start
+  held up search, lyrics, Home and likes for ~5 s: the room looks up the next song right away,
+  and that lookup counted as a song someone waits for, so all other Python work waited for it
+  (`PlaybackFirst`, up to 8 s). It got worse when the TV player (~5 s a lookup) stood in for
+  the usual one. The server had the same kind of mistake the other way round: no order at
+  all, so a cache fill could take one of the two JavaScript engines a tapped song needed.
+  *Lessons:* one urgency scale for all work on a source ([architecture](architecture.md#urgency)),
+  set where the work starts by who waits for it. A retry or pause length comes from comparing
+  what each wrong guess costs per song (a refused try: one request; a pause: minutes without
+  music), not from copying a backoff found elsewhere in the code.
 
 ## Sources
 

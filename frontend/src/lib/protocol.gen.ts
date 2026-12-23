@@ -186,6 +186,10 @@ export interface CommandPlayNow {
   song: Song;
 }
 
+export interface CommandPlaySavedMeanwhile {
+  kind: "PlaySavedMeanwhile";
+}
+
 export interface CommandPlayerEnded {
   kind: "PlayerEnded";
   itemId: string;
@@ -362,6 +366,10 @@ export interface CommandStartRadio {
   options: RadioOptions | null;
 }
 
+export interface CommandTryAgainNow {
+  kind: "TryAgainNow";
+}
+
 export interface CommandUnban {
   kind: "Unban";
   banId: string;
@@ -434,6 +442,7 @@ export type Command =
   | CommandPause
   | CommandPlay
   | CommandPlayNow
+  | CommandPlaySavedMeanwhile
   | CommandPlayerEnded
   | CommandPlayerReady
   | CommandPlayerStalled
@@ -462,6 +471,7 @@ export type Command =
   | CommandShuffleQueue
   | CommandSkip
   | CommandStartRadio
+  | CommandTryAgainNow
   | CommandUnban
   | CommandUndoClearRoom
   | CommandUndoRemoveItems
@@ -736,6 +746,16 @@ export interface EventSkipVotesChanged {
   skipVotes: SkipVotes | null;
 }
 
+export interface SourceBlock {
+  retryAtMs: number;
+  savedOnly: boolean;
+}
+
+export interface EventSourceBlockChanged {
+  kind: "SourceBlockChanged";
+  sourceBlock: SourceBlock | null;
+}
+
 export interface EventStreamReady {
   kind: "StreamReady";
   itemId: string;
@@ -767,6 +787,7 @@ export type Event =
   | EventRoomUpdated
   | EventSettingsChanged
   | EventSkipVotesChanged
+  | EventSourceBlockChanged
   | EventStreamReady;
 
 export interface ServerMessageEvent {
@@ -830,6 +851,7 @@ export interface RoomState {
   adminless: boolean;
   repeat: RepeatMode;
   skipVotes: SkipVotes | null;
+  sourceBlock: SourceBlock | null;
 }
 
 export interface ServerMessageSnapshot {

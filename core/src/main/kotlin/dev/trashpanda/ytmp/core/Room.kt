@@ -36,6 +36,7 @@ import dev.trashpanda.ytmp.protocol.RoomState
 import dev.trashpanda.ytmp.protocol.RoomVisibility
 import dev.trashpanda.ytmp.protocol.ServerMessage
 import dev.trashpanda.ytmp.protocol.SkipVotes
+import dev.trashpanda.ytmp.protocol.SourceBlock
 import dev.trashpanda.ytmp.protocol.Song
 import dev.trashpanda.ytmp.protocol.isEpisodeSpeed
 import java.net.URLEncoder
@@ -48,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.CopyOnWriteArrayList
 import org.slf4j.LoggerFactory
 
@@ -191,6 +193,16 @@ class Room(
 
     /** Nobody who runs the room has been here for a while (see [checkAdminless]). */
     private var adminless = false
+
+    /** YouTube's bot check stops songs that aren't saved ([RoomState.sourceBlock]), or null. */
+    private var sourceBlock: SourceBlock? = null
+    /** The song YouTube refused: asked for again at [SourceBlock.retryAtMs]; getting it ends the block. */
+    private var blockedSong: String? = null
+    /** The music was playing when the block came (or someone pressed play since): it plays once it's over. */
+    private var resumeAfterBlock = false
+    private var unblockJob: Job? = null
+    /** Songs skipped in a row for not being saved ([SourceBlock.savedOnly]). */
+    private var skippedUnsaved = 0
     private var adminSeenAt = clock()
 
     /** Never deleted for being empty. */
@@ -983,13 +995,42 @@ class Room(
                     wantPlaying = true
                     playback.resume()
                     emitPlayback()
-                    // A restored room has a current song but no stream yet.
-                    if (streamUrl == null && resolveJob?.isActive != true) resolve(current!!)
+                    // A restored room has a current song but no stream yet. The song YouTube's
+                    // bot check refused: pressing play is trying again now.
+                    val retry = sourceBlock != null && current!!.song.id == blockedSong
+                    if (retry) resumeAfterBlock = true
+                    if (streamUrl == null && resolveJob?.isActive != true) resolve(current!!, tryNow = retry)
                 }
             }
             Command.Pause -> {
                 need(member, Permission.PLAY_PAUSE)?.let { return it }
+                resumeAfterBlock = false
                 pausePlayback()
+            }
+            Command.TryAgainNow -> {
+                need(member, Permission.PLAY_PAUSE)?.let { return it }
+                if (sourceBlock == null) return null
+                resumeAfterBlock = true
+                scope.launch { tryUnblock(now = true) }
+            }
+            Command.PlaySavedMeanwhile -> {
+                need(member, Permission.PLAY_PAUSE)?.let { return it }
+                val block = sourceBlock ?: return null
+                if (!block.savedOnly) {
+                    sourceBlock = block.copy(savedOnly = true)
+                    emit(Event.SourceBlockChanged(sourceBlock))
+                }
+                skippedUnsaved = 0
+                resumeAfterBlock = true
+                wantPlaying = true
+                val item = current
+                if (item == null || (item.song.id == blockedSong && streamUrl == null)) {
+                    if (item != null) retireCurrent(QueueItemResult.SKIPPED)
+                    playNextFromQueue()
+                } else {
+                    playback.resume()
+                    emitPlayback()
+                }
             }
             is Command.Skip -> {
                 if (!mayVoteOrSkip(member)) return need(member, Permission.SKIP)
@@ -1887,7 +1928,7 @@ class Room(
      * When everyone playing the room looks songs up themselves first, the host doesn't: they get
      * [ownLookupLink]. When the host's lookup fails and someone playing can look it up, too.
      */
-    private fun resolve(item: QueueItem) {
+    private fun resolve(item: QueueItem, tryNow: Boolean = false) {
         resolveJob?.cancel()
         val theirsFirst = listenersLookUp(item.song, first = true)
         // An episode: where whoever added it stopped, looked up while the stream loads.
@@ -1907,7 +1948,7 @@ class Room(
             }
             val started = System.nanoTime()
             val stream = if (theirsFirst) Result.success(ResolvedStream(ownLookupLink(item.song.id), durationMs = null))
-                else runCatching { streams.resolve(item.song.id) }
+                else runCatching { if (tryNow) withContext(TryAgainNow) { streams.resolve(item.song.id) } else streams.resolve(item.song.id) }
             val took = (System.nanoTime() - started) / 1_000_000
             stream.onSuccess { log.info("Room {}: {} \"{}\" ready in {} ms", code, item.song.id, item.song.title, took) }
                 .onFailure { if (it !is CancellationException) log.warn("Room {}: {} \"{}\" can't play after {} ms: {}", code, item.song.id, item.song.title, took, it.message) }
@@ -1924,6 +1965,8 @@ class Room(
                 }
                 usable.onSuccess {
                     failedInARow = 0
+                    skippedUnsaved = 0
+                    if (item.song.id == blockedSong) unblocked()
                     exactDuration(item, it.durationMs)
                     resumeFrom(saved, current ?: item)
                     streamUrl = it.url
@@ -1935,9 +1978,25 @@ class Room(
                     if (e is CancellationException) throw e
                     if (e is SourceBlocked) {
                         failedInARow = 0
-                        emit(Event.Notice("Paused: ${e.message}"))
-                        pausePlayback()
-                        return@withLock null
+                        val new = sourceBlock == null
+                        if (new) resumeAfterBlock = wantPlaying
+                        blocked(item.song.id, e)
+                        if (sourceBlock?.savedOnly != true) {
+                            // Once (older apps show only this; newer ones the icon too).
+                            if (new) emit(Event.Notice("Paused: ${e.message}"))
+                            pausePlayback()
+                            return@withLock null
+                        }
+                        // Play saved songs meanwhile: on to the next, unless none comes up.
+                        if (++skippedUnsaved >= MAX_UNSAVED_SKIPS) {
+                            skippedUnsaved = 0
+                            emit(Event.Notice("No saved songs coming up: paused until YouTube lets songs through again"))
+                            pausePlayback()
+                            return@withLock null
+                        }
+                        retireCurrent(QueueItemResult.SKIPPED)
+                        playNextFromQueue()
+                        return@withLock queue.firstOrNull()?.takeIf { !listenersLookUp(it.song, first = true) }
                     }
                     if (e !is NotOnDevice && ++failedInARow >= MAX_FAILED_IN_A_ROW) {
                         // Probably no internet: don't skip through the whole queue, wait on this song.
@@ -2411,6 +2470,7 @@ class Room(
         radioOptions = radioOptions,
         migration = migration,
         adminless = adminless,
+        sourceBlock = sourceBlock,
         repeat = repeat,
         skipVotes = skipVotes(),
     )
@@ -2447,8 +2507,65 @@ class Room(
         }
     }
 
+    /** YouTube's bot check refused [songId] ([e]): the icon, and another try at its retry time. */
+    private fun blocked(songId: String, e: SourceBlocked) {
+        blockedSong = songId
+        val retryAt = e.retryAtMs?.takeIf { it > clock() } ?: (clock() + BLOCK_RETRY_MS)
+        sourceBlock = SourceBlock(retryAt, savedOnly = sourceBlock?.savedOnly == true)
+        emit(Event.SourceBlockChanged(sourceBlock))
+        unblockJob?.cancel()
+        val at = sourceBlock!!.retryAtMs
+        unblockJob = scope.launch {
+            delay((at - clock()).coerceAtLeast(0) + 1_000)
+            tryUnblock(now = false)
+        }
+    }
+
+    /** YouTube answers again: the icon goes. */
+    private fun unblocked() {
+        if (sourceBlock == null) return
+        sourceBlock = null
+        blockedSong = null
+        skippedUnsaved = 0
+        unblockJob?.cancel()
+        emit(Event.SourceBlockChanged(null))
+    }
+
+    /**
+     * Asks YouTube again for the song its bot check refused ([now]: *Try again now*, also while
+     * the source pauses lookups). The song still playing: it plays once it works, if the music
+     * was playing; otherwise only asked (a saved song plays meanwhile). Called without [mutex].
+     */
+    private suspend fun tryUnblock(now: Boolean) {
+        val songId = mutex.withLock {
+            if (sourceBlock == null) return
+            val item = current
+            if (item != null && item.song.id == blockedSong && streamUrl == null && resolveJob?.isActive != true) {
+                if (resumeAfterBlock && !wantPlaying) {
+                    wantPlaying = true
+                    playback.resume()
+                    emitPlayback()
+                }
+                resolve(item, tryNow = now)
+                return
+            }
+            blockedSong ?: return
+        }
+        val result = runCatching { if (now) withContext(TryAgainNow) { streams.resolve(songId) } else streams.resolve(songId) }
+        mutex.withLock {
+            if (sourceBlock == null || blockedSong != songId) return
+            when (val e = result.exceptionOrNull()) {
+                is CancellationException -> throw e
+                is SourceBlocked -> blocked(songId, e)
+                // It plays, or fails for its own reasons: YouTube answers again.
+                else -> unblocked()
+            }
+        }
+    }
+
     private suspend fun warm(song: Song) {
-        runCatching { streams.resolveStream(song.id) }
+        // Nobody needs it for minutes: after what people are looking at (docs: urgency).
+        runCatching { withContext(Urgency.SOON) { streams.resolveStream(song.id) } }
             .onFailure { if (it !is CancellationException) log.info("Room {}: warming up the next song {} failed: {}", code, song.id, it.message) }
     }
 
@@ -2502,6 +2619,10 @@ class Room(
 
         /** Songs that fail to load in a row before the room pauses instead of skipping on. */
         const val MAX_FAILED_IN_A_ROW = 3
+        /** YouTube's bot check without a time to try again: the room tries after this long. */
+        const val BLOCK_RETRY_MS = 2 * 60_000L
+        /** Play saved songs meanwhile: songs skipped in a row (none saved) before the room pauses. */
+        const val MAX_UNSAVED_SKIPS = 25
         /** Episodes resume from where they were left after this much... */
         const val RESUME_MIN_MS = 30_000L
         /** ...unless less than this was left. */

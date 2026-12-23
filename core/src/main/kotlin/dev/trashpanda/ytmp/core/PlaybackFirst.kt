@@ -5,48 +5,76 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /**
- * Looking up the song that has to play goes first: other work on the same source (a radio,
- * lyrics, a page, a search) waits while a stream is looked up, up to [maxWaitMs], so it doesn't
- * slow that down. For a source that does everything in one place, like the phone's Python.
+ * How urgent work on a source is, most urgent first (docs/implementation/architecture.md#urgency).
+ * Set it with `withContext(Urgency.SOON) { … }`; a stream lookup without one is [NOW], other work
+ * [LOOKING]. The module gets it with each stream lookup (`?urgency=`), and the phone's Python
+ * runs work in this order ([PlaybackFirst]).
  */
-class PlaybackFirst(private val maxWaitMs: Long = 8_000) {
-    private val lookups = MutableStateFlow(0)
+enum class Urgency : CoroutineContext.Element {
+    /** A song someone is waiting to hear: tapped, or the room is stuck on it. */
+    NOW,
 
-    /** A stream lookup: goes right away, and holds up [other] work while it runs. */
-    suspend fun <T> playback(block: suspend () -> T): T {
-        lookups.update { it + 1 }
-        try {
-            return block()
-        } finally {
-            lookups.update { it - 1 }
-        }
-    }
+    /** What someone is looking at or tapping: search, a page, lyrics, likes. */
+    LOOKING,
 
-    /**
-     * A stream lookup: [playback], unless it runs in [BackgroundWork] (filling the song cache,
-     * which nobody is waiting to hear): then it's [other] work like the rest.
-     */
-    suspend fun <T> stream(block: suspend () -> T): T =
-        if (currentCoroutineContext()[BackgroundWorkKey] != null) other(block) else playback(block)
+    /** The next song, looked up early. It becomes [NOW] once it has to play (the module and the phone raise it). */
+    SOON,
 
-    /** Anything else: waits until no stream is being looked up (or for [maxWaitMs] at most). */
-    suspend fun <T> other(block: suspend () -> T): T {
-        withTimeoutOrNull(maxWaitMs) { lookups.first { it == 0 } }
-        return block()
-    }
+    /** Nobody waits: filling the song cache, the radio crawl, imports, saved playlists. */
+    BACKGROUND;
+
+    override val key: CoroutineContext.Key<*> get() = Key
+
+    /** As the module's `urgency` parameter. */
+    val param: String get() = name.lowercase()
+
+    companion object Key : CoroutineContext.Key<Urgency>
+}
+
+/** Work nobody is waiting for, like the song cache fetching songs: `withContext(BackgroundWork) { … }`. */
+val BackgroundWork = Urgency.BACKGROUND
+
+/**
+ * Someone asked to try a song now, also while YouTube's bot check pauses lookups (the room's
+ * *Try again now*): `withContext(TryAgainNow) { … }` around the lookup.
+ */
+object TryAgainNow : CoroutineContext.Element, CoroutineContext.Key<TryAgainNow> {
+    override val key: CoroutineContext.Key<*> get() = this
 }
 
 /**
- * Work nobody is waiting for, like the song cache fetching songs in the background:
- * `withContext(BackgroundWork) { … }`. Its stream lookups don't hold up other work
- * ([PlaybackFirst.stream]). Up to 0.60.2 they did, so the like button, lyrics and Home waited up
- * to 8 s whenever the cache was filling.
+ * Work on a source that does everything in one place (the phone's Python) goes by [Urgency]:
+ * work waits while more urgent work runs, up to [maxWaitMs], so a song that has to start
+ * doesn't wait for a radio, lyrics or a page, and your search doesn't wait for the next song
+ * being looked up early. Up to 0.60.2 cache fills held up everything for up to 8 s; up to
+ * 0.61 the next-song lookup did (it counted as a song someone waits for).
  */
-object BackgroundWork : AbstractCoroutineContextElement(BackgroundWorkKey)
+class PlaybackFirst(private val maxWaitMs: Long = 8_000) {
+    private val running = MutableStateFlow(List(Urgency.entries.size) { 0 })
 
-/** [BackgroundWork]'s key (an object can't be its own key: it isn't there yet while it's made). */
-internal object BackgroundWorkKey : CoroutineContext.Key<BackgroundWork>
+    /** [block] as work of [urgency]: waits until nothing more urgent runs (or [maxWaitMs]). */
+    suspend fun <T> run(urgency: Urgency, block: suspend () -> T): T {
+        if (urgency != Urgency.NOW) {
+            withTimeoutOrNull(maxWaitMs) { running.first { counts -> (0 until urgency.ordinal).all { counts[it] == 0 } } }
+        }
+        running.update { counts -> counts.toMutableList().also { it[urgency.ordinal]++ } }
+        try {
+            return block()
+        } finally {
+            running.update { counts -> counts.toMutableList().also { it[urgency.ordinal]-- } }
+        }
+    }
+
+    /** A song someone is waiting for: goes right away. */
+    suspend fun <T> playback(block: suspend () -> T): T = run(Urgency.NOW, block)
+
+    /** A stream lookup: as urgent as its context says ([Urgency]), else [Urgency.NOW]. */
+    suspend fun <T> stream(block: suspend () -> T): T = run(currentCoroutineContext()[Urgency] ?: Urgency.NOW, block)
+
+    /** Anything else: as its context says, but never above [Urgency.LOOKING]. */
+    suspend fun <T> other(block: suspend () -> T): T =
+        run(maxOf(currentCoroutineContext()[Urgency] ?: Urgency.LOOKING, Urgency.LOOKING), block)
+}

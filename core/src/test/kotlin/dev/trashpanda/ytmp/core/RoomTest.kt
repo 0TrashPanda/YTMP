@@ -24,6 +24,9 @@ import dev.trashpanda.ytmp.protocol.RoomState
 import dev.trashpanda.ytmp.protocol.RoomVisibility
 import dev.trashpanda.ytmp.protocol.ServerMessage
 import dev.trashpanda.ytmp.protocol.Song
+import dev.trashpanda.ytmp.protocol.SourceBlock
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -429,6 +432,94 @@ class RoomTest {
         runCurrent()
         assertEquals("ytm:song1", client.state.nowPlaying?.item?.song?.id)
         assertTrue(client.state.playback.playing)
+    }
+
+    @Test
+    fun `the bot check shows on the room, which tries again by itself and plays on`() = runTest {
+        val now = { testScheduler.currentTime }
+        class Blocked : Exception("bot check. Try again in 2 min."), SourceBlocked {
+            override val retryAtMs = now() + 120_000L
+        }
+        var blocked = true
+        val asked = mutableListOf<String>()
+        val room = Room("ABCD", "Test", "owner-token", RoomVisibility.PUBLIC, { id -> asked += id; if (blocked) throw Blocked() else "https://stream/$id" }, backgroundScope) {
+            testScheduler.currentTime
+        }
+        val client = room.connect()
+        room.run(client, Command.AddSongs(listOf(song(1)), QueuePosition.END))
+        runCurrent()
+        assertEquals(SourceBlock(retryAtMs = 120_000L), client.state.sourceBlock)
+        assertFalse(client.state.playback.playing)
+
+        // Still blocked at the first try: the same 2 minutes again, and one notice in all.
+        advanceTimeBy(121_500)
+        runCurrent()
+        assertEquals(listOf("ytm:song1", "ytm:song1"), asked)
+        assertEquals(1, client.events.filterIsInstance<Event.Notice>().size)
+
+        blocked = false
+        advanceTimeBy(121_500)
+        runCurrent()
+        assertNull(client.state.sourceBlock)
+        assertEquals("https://stream/ytm:song1", client.state.nowPlaying?.streamUrl)
+        assertTrue(client.state.playback.playing)
+    }
+
+    @Test
+    fun `try again now asks the source even while it pauses lookups`() = runTest {
+        class Blocked : Exception("bot check"), SourceBlocked
+        val room = Room("ABCD", "Test", "owner-token", RoomVisibility.PUBLIC, { id ->
+            if (currentCoroutineContext()[TryAgainNow] == null) throw Blocked() else "https://stream/$id"
+        }, backgroundScope) { testScheduler.currentTime }
+        val client = room.connect()
+        room.run(client, Command.AddSongs(listOf(song(1)), QueuePosition.END))
+        runCurrent()
+        assertNotNull(client.state.sourceBlock)
+
+        room.run(client, Command.TryAgainNow)
+        runCurrent()
+        assertNull(client.state.sourceBlock)
+        assertTrue(client.state.playback.playing)
+    }
+
+    @Test
+    fun `play saved songs meanwhile skips the ones that aren't saved, until YouTube answers again`() = runTest {
+        class Blocked : Exception("bot check"), SourceBlocked
+        var blocked = true
+        val saved = setOf("ytm:song3")
+        val room = Room("ABCD", "Test", "owner-token", RoomVisibility.PUBLIC, { id ->
+            if (blocked && id !in saved) throw Blocked() else "https://stream/$id"
+        }, backgroundScope) { testScheduler.currentTime }
+        val client = room.connect()
+        room.run(client, Command.AddSongs(listOf(song(1), song(2), song(3), song(4)), QueuePosition.END))
+        runCurrent()
+        assertEquals("ytm:song1", client.state.nowPlaying?.item?.song?.id)
+
+        room.run(client, Command.PlaySavedMeanwhile)
+        runCurrent()
+        assertEquals("ytm:song3", client.state.nowPlaying?.item?.song?.id)
+        assertTrue(client.state.playback.playing)
+        assertEquals(true, client.state.sourceBlock?.savedOnly)
+
+        // At the retry time the room asks for a song YouTube refused, without playing it.
+        blocked = false
+        advanceTimeBy(Room.BLOCK_RETRY_MS + 1_500)
+        runCurrent()
+        assertNull(client.state.sourceBlock)
+        assertEquals(QueueItemResult.SKIPPED, client.state.history.first { it.song.id == "ytm:song2" }.result)
+    }
+
+    @Test
+    fun `the next song is looked up early as not urgent`() = runTest {
+        val urgencies = mutableListOf<Pair<String, Urgency?>>()
+        val room = Room("ABCD", "Test", "owner-token", RoomVisibility.PUBLIC, { id ->
+            urgencies += id to currentCoroutineContext()[Urgency]
+            "https://stream/$id"
+        }, backgroundScope) { testScheduler.currentTime }
+        val client = room.connect()
+        room.run(client, Command.AddSongs(listOf(song(1), song(2)), QueuePosition.END))
+        runCurrent()
+        assertEquals(listOf("ytm:song1" to null, "ytm:song2" to Urgency.SOON), urgencies)
     }
 
     @Test

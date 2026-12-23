@@ -70,3 +70,20 @@ def test_no_more_than_two_at_once(tmp_path, monkeypatch):
         running += 1 if line == "+" else -1
         most = max(most, running)
     assert most == deno.AT_ONCE
+
+
+def test_the_most_urgent_lookup_gets_the_next_deno():
+    slots = deno._Slots(1)
+    background, now = deno.urgency.Urgency(deno.urgency.BACKGROUND), deno.urgency.Urgency(deno.urgency.NOW)
+    assert slots.acquire(deno.urgency.Urgency(), timeout=1)
+    order = []
+    waiters = [threading.Thread(target=lambda u=u: (slots.acquire(u, timeout=5), order.append(u.level), slots.release()))
+               for u in (background, now)]
+    waiters[0].start()
+    time.sleep(0.1)
+    waiters[1].start()
+    time.sleep(0.1)
+    slots.release()
+    for t in waiters:
+        t.join()
+    assert order == [deno.urgency.NOW, deno.urgency.BACKGROUND]

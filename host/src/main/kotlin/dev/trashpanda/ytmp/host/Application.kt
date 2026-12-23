@@ -64,7 +64,13 @@ class ApiException(val status: HttpStatusCode, val code: ErrorCode, message: Str
 open class SourceException(message: String) : Exception(message)
 
 /** YouTube's bot check: no lookups from this network for a while (see [SourceBlocked]). */
-class SourceBlockedException(message: String) : SourceException(message), SourceBlocked
+class SourceBlockedException(message: String, override val retryAtMs: Long? = retryAtFrom(message)) : SourceException(message), SourceBlocked {
+    companion object {
+        /** "… Try again in 2 min." -> about then, for a source that doesn't say exactly (the phone's Python, older modules). */
+        fun retryAtFrom(message: String, now: Long = System.currentTimeMillis()): Long? =
+            Regex("""Try again in (\d+) min""").find(message)?.groupValues?.get(1)?.toLongOrNull()?.let { now + it * 60_000 }
+    }
+}
 
 /** Streams a song's audio through the host, for clients whose direct stream URL doesn't work. */
 fun interface AudioProxy {

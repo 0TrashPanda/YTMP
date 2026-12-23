@@ -38,6 +38,7 @@ fun RoomState.apply(event: Event): RoomState = when (event) {
     is Event.BansChanged -> copy(bans = event.bans)
     is Event.MigrationChanged -> copy(migration = event.migration)
     is Event.AdminlessChanged -> copy(adminless = event.adminless)
+    is Event.SourceBlockChanged -> copy(sourceBlock = event.sourceBlock)
     is Event.RepeatChanged -> copy(repeat = event.mode)
     is Event.SkipVotesChanged -> copy(skipVotes = event.skipVotes)
     // Shown, not kept.

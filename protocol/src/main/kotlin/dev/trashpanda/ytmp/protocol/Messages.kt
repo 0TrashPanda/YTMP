@@ -248,6 +248,16 @@ sealed interface Command {
     @SerialName("Pause")
     data object Pause : Command
 
+    /** YouTube's bot check ([RoomState.sourceBlock]): ask YouTube again now, and play if it works. */
+    @Serializable
+    @SerialName("TryAgainNow")
+    data object TryAgainNow : Command
+
+    /** YouTube's bot check ([RoomState.sourceBlock]): play on, skipping songs that aren't saved until it's over. */
+    @Serializable
+    @SerialName("PlaySavedMeanwhile")
+    data object PlaySavedMeanwhile : Command
+
     /** Next. [play]: start playing it, also when the room was paused (like YouTube Music's Next). */
     @Serializable
     @SerialName("Skip")
@@ -721,6 +731,11 @@ sealed interface Event {
     @Serializable
     @SerialName("AdminlessChanged")
     data class AdminlessChanged(val adminless: Boolean) : Event
+
+    /** [RoomState.sourceBlock] changed (null: YouTube answers again). */
+    @Serializable
+    @SerialName("SourceBlockChanged")
+    data class SourceBlockChanged(val sourceBlock: SourceBlock?) : Event
 
     @Serializable
     @SerialName("RepeatChanged")

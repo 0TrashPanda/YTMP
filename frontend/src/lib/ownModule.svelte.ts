@@ -235,25 +235,37 @@ export function switchOffOwnModule(): void {
 	void checkOwnModule();
 }
 
-/** A stream link for [songId] from your own module; throws with a readable reason. */
-export async function ownStreamUrl(songId: string): Promise<string> {
+/** Lookups ahead of time still running: asking for one now asks the module again, as urgent. */
+const early = new Set<Promise<unknown>>();
+
+/**
+ * A stream link for [songId] from your own module; throws with a readable reason. [soon]: the
+ * next song, looked up early (docs/implementation/architecture.md#urgency): the module puts it
+ * after what you're waiting for.
+ */
+export async function ownStreamUrl(songId: string, soon = false): Promise<string> {
 	const module = activeModule();
 	if (!module) throw new Error('no module of your own switched on');
 	const cached = links.get(songId);
-	if (cached) {
+	// The next song now has to play: the module joins its lookup and makes it urgent.
+	if (cached && !(early.has(cached) && !soon)) {
 		const link = await cached.catch(() => null);
 		if (link && link.expiresAt - Date.now() > EXPIRY_MARGIN_MS) return link.url;
 		if (links.get(songId) === cached) links.delete(songId);
 	}
-	const lookup = noted(get<{ url: string; expiresAt: number }>(module, `songs/${encodeURIComponent(songId)}/stream`));
+	const lookup = noted(get<{ url: string; expiresAt: number }>(module, `songs/${encodeURIComponent(songId)}/stream${soon ? '?urgency=soon' : ''}`));
 	links.set(songId, lookup);
-	lookup.catch(() => links.delete(songId));
+	if (soon) {
+		early.add(lookup);
+		void lookup.finally(() => early.delete(lookup)).catch(() => {});
+	}
+	lookup.catch(() => links.get(songId) === lookup && links.delete(songId));
 	return (await lookup).url;
 }
 
 /** Looks up [songId] ahead of time, so the next song starts without waiting. */
 export function prefetchOwnStream(songId: string): void {
-	if (moduleUsable() && isYoutubeSong(songId)) ownStreamUrl(songId).catch(() => {});
+	if (moduleUsable() && isYoutubeSong(songId)) ownStreamUrl(songId, true).catch(() => {});
 }
 
 /** Forgets a link that didn't play, so the next try asks again. */

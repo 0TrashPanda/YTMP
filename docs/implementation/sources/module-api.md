@@ -92,7 +92,7 @@ So the operations below are the contract for both. HTTP is only the transport on
 
   Codes used now: `unauthorized` (wrong module key), `not_found`, `unavailable`,
   `not_signed_in`, `invalid`, `upstream_error`, `blocked` (HTTP 503: YouTube's bot check, no
-  lookups for a few minutes, see [ytm-module](ytm-module.md#youtubes-bot-check-and-po-tokens-)).
+  lookups for a few minutes, with `retryAt`: when it tries again, epoch ms; see [ytm-module](ytm-module.md#youtubes-bot-check-and-po-tokens-)).
   Planned: `unsupported`.
 
 ## Data types
@@ -166,8 +166,8 @@ module now answers `search`, `suggestions`, `stream`, `audio`, `radio`, `artist`
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/songs/{id}/stream` ✅ | Resolve a **direct stream URL** on demand: `{ url, expiresAt, mimeType, bitrate, loudnessDb, durationMs }`. `durationMs` ✅ is the exact length (listings round podcast lengths); the host gives the current song that length. `loudnessDb` is always null for now |
-| GET | `/songs/{id}/audio?format=` ✅ | The **audio bytes** themselves, with HTTP `Range` support. Used for proxying (✅), [downloads](downloads.md) (✅, the whole file) and the [song cache](song-cache.md) (✅, the whole file). `format` is a preference (for example `m4a`; not read yet). |
+| GET | `/songs/{id}/stream` ✅ | Resolve a **direct stream URL** on demand: `{ url, expiresAt, mimeType, bitrate, loudnessDb, durationMs }`. `durationMs` ✅ is the exact length (listings round podcast lengths); the host gives the current song that length. `loudnessDb` is always null for now. `urgency` ✅: `now` (default), `looking`, `soon`, `background` ([urgency](../architecture.md#urgency)); `retry=true` ✅: *Try again now*, also during the bot check pause |
+| GET | `/songs/{id}/audio?format=` ✅ | The **audio bytes** themselves, with HTTP `Range` support. Used for proxying (✅), [downloads](downloads.md) (✅, the whole file) and the [song cache](song-cache.md) (✅, the whole file). `format` is a preference (for example `m4a`; not read yet). `urgency` ✅ as for `/stream` (the song cache sends `background`). |
 
 - `/stream` is for the direct path of the [hybrid approach](../outputs/playback-sync.md). `/audio` is
   for the proxied path and the host's [song cache](song-cache.md).

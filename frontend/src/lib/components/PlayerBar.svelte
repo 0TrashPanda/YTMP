@@ -28,6 +28,7 @@
 	import RepeatButton from './RepeatButton.svelte';
 	import ShuffleButton from './ShuffleButton.svelte';
 	import OutputsSheet from './OutputsSheet.svelte';
+	import SourceBlockSheet from './SourceBlockSheet.svelte';
 	import Progress from './Progress.svelte';
 	import SkipButtons from './SkipButtons.svelte';
 	import SpeedButton from './SpeedButton.svelte';
@@ -65,6 +66,9 @@
 	} = $props();
 
 	let showOutputs = $state(false);
+	/** YouTube's bot check: the icon's sheet (SourceBlockSheet). */
+	let showBlock = $state(false);
+	const blocked = $derived(!!room.state?.sourceBlock);
 	/** ? shows the keyboard shortcuts, like YTM. */
 	let showKeys = $state(false);
 	const KEYS: [string[], string][] = [
@@ -301,6 +305,12 @@
 					</div>
 				</div>
 			</button>
+			{#if blocked}
+				<!-- YouTube's bot check: why the music stopped, and what to do (mockup A, 2026-12-23). -->
+				<button class="shrink-0 rounded-full p-3 text-yellow-400" aria-label="YouTube is blocking songs" onclick={() => (showBlock = true)}>
+					<Icon name="shield" size={24} />
+				</button>
+			{/if}
 			{#if shows(room, 'cast') && current}
 				<!-- Where it plays, without opening the player first. -->
 				<button
@@ -441,6 +451,11 @@
 						<Icon name="sleep" size={20} />
 					</button>
 				{/if}
+				{#if blocked}
+					<button class="rounded-full p-2 text-yellow-400 hover:bg-raised" aria-label="YouTube is blocking songs" title="YouTube is blocking songs for now" onclick={() => (showBlock = true)}>
+						<Icon name="shield" size={20} />
+					</button>
+				{/if}
 				<RepeatButton {room} size={20} class="hidden p-2 hover:bg-raised md:block" />
 				<ShuffleButton {room} {onToast} size={20} class="hidden p-2 hover:bg-raised md:block" />
 				{#if shows(room, 'cast')}
@@ -486,6 +501,9 @@
 	</div>
 	{#if showOutputs}
 		<OutputsSheet {room} {player} onClose={() => (showOutputs = false)} {onToast} />
+	{/if}
+	{#if showBlock}
+		<SourceBlockSheet {room} onClose={() => (showBlock = false)} {onToast} />
 	{/if}
 	{#if showKeys}
 		<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" role="presentation" onclick={() => (showKeys = false)}>

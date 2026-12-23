@@ -82,6 +82,9 @@ export function applyEvent(s: RoomState, e: Event): void {
 		case 'AdminlessChanged':
 			s.adminless = e.adminless;
 			break;
+		case 'SourceBlockChanged':
+			s.sourceBlock = e.sourceBlock;
+			break;
 		case 'RepeatChanged':
 			s.repeat = e.mode;
 			break;

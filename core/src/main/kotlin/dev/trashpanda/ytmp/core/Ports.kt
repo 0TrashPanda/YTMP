@@ -38,7 +38,10 @@ data class ResolvedStream(val url: String, val durationMs: Long?)
  * A source refusing for a while, like YouTube's bot check: the song itself is fine, and the
  * next one would fail the same way, so the room waits on it instead of skipping.
  */
-interface SourceBlocked
+interface SourceBlocked {
+    /** When the source tries again (epoch ms), when it says. */
+    val retryAtMs: Long? get() = null
+}
 
 /**
  * A song this host can't play now, but the next one may well play: one that isn't saved on the

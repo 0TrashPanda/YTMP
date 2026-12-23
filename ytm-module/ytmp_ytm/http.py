@@ -19,6 +19,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import core, update
+from .urgency import parse as urgency_of
 
 API_VERSION = 1
 VERSION = "0.1.0"
@@ -85,7 +86,8 @@ def create_app(ytm: core.YtmCore, key: str | None) -> FastAPI:
 
     @app.exception_handler(core.Blocked)
     async def blocked(request: Request, e: core.Blocked):
-        return _error(503, "blocked", str(e))
+        # retryAt: when lookups go again (ms), for the room's "again at 14:20".
+        return _error(503, "blocked", str(e), retryAt=int(e.retry_at * 1000) if e.retry_at else None)
 
     @app.exception_handler(core.NotFound)
     async def not_found(request: Request, e: core.NotFound):
@@ -168,12 +170,14 @@ def create_app(ytm: core.YtmCore, key: str | None) -> FastAPI:
         return ytm.lyrics(song_id)
 
     @app.get("/songs/{song_id}/stream", dependencies=[Depends(check_key)])
-    def stream(song_id: str):
-        return ytm.stream(song_id).to_json()
+    def stream(song_id: str, urgency: str | None = None, retry: bool = False):
+        # urgency: now (default), looking, soon (the next song), background; see urgency.py.
+        return ytm.stream(song_id, level=urgency_of(urgency), retry=retry).to_json()
 
     @app.get("/songs/{song_id}/audio", dependencies=[Depends(check_key)])
-    async def audio(song_id: str, range: str | None = Header(default=None)):
-        info = await run_in_threadpool(ytm.stream, song_id)
+    async def audio(song_id: str, range: str | None = Header(default=None), urgency: str | None = None):
+        level = urgency_of(urgency)
+        info = await run_in_threadpool(ytm.stream, song_id, False, level)
 
         async def fetch(info: core.StreamInfo, start: int, end: int) -> httpx.Response:
             headers = dict(info.http_headers, Range=f"bytes={start}-{end}")
@@ -188,7 +192,7 @@ def create_app(ytm: core.YtmCore, key: str | None) -> FastAPI:
             log.warning("audio %s: YouTube answered 403 for the cached link (%d min before it expires), resolving again",
                         song_id, (info.expires_at - time.time()) // 60)
             await first.aclose()
-            info = await run_in_threadpool(ytm.stream, song_id, True)
+            info = await run_in_threadpool(ytm.stream, song_id, True, level)
             first = await fetch(info, start, min(end, start + core.CHUNK_SIZE - 1))
         if first.status_code == 416:
             await first.aclose()
@@ -227,7 +231,7 @@ def create_app(ytm: core.YtmCore, key: str | None) -> FastAPI:
                         log.warning("audio %s: YouTube answered 403 at byte %d of %s, resolving again", song_id, position, total)
                         refreshed = True
                         await response.aclose()
-                        info = await run_in_threadpool(ytm.stream, song_id, True)
+                        info = await run_in_threadpool(ytm.stream, song_id, True, level)
                         response = await fetch(info, position, min(end, position + core.CHUNK_SIZE - 1))
                     if response.status_code >= 400:
                         log.warning("audio %s: YouTube answered %d at byte %d of %s, the stream stops here",
@@ -374,8 +378,9 @@ class _ApiError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
-def _error(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+def _error(status: int, code: str, message: str, **more) -> JSONResponse:
+    extra = {k: v for k, v in more.items() if v is not None}
+    return JSONResponse({"error": {"code": code, "message": message, **extra}}, status_code=status)
 
 
 def main() -> None:

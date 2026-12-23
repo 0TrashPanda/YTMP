@@ -58,6 +58,7 @@ function connected(party = false) {
 		autoplaySeed: null,
 		migration: null,
 		adminless: false,
+		sourceBlock: null,
 		repeat: 'off',
 		skipVotes: null
 	} as unknown as RoomState;

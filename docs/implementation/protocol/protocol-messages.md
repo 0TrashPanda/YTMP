@@ -103,6 +103,8 @@ Each command lists the permission it needs (see [room management](../../features
 | Command | Fields | Permission |
 |---------|--------|------------|
 | `Play` / `Pause` ✅ | – | Play/pause |
+| `TryAgainNow` ✅ | – | YouTube's bot check (`sourceBlock`): ask YouTube again now, and play if it works (play/pause permission) |
+| `PlaySavedMeanwhile` ✅ | – | YouTube's bot check: play on, skipping songs that aren't saved until it's over (play/pause permission) |
 | `Skip` / `Previous` ✅ | `Skip`: `play` (default false): also start playing when paused (needs Play / pause) | Skip |
 | `Seek` ✅ | `positionMs` | Seek |
 | `SetSpeed` ✅ | `speed` (0.5, 0.75, 1, 1.25, 1.5, 1.75 or 2) | Play/pause; the speed podcast episodes play at, kept for the next ones (music plays at 1) |
@@ -209,5 +211,6 @@ network) gets its screen from `POST /api/screens/cast` instead, and leaves with
 | `OwnerChanged` (done as two `ParticipantUpdated` ✅ and a `Notice`) | – | everyone |
 | `MigrationChanged` ✅ | `migration: { target, mode, fromName }` or null (also in the snapshot) | everyone |
 | `AdminlessChanged` ✅ | `adminless` (no owner or top-role person here for 5 min, servers; also in the snapshot) | everyone |
+| `SourceBlockChanged` ✅ | `sourceBlock`: `{ retryAtMs, savedOnly }` while YouTube's bot check stops songs that aren't saved, null once it's over (also in the snapshot; older apps ignore it and get the "Paused: …" notice) | everyone |
 | `RoomClosing` | `reason` | everyone |
 | `YourSongIsNext` | `item` | the person who added it (if they turned it on) |

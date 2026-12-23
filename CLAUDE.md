@@ -66,7 +66,10 @@ what's planned is marked there.
 ## How the owner likes to work
 
 - Always pull before starting work (`git pull`), so you build on the latest GitHub state.
-- Ask before committing to pushing or releasing; commit locally freely.
+- Commit locally freely. When the work is done and tested, push it to `main` without asking,
+  unless it's high risk: protocol changes, storage changes (databases, saved files, migrations),
+  the release workflow, or anything that could touch data on the owner's phone. Ask before
+  those, and before releasing.
 - Ask before any test that plays sound on the home speakers or TV (say which and how loud).
 - The owner's own phone runs real release builds: never install a debug build over it (it
   would need an uninstall and lose its data). For tests on it, the owner builds a signed APK
@@ -76,6 +79,14 @@ what's planned is marked there.
 - Asked to make something work in YTMP: build it, or say plainly that it isn't possible and
   why. No menus of workarounds unless asked.
 - Make things feel like YouTube Music (mobile first); podcasts matter too.
+- Speed people feel comes first. Don't trade seconds on every song for fewer YouTube requests
+  unless a log shows the bot check. When choosing a pause, retry or fallback, compare what each
+  wrong guess costs per song, and write that comparison next to the number.
+- New YouTube work picks its level on the urgency scale (`docs/implementation/architecture.md#urgency`):
+  a song someone waits for, what they're looking at, the next song, background.
+- UI or layout changes: show the owner several versions first (mockups or screenshots) and
+  let them pick.
+- Replies: short and plain, little markdown.
 - Docs are in English, features (what) separate from implementation (how); keep them in step
   with the code, and the README's *what works* / *what's next* too. Plain language in what
   users see.
@@ -87,8 +98,10 @@ what's planned is marked there.
   the emulator with `-memory 3072 -cores 4`.
 - `pgrep -f`/`pkill -f` with a pattern that's also in the same shell command kills that shell.
   Use a pattern like `[j]ava .*server/build/install/server/lib` and run it on its own.
-- Many real YouTube lookups in a short time get the home network blocked for hours ("confirm
-  you're not a bot"): keep real extraction tests sparing.
+- Tests and debugging: many real YouTube lookups in a short time get the home network blocked
+  for hours ("confirm you're not a bot"): keep real extraction tests sparing. This is about
+  test runs, not a reason to make the app slower (the app's own pacing and pauses are in
+  `docs/implementation/sources/ytm-module.md`).
 - Kotlin: `/*` inside a KDoc comment starts a nested comment.
 - The web app must keep working in Chrome 90: a newer built-in (like `structuredClone`) goes
   in `frontend/src/lib/polyfills.ts`, or the party screen on older Chromecasts breaks.

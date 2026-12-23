@@ -145,9 +145,16 @@ focus** (see [future ideas](../future-ideas.md)).
   to the user's playlists and likes.
 - **YouTube's bot check** ✅ ("confirm you're not a bot", for a whole home network at once)
   comes rarely: song lookups carry a token that says they come from a real YouTube player,
-  on a server and in the app. When it comes anyway, the room pauses on the song with
-  *"YouTube is blocking requests from this network for now (bot check). Try again in 2 min."*,
-  instead of skipping songs, and YTMP doesn't ask YouTube again before then.
+  on a server and in the app. When it comes anyway, the room pauses on the song instead of
+  skipping songs, and a yellow shield shows on the mini player. Tapping it says what happened
+  and when YTMP tries again (every 2 minutes, one song, until it works; then the music plays
+  on by itself), with *Try again now* (asks YouTube once) and *Play saved songs meanwhile*
+  (skips songs that aren't saved until it's over). Songs downloading in the background stop
+  for 2 hours after a bot check, so they don't bring it back, and their own bot check never
+  pauses your music.
+- **A slow song lookup** ✅: when YouTube's usual player hasn't given a song you're waiting for
+  after 2 seconds, YTMP asks YouTube's TV player at the same time and plays whichever link
+  comes first.
 
 Implementation details: [implementation/ytm-module.md](../../implementation/sources/ytm-module.md).
 

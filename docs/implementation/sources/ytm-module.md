@@ -79,11 +79,43 @@ on 2026-10-18 with only 8–16 lookups an hour, so it's not only about the rate.
   (each try fetches YouTube's 1 MB page). Only with yt-dlp's JavaScript engine (the mobile
   web player needs it). Costs ~16 MB in the WebView's process while the page is open; BotGuard
   runs in ~0.3 s.
-- **When it still happens:** no lookups for 2 minutes, then 4, 8, 16 and at most 30 while it
-  lasts, back to 2 after a lookup works (`_BotCheck`): asking again right away makes the
-  network look even more like a bot. Lookups fail at once with `Blocked` (HTTP 503 `blocked`,
-  see [module API](module-api.md)) and "Try again in N min."; the room pauses on the song
-  instead of skipping (`SourceBlocked`, see [Room](../../../core/src/main/kotlin/dev/trashpanda/ytmp/core/Room.kt)).
+- **When it still happens:** playback lookups pause for 2 minutes, then one try, and again 2
+  minutes while it lasts, never longer (`_BotCheck`, `_BOT_CHECK_PAUSE_S`; owner's call,
+  2026-12-23). Up to 0.61 the pause doubled up to 30 minutes, on the guess that asking again
+  makes the network look more like a bot; no log ever showed that, and every minute of pause
+  is a minute without music, while a refused try is one request. Background lookups
+  (urgency `background`, the song cache) stop for 2 hours after *any* bot check, and their
+  own bot check doesn't pause playback, which finds out with a try of its own: the check
+  covers the whole network, so background work mustn't bring it back for everyone at home.
+  Lookups fail at once with `Blocked` (HTTP 503 `blocked` with `retryAt`, see
+  [module API](module-api.md)) and "Try again in N min."; `retry=true` (the room's *Try
+  again now*) asks during playback's pause. The room shows it ([`SourceBlock`](../protocol/protocol-messages.md),
+  the shield on the mini player), pauses on the song instead of skipping, and asks again
+  at `retryAt` by itself (`SourceBlocked`, see [Room](../../../core/src/main/kotlin/dev/trashpanda/ytmp/core/Room.kt)).
+
+## Urgency, and racing a second player ✅
+
+Each stream lookup says how urgent it is (`urgency.py`, `?urgency=` on `/stream` and
+`/audio`; the scale is in [architecture](../architecture.md#urgency)): `now` (someone waits to
+hear it; the default, also for older hosts), `looking`, `soon` (the next song looked up early)
+or `background`. A lookup of a song that's already being looked up joins it and raises its
+urgency (the next song now has to play).
+
+- **Deno** (the server's JavaScript engine, two at a time, `deno.py`): the most urgent lookup
+  gets the next free one, so a tapped song doesn't wait behind the song cache. Every TV
+  player lookup needs it.
+- **Racing:** a lookup of urgency `now` or `looking` without a link after 2 s
+  (`_RACE_AFTER_S`) asks the other player too (the TV player when the usual one is slow;
+  the usual one while it counts as cut off), and the first working link plays. A link that
+  waits for an ad just loses the race. It costs one more lookup (one or two requests to
+  YouTube), only for slow lookups; `soon` and `background` never race. The loser's link is
+  kept (`_spares`): when the winner's is refused (a usual link cut off after its first MB),
+  `stream(fresh=True)` takes it without a new lookup, so the song goes on.
+- What each wrong guess costs (2026-12): the TV player ~5 s on every song (its lookup and ad
+  wait); a usual-player link that's refused still plays its first MB (about a minute); a
+  refused try during the bot check one request. So: try the usual player again after 10
+  minutes, not an hour, and race rather than wait.
+
 - Not used: the linked YouTube account's cookies for yt-dlp (yt-dlp warns the account can be
   banned), and proxies.
 

@@ -24,6 +24,7 @@ const room = (over: Partial<RoomState> = {}): RoomState =>
 		outputs: [],
 		settings: { fairOrder: false, voteSkip: false },
 		skipVotes: null,
+		sourceBlock: null,
 		repeat: 'off',
 		...over
 	}) as RoomState;

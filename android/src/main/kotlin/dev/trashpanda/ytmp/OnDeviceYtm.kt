@@ -3,6 +3,8 @@ package dev.trashpanda.ytmp
 import android.content.Context
 import com.chaquo.python.PyException
 import dev.trashpanda.ytmp.core.PlaybackFirst
+import dev.trashpanda.ytmp.core.TryAgainNow
+import dev.trashpanda.ytmp.core.Urgency
 import dev.trashpanda.ytmp.core.RadioSource
 import dev.trashpanda.ytmp.core.CatalogSource
 import dev.trashpanda.ytmp.protocol.AlbumPage
@@ -32,6 +34,7 @@ import dev.trashpanda.ytmp.host.SourceException
 import dev.trashpanda.ytmp.protocol.ProtocolJson
 import dev.trashpanda.ytmp.protocol.Song
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -275,11 +278,22 @@ class OnDeviceYtm(context: Context, language: String = "en", location: String = 
 
     override suspend fun resolve(songId: String): ResolvedStream = stream(songId).let { ResolvedStream(it.url, it.durationMs) }
 
-    /** The song's audio address; first in line, unless it's for [BackgroundWork] (the song cache). */
-    suspend fun stream(songId: String, fresh: Boolean = false): Stream = playbackFirst.stream {
+    /**
+     * The song's audio address, as urgent as the coroutine's [Urgency] says (none: someone waits
+     * for it, first in line); [TryAgainNow] also during YouTube's bot check pause.
+     */
+    suspend fun stream(songId: String, fresh: Boolean = false): Stream {
+        val context = currentCoroutineContext()
+        // urgency.py's levels: NOW = 1 … BACKGROUND = 4.
+        val level = (context[Urgency] ?: Urgency.NOW).ordinal + 1
+        val retry = context[TryAgainNow] != null
+        return playbackFirst.stream { streamNow(songId, fresh, level, retry) }
+    }
+
+    private suspend fun streamNow(songId: String, fresh: Boolean, level: Int, retry: Boolean): Stream =
         runPython {
             botGuard
-            val info = core.callAttr("stream", songId, fresh)
+            val info = core.callAttr("stream", songId, fresh, level, retry)
             val headers = info["http_headers"]!!.asMap().entries.associate { (k, v) -> k.toString() to v.toString() }
             // Python's None arrives as null.
             Stream(info["url"].toString(), headers, info["duration_ms"]?.toLong())
@@ -287,8 +301,9 @@ class OnDeviceYtm(context: Context, language: String = "en", location: String = 
     }
 
     /**
-     * Python runs one thing at a time, so a stream lookup goes first: everything else waits while
-     * one runs (a song that has to start shouldn't wait for a radio, lyrics or a page).
+     * Python runs one thing at a time, so work goes by [Urgency]: a song someone waits for first,
+     * then what you're looking at (search, lyrics, a page), then the next song looked up early,
+     * then the song cache.
      */
     private val playbackFirst = PlaybackFirst()
 

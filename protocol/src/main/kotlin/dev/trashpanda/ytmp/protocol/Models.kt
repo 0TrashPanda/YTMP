@@ -323,6 +323,21 @@ data class RoomState(
     val repeat: RepeatMode = RepeatMode.OFF,
     /** Null when the room doesn't vote to skip (or nothing plays). */
     val skipVotes: SkipVotes? = null,
+    /** YouTube's bot check stops songs that aren't saved, or null (the icon on the mini player). */
+    val sourceBlock: SourceBlock? = null,
+)
+
+/**
+ * YouTube's bot check stops songs that aren't saved (docs/features/music/sources.md).
+ * The room tries again at [retryAtMs] by itself; [Command.TryAgainNow] tries at once.
+ */
+@Serializable
+@SerialName("SourceBlock")
+data class SourceBlock(
+    /** When the room tries again (epoch ms). */
+    val retryAtMs: Long,
+    /** [Command.PlaySavedMeanwhile]: songs that aren't saved are skipped until it's over. */
+    val savedOnly: Boolean = false,
 )
 
 /** A room people can be moved to, e.g. a clone of this one. */

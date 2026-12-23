@@ -10,10 +10,11 @@ import contextlib
 import functools
 import copy
 import logging
+import queue
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 import urllib.parse
 from dataclasses import dataclass, field
 
@@ -27,7 +28,7 @@ from ytmusicapi.helpers import initialize_headers
 from ytmusicapi.navigation import NAVIGATION_BROWSE_ID, SECTION_LIST, SINGLE_COLUMN_TAB, TAB_CONTENT, TITLE, TWO_COLUMN_RENDERER, nav
 from ytmusicapi.parsers.playlists import parse_playlist_items
 
-from . import deno, keep, parse, pot, update
+from . import deno, keep, parse, pot, update, urgency
 from .parse import MODULE_ID
 
 deno.limit()
@@ -88,11 +89,23 @@ _PLAYER_CLIENTS = {"player_client": ["visionos", "default"]}
 _CUT_OFF_PAUSE_S = 10 * 60
 _CUT_OFF_CLIENTS = {"player_client": ["tv_samsung", "default", "-visionos"]}
 _CUT_OFF_PO_TOKEN_CLIENTS = {"player_client": ["tv_samsung"]}
+# The usual player alone: what races the TV player while the usual one counts as cut off.
+_USUAL_CLIENTS = {"player_client": ["visionos"]}
+# A lookup someone is waiting for (urgency NOW or LOOKING) that has no link after this long:
+# the other player (TV or usual) is asked at the same time, and the first working link plays.
+# It costs one more lookup (one or two requests), only for slow ones; the loser's link is kept
+# for when the winner's is cut off (see _take_spare). Next-song and background lookups don't race.
+_RACE_AFTER_S = 2.0
 # Waiting longer than this for an ad to end is not worth it: the song fails instead.
 _MAX_AD_WAIT_S = 60
-# After YouTube's bot check, no lookups for this long, longer each time it's still there:
-# asking again right away makes the network look even more like a bot.
-_BOT_CHECK_PAUSES_S = (2 * 60, 4 * 60, 8 * 60, 16 * 60, 30 * 60)
+# After YouTube's bot check, playback tries again after this long, never longer (owner's call,
+# 2026-12-23): a refused try is one request, every minute of pause is a minute without music.
+# Doubling pauses (up to 30 min) were a guess no log backed up.
+_BOT_CHECK_PAUSE_S = 2 * 60
+# The bot check covers the whole network: after any bot check, background lookups (the song
+# cache filling) stop this long, so they can't bring it back for everyone at home. Their own
+# bot check doesn't pause playback, which finds out with one try of its own.
+_BACKGROUND_BOT_CHECK_PAUSE_S = 2 * 3600
 _BOT_CHECK = "YouTube is blocking requests from this network for now (bot check)."
 
 log = logging.getLogger("ytmp_ytm")
@@ -138,6 +151,11 @@ class Unavailable(Exception):
 
 class Blocked(Unavailable):
     """YouTube's bot check: no lookups from this network for a while. The song itself is fine."""
+
+    def __init__(self, message: str, retry_at: float | None = None):
+        super().__init__(message)
+        # When lookups go again (epoch seconds).
+        self.retry_at = retry_at
 
 
 class NotSignedIn(Exception):
@@ -199,7 +217,9 @@ class YtmCore:
         self._streams: dict[str, StreamInfo] = {}
         self._lock = threading.Lock()
         # A lock per song being looked up: see stream().
-        self._resolving: dict[str, threading.Lock] = {}
+        self._resolving: dict[str, tuple[threading.Lock, urgency.Urgency]] = {}
+        # Links of the player that lost a race (see _RACE_AFTER_S), for when the winner's is cut off.
+        self._spares: dict[str, Future] = {}
         self._ydls = _YdlPool()
         # (when, answer) of genres(): kept for a day.
         self._genres: tuple[float, dict] | None = None
@@ -771,11 +791,13 @@ class YtmCore:
             raise NotFound("No page for this genre")
         return {"sections": sections}
 
-    def stream(self, song_id: str, fresh: bool = False) -> StreamInfo:
+    def stream(self, song_id: str, fresh: bool = False, level: int = urgency.NOW, retry: bool = False) -> StreamInfo:
         """Direct stream URL, resolved on demand and cached until shortly before it expires.
 
         [fresh] skips the cache, for when a cached URL stopped working before its expiry
         (YouTube sometimes revokes them early, or cuts them off after their first MB).
+        [level]: how urgent it is (urgency.py). [retry]: someone asked to try again now, also
+        while lookups are paused after YouTube's bot check.
         """
         vid = video_id(song_id)
         if not fresh and (cached := self._cached_stream(vid)):
@@ -786,20 +808,28 @@ class YtmCore:
             if refused and refused.client == "visionos" and self._cut_off.seen():
                 log.warning("stream %s: YouTube refused the usual player's link: the TV player for %d min",
                             vid, _CUT_OFF_PAUSE_S // 60)
+            if spare := self._take_spare(vid, refused):
+                return spare
         # The same song asked for twice at once (the room warming up its next song while the
-        # phone fetches it into its song cache): one lookup, the other waits for its answer.
+        # phone fetches it into its song cache): one lookup, the other waits for its answer, and
+        # makes it as urgent as itself (the next song, looked up early, now has to play).
         with self._lock:
-            resolving = self._resolving.setdefault(vid, threading.Lock())
+            entry = self._resolving.get(vid)
+            if entry is None:
+                entry = self._resolving[vid] = (threading.Lock(), urgency.Urgency(level))
+            else:
+                entry[1].raise_to(level)
+        resolving, who = entry
         asked = time.time()
         with resolving:
             try:
                 if (cached := self._cached_stream(vid)) and (not fresh or cached.resolved_at >= asked):
                     # Also when fresh: it was looked up while this call waited for that lookup.
                     return cached
-                return self._resolve(vid, fresh)
+                return self._resolve(vid, who, retry)
             finally:
                 with self._lock:
-                    if self._resolving.get(vid) is resolving:
+                    if self._resolving.get(vid) is entry:
                         del self._resolving[vid]
 
     def _cached_stream(self, vid: str) -> StreamInfo | None:
@@ -807,44 +837,148 @@ class YtmCore:
             cached = self._streams.get(vid)
         return cached if cached and cached.expires_at - _EXPIRY_MARGIN_S > time.time() else None
 
-    def _resolve(self, vid: str, fresh: bool, usual_player: bool = False) -> StreamInfo:
-        self._bot_check.check()
-        steps = _YdlLog(vid)
-        opts = dict(self._ydl_opts, logger=steps)
+    def _take_spare(self, vid: str, refused: StreamInfo | None) -> StreamInfo | None:
+        """The link of the player that lost the race, when the winner's was refused: the song
+        goes on without a new lookup (a cut-off usual link after its first MB, say)."""
+        with self._lock:
+            waiting = self._spares.pop(vid, None)
+        if waiting is None:
+            return None
+        try:
+            spare = waiting.result(timeout=60)
+        except Exception:
+            return None
+        if spare is None or (refused and spare.client == refused.client) or spare.expires_at - _EXPIRY_MARGIN_S < time.time():
+            return None
+        log.info("stream %s: the %s link looked up alongside takes over", vid, spare.client or "other")
+        with self._lock:
+            self._streams[vid] = spare
+        return spare
+
+    def _resolve(self, vid: str, who: urgency.Urgency, retry: bool = False) -> StreamInfo:
+        self._bot_check.check(who.level, retry)
         tokens = bool(self._pot_url or pot.available())
+        stand_in = self._cut_off.active()
+        if stand_in:
+            first, other = (_CUT_OFF_PO_TOKEN_CLIENTS if tokens else _CUT_OFF_CLIENTS), _USUAL_CLIENTS
+        else:
+            first, other = None, (_CUT_OFF_PO_TOKEN_CLIENTS if tokens else _CUT_OFF_CLIENTS)
+        try:
+            # The TV player can't play it (or can't here: no JavaScript engine): the usual
+            # player's link at least plays its first minute.
+            stream = self._race(vid, self._opts(tokens, first), self._opts(tokens, other), who, fallback=stand_in)
+        except yt_dlp.utils.DownloadError as e:
+            if _is_bot_check(e):
+                until = self._bot_check.seen(who.level)
+                minutes = max(1, round((until - time.time()) / 60))
+                log.warning("stream %s: YouTube's bot check: no %slookups for %d min", vid,
+                            "background " if who.level >= urgency.BACKGROUND else "", minutes)
+                raise Blocked(f"{_BOT_CHECK} Try again in {minutes} min.", retry_at=until) from e
+            update.lookup_failed()
+            raise Unavailable(_clean_error(str(e))) from e
+        except Unavailable:
+            raise
+        except Exception:
+            update.lookup_failed()
+            raise
+        with self._lock:
+            self._streams[vid] = stream
+        return stream
+
+    def _opts(self, tokens: bool, clients: dict | None) -> dict:
+        """yt-dlp's options for a lookup, with [clients] as its players (None: the usual order)."""
+        opts = dict(self._ydl_opts)
         if tokens:
             opts["extractor_args"] = dict(opts.get("extractor_args") or {}, youtube={**_PLAYER_SKIP, **_PO_TOKEN_ARGS})
-        stand_in = self._cut_off.active() and not usual_player
-        if stand_in:
+        if clients:
             youtube = (opts.get("extractor_args") or {}).get("youtube") or {}
-            clients = _CUT_OFF_PO_TOKEN_CLIENTS if tokens else _CUT_OFF_CLIENTS
             opts["extractor_args"] = dict(opts.get("extractor_args") or {}, youtube={**youtube, **clients})
+        return opts
+
+    def _race(self, vid: str, first: dict, other: dict, who: urgency.Urgency, fallback: bool) -> StreamInfo:
+        """Looks [vid] up with [first]; when someone waits for it and it has no link after
+        _RACE_AFTER_S, with [other] at the same time, and the first link wins. [fallback]: also
+        [other] when [first] fails. Raises the bot check if either saw it and none had a link,
+        else [first]'s error."""
+        results: queue.Queue = queue.Queue()
+
+        def start(opts: dict, name: str) -> None:
+            def work():
+                urgency.current.set(who)
+                try:
+                    results.put((name, self._lookup(vid, opts), None))
+                except BaseException as e:
+                    results.put((name, None, e))
+            threading.Thread(target=work, name=f"lookup {vid} {name}", daemon=True).start()
+
+        start(first, "first")
+        running, other_started = 1, False
+        race_at = time.monotonic() + _RACE_AFTER_S
+        errors: dict[str, BaseException] = {}
+        while True:
+            now = time.monotonic()
+            if not other_started and now >= race_at and who.level <= urgency.LOOKING:
+                log.info("stream %s: no link after %.0f s, asking the other player too", vid, now - race_at + _RACE_AFTER_S)
+                start(other, "other")
+                running, other_started = running + 1, True
+            # Until the race starts, looked at again and again: the lookup can become urgent.
+            wait = None if other_started else (0.5 if now >= race_at else race_at - now)
+            try:
+                name, stream, error = results.get(timeout=wait)
+            except queue.Empty:
+                continue
+            running -= 1
+            if stream is not None:
+                if running:
+                    self._keep_spare(vid, results)
+                if errors:
+                    log.info("stream %s: the %s player's link plays (the other failed: %s)", vid, name, next(iter(errors.values())))
+                return stream
+            errors[name] = error
+            if name == "first" and fallback and not other_started and not _is_bot_check(error):
+                log.warning("stream %s: the TV player failed, the usual player after all", vid)
+                start(other, "other")
+                running, other_started = running + 1, True
+            if not running:
+                raise next((e for e in errors.values() if _is_bot_check(e)), errors.get("first") or errors["other"])
+
+    def _keep_spare(self, vid: str, results: queue.Queue) -> None:
+        """The losing lookup goes on; its link is kept for _take_spare."""
+        waiting: Future = Future()
+
+        def wait():
+            try:
+                _, stream, _ = results.get(timeout=120)
+            except queue.Empty:
+                stream = None
+            waiting.set_result(stream)
+
+        threading.Thread(target=wait, name=f"spare {vid}", daemon=True).start()
+        with self._lock:
+            self._spares[vid] = waiting
+            while len(self._spares) > 50:
+                del self._spares[next(iter(self._spares))]
+
+    def _lookup(self, vid: str, opts: dict) -> StreamInfo:
+        """One yt-dlp lookup with [opts], and its ad wait."""
+        steps = _YdlLog(vid)
+        opts = dict(opts, logger=steps)
         started = time.monotonic()
         try:
             with self._ydls.get(opts) as ydl:
                 info = ydl.extract_info(f"https://music.youtube.com/watch?v={vid}", download=False)
         except yt_dlp.utils.DownloadError as e:
             log.warning("stream %s: yt-dlp failed after %.1f s: %s\n%s", vid, time.monotonic() - started, e, steps.text())
-            if "confirm you" in str(e) and "not a bot" in str(e):
-                pause = self._bot_check.seen()
-                log.warning("stream %s: YouTube's bot check: no lookups for %d min", vid, pause // 60)
-                raise Blocked(f"{_BOT_CHECK} Try again in {pause // 60} min.") from e
-            if stand_in:
-                # The TV player can't play it (or can't here: no JavaScript engine): the usual
-                # player's link at least plays its first minute.
-                log.warning("stream %s: the TV player failed, the usual player after all", vid)
-                return self._resolve(vid, fresh, usual_player=True)
-            update.lookup_failed()
-            raise Unavailable(_clean_error(str(e))) from e
+            raise
         except Exception:
             log.exception("stream %s: yt-dlp crashed after %.1f s\n%s", vid, time.monotonic() - started, steps.text())
-            update.lookup_failed()
             raise
         update.lookup_ok()
 
         url = info["url"]
         query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
-        # A link that comes with an ad works once the ad would be over.
+        # A link that comes with an ad works once the ad would be over (in a race, the other
+        # player's link may come first).
         if (wait := (info.get("available_at") or 0) - time.time()) > 0:
             if wait > _MAX_AD_WAIT_S:
                 raise Unavailable(f"YouTube wants an ad of {round(wait)} s first")
@@ -860,17 +994,14 @@ class YtmCore:
             http_headers=dict(info.get("http_headers") or {}),
             client=query.get("c", [""])[0].lower(),
         )
-        self._bot_check.passed()
         took = time.monotonic() - started
         log.info(
-            "stream %s: %s in %.1f s, format %s (%s, %s kbps, %s), host %s, expires in %d min%s",
-            vid, "re-resolved" if fresh else "resolved", took, info.get("format_id"), info.get("ext"),
+            "stream %s: resolved in %.1f s, format %s (%s, %s kbps, %s), host %s, expires in %d min%s",
+            vid, took, info.get("format_id"), info.get("ext"),
             round(info["abr"]) if info.get("abr") else "?", stream.client or "?",
             urllib.parse.urlparse(url).hostname,
             (stream.expires_at - time.time()) // 60, f"\n{steps.text()}" if took > _SLOW_RESOLVE_S else "",
         )
-        with self._lock:
-            self._streams[vid] = stream
         return stream
 
     def forget_stream(self, song_id: str) -> None:
@@ -1052,31 +1183,38 @@ def total_size(content_range: str | None) -> int | None:
 
 
 class _BotCheck:
-    """When YouTube's bot check was last seen; shared by a core's signed-in views."""
+    """Until when lookups are paused after YouTube's bot check, for playback and for background
+    work (see _BOT_CHECK_PAUSE_S); shared by a core's signed-in views."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._until = 0.0
-        self._times = 0
+        self._background_until = 0.0
 
-    def check(self) -> None:
-        """Raises Blocked while lookups are paused."""
+    def check(self, level: int = urgency.NOW, retry: bool = False) -> None:
+        """Raises Blocked while lookups of [level] are paused. [retry]: someone asked to try
+        now, which playback may (background work waits for playback's pause too)."""
         with self._lock:
-            left = self._until - time.time()
-        if left > 0:
-            raise Blocked(f"{_BOT_CHECK} Try again in {max(1, round(left / 60))} min.")
+            if level >= urgency.BACKGROUND:
+                until = max(self._until, self._background_until)
+            else:
+                until = 0.0 if retry else self._until
+        if (left := until - time.time()) > 0:
+            raise Blocked(f"{_BOT_CHECK} Try again in {max(1, round(left / 60))} min.", retry_at=until)
 
-    def seen(self) -> int:
-        """Pauses lookups, and returns for how many seconds."""
+    def seen(self, level: int = urgency.NOW) -> float:
+        """Pauses lookups; returns until when lookups of [level] are paused."""
+        now = time.time()
         with self._lock:
-            pause = _BOT_CHECK_PAUSES_S[min(self._times, len(_BOT_CHECK_PAUSES_S) - 1)]
-            self._times += 1
-            self._until = time.time() + pause
-        return pause
+            self._background_until = now + _BACKGROUND_BOT_CHECK_PAUSE_S
+            if level >= urgency.BACKGROUND:
+                return self._background_until
+            self._until = now + _BOT_CHECK_PAUSE_S
+            return self._until
 
-    def passed(self) -> None:
-        with self._lock:
-            self._times = 0
+
+def _is_bot_check(e: BaseException) -> bool:
+    return isinstance(e, yt_dlp.utils.DownloadError) and "confirm you" in str(e) and "not a bot" in str(e)
 
 
 class _CutOff:

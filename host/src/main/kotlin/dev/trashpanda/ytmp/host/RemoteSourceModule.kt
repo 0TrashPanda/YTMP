@@ -27,6 +27,10 @@ import dev.trashpanda.ytmp.protocol.SaveSongsRequest
 import dev.trashpanda.ytmp.protocol.YoutubeAccount
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import dev.trashpanda.ytmp.core.TryAgainNow
+import dev.trashpanda.ytmp.core.Urgency
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.CoroutineContext
 import dev.trashpanda.ytmp.core.RadioSource
 import dev.trashpanda.ytmp.core.CatalogSource
 import dev.trashpanda.ytmp.protocol.AlbumPage
@@ -84,7 +88,7 @@ class RemoteSourceModule(
     @Serializable
     private data class ErrorBody(val error: Detail) {
         @Serializable
-        data class Detail(val code: String, val message: String)
+        data class Detail(val code: String, val message: String, val retryAt: Long? = null)
     }
 
     class ModuleException(val code: String, message: String) : SourceException(message)
@@ -142,14 +146,18 @@ class RemoteSourceModule(
 
     override suspend fun resolveStream(songId: String): String = resolve(songId).url
 
-    override suspend fun resolve(songId: String): ResolvedStream =
-        client.get("$baseUrl/songs/${songId.encodeURLPathPart()}/stream") { auth() }
+    override suspend fun resolve(songId: String): ResolvedStream {
+        val context = currentCoroutineContext()
+        return client.get("$baseUrl/songs/${songId.encodeURLPathPart()}/stream") { auth(); urgency(context) }
             .orThrow().body<StreamResult>().let { ResolvedStream(it.url, it.durationMs) }
+    }
 
     /** Streams the module's audio (status, range headers, body) straight through to the caller. */
     override suspend fun respond(call: ApplicationCall, songId: String, range: String?) {
+        val context = currentCoroutineContext()
         client.prepareGet("$baseUrl/songs/${songId.encodeURLPathPart()}/audio") {
             auth()
+            urgency(context)
             if (range != null) header(HttpHeaders.Range, range)
         }.execute { response ->
             if (response.status.isSuccess()) {
@@ -163,8 +171,9 @@ class RemoteSourceModule(
     }
 
     /** The module's whole audio for a download, into [to]; throws when it stops before the end. */
-    override suspend fun download(songId: String, to: File, started: (type: String, size: Long?) -> Unit): String =
-        client.prepareGet("$baseUrl/songs/${songId.encodeURLPathPart()}/audio") { auth() }.execute { response ->
+    override suspend fun download(songId: String, to: File, started: (type: String, size: Long?) -> Unit): String {
+        val context = currentCoroutineContext()
+        return client.prepareGet("$baseUrl/songs/${songId.encodeURLPathPart()}/audio") { auth(); urgency(context) }.execute { response ->
             response.orThrow()
             val expected = response.contentLength()
             val type = response.contentType()?.withoutParameters()?.toString() ?: SongFiles.MP4
@@ -173,6 +182,7 @@ class RemoteSourceModule(
             if (expected != null && written < expected) throw SourceException("The download stopped at ${written * 100 / expected}%")
             type
         }
+    }
 
     private class ProxiedAudio(response: HttpResponse, private val body: ByteReadChannel) : OutgoingContent.ReadChannelContent() {
         override val status = response.status
@@ -284,6 +294,15 @@ class RemoteSourceModule(
         header("X-Ytm-Cookie", cookie)
     }
 
+    /**
+     * How urgent a stream lookup is ([Urgency], from the coroutine's context; none: someone
+     * waits for it), and *Try again now* ([TryAgainNow]). An older module ignores both.
+     */
+    private fun HttpRequestBuilder.urgency(context: CoroutineContext) {
+        context[Urgency]?.let { parameter("urgency", it.param) }
+        if (context[TryAgainNow] != null) parameter("retry", true)
+    }
+
     private fun HttpRequestBuilder.auth() {
         if (key.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $key")
     }
@@ -291,7 +310,7 @@ class RemoteSourceModule(
     private suspend fun HttpResponse.orThrow(): HttpResponse {
         if (status.isSuccess()) return this
         val error = runCatching { body<ErrorBody>().error }.getOrNull()
-        if (error?.code == "blocked") throw SourceBlockedException(error.message)
+        if (error?.code == "blocked") throw SourceBlockedException(error.message, error.retryAt ?: SourceBlockedException.retryAtFrom(error.message))
         throw ModuleException(error?.code ?: "upstream_error", error?.message ?: "Module answered $status: ${bodyAsText().take(200)}")
     }
 }
