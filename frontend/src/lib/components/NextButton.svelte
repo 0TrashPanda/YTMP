@@ -21,7 +21,8 @@
 		const now = room.state?.nowPlaying?.item;
 		const list = [];
 		const party = (room.state?.participants.filter((p) => p.online && !p.screen).length ?? 0) > 1;
-		const other = firstOther((by) => by !== now?.addedBy);
+		// Only looked for with others here: alone, every song is mine and this walked the whole queue on each change.
+		const other = party ? firstOther((by) => by !== now?.addedBy) : null;
 		if (party && other) list.push({ id: 'other', icon: 'people' as const, label: `Next song from someone else (${other.addedByName})`, run: () => void room.run({ kind: 'JumpTo', itemId: other.itemId, keepBefore: false }) });
 		const album = now?.song.album?.name;
 		const after = album ? firstOther((_, a) => a !== album) : null;
