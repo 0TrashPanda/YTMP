@@ -139,6 +139,17 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A cache that two callers key differently** (Dec 2026). Song lookups on the phone went from
+  ~3.5 s to ~8.5 s (picking a song waited that long). The log showed BotGuard running twice
+  in every lookup although it said "for 714 min": once the TV player stood in for the usual
+  one, it asked for PO tokens without an IP address (yt-dlp's built-in TV settings have none)
+  and the mobile web player with one, so each took the other's minter for another network's
+  and started over. The mobile web player also never gave a link there (SABR only) and cost
+  another second. *Lessons:* a log line that says something is kept, followed by the same
+  work again, is a cache miss worth chasing; check what a cache is keyed on for every caller,
+  and whether some caller can't fill the key in. Timings per step (the `+ 1.2s` lines of a
+  slow lookup) show where the time goes.
+
 - **Reading a page by its words** (Dec 2026). Found by `tools/ytm-mess-hunt.py`, not by a
   user: on a server set to Japanese, Hindi or Portuguese, song search came back empty although
   YouTube sent 20 songs. ytmusicapi kept a search shelf only when its title had the English

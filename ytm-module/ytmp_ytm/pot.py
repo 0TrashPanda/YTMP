@@ -53,7 +53,8 @@ _RETRY_AFTER_S = 10 * 60
 #   mint(content_binding) -> token; raises when the page is gone (then we start over)
 _botguard = None
 _lock = threading.Lock()
-# The page's minter: until when it works, and for which IP address (tokens are bound to it).
+# The page's minter: until when it works, and for which IP address (tokens are bound to it):
+# the request's that started it, else the one YouTube's page saw when BotGuard ran.
 _minter: tuple[float, str | None] | None = None
 # BotGuard's script by its URL: it rarely changes.
 _scripts: dict[str, str] = {}
@@ -91,7 +92,7 @@ class BotGuardPTP(PoTokenProvider):
         remote_host = traverse_obj(request.innertube_context, ("client", "remoteHost"))
         global _minter, _failed_at
         with _lock:
-            if _minter and _minter[0] > time.time() and _minter[1] == remote_host:
+            if _minter and _minter[0] > time.time() and _same_network(_minter[1], remote_host):
                 try:
                     return PoTokenResponse(str(_botguard.mint(binding)))
                 except Exception as e:
@@ -101,7 +102,7 @@ class BotGuardPTP(PoTokenProvider):
                 raise PoTokenProviderRejectedRequest("BotGuard failed a moment ago")
             started = time.monotonic()
             try:
-                expires_at = self._start(request)
+                expires_at, minted_for = self._start(request)
                 token = str(_botguard.mint(binding))
             except Exception as e:
                 _failed_at = time.time()
@@ -109,13 +110,14 @@ class BotGuardPTP(PoTokenProvider):
                 if isinstance(e, PoTokenProviderError):
                     raise
                 raise PoTokenProviderError(f"BotGuard couldn't make a token: {e}") from e
-            _minter = expires_at, remote_host
+            _minter = expires_at, remote_host or minted_for
             log.info("PO tokens: BotGuard ready in %.1f s, for %d min",
                      time.monotonic() - started, (expires_at - time.time()) // 60)
             return PoTokenResponse(token)
 
-    def _start(self, request: PoTokenRequest) -> float:
-        """Runs BotGuard on a fresh page and starts its minter; returns until when it works."""
+    def _start(self, request: PoTokenRequest) -> tuple[float, str | None]:
+        """Runs BotGuard on a fresh page and starts its minter; returns until when it works, and
+        the IP address YouTube's page saw (None when it doesn't say)."""
         page = self._fetch(Request("https://www.youtube.com/"), request, "YouTube's page").read().decode()
         challenge = _challenge(page)
         program, global_name = challenge.get("program"), challenge.get("globalName")
@@ -127,8 +129,9 @@ class BotGuardPTP(PoTokenProvider):
             _scripts.clear()
             _scripts[url] = self._fetch(Request(url), request, "BotGuard's script").read().decode()
 
+        ytcfg = _ytcfg(page)
         try:
-            answer = str(_botguard.snapshot(_scripts[url], program, global_name, _ytcfg(page) or ""))
+            answer = str(_botguard.snapshot(_scripts[url], program, global_name, ytcfg or ""))
         except Exception as e:
             raise PoTokenProviderError(f"BotGuard failed: {e}") from e
 
@@ -145,7 +148,7 @@ class BotGuardPTP(PoTokenProvider):
             _botguard.start(token)
         except Exception as e:
             raise PoTokenProviderError(f"BotGuard's minter failed: {e}") from e
-        return time.time() + (ttl or 3600) - _EXPIRY_MARGIN_S
+        return time.time() + (ttl or 3600) - _EXPIRY_MARGIN_S, _remote_host(ytcfg)
 
     def _fetch(self, req: Request, request: PoTokenRequest, what: str):
         try:
@@ -169,6 +172,24 @@ def _challenge(page: str) -> dict:
         return json.loads(json.loads(js_to_json(match.group(1)))["R"]).get("bgChallenge") or {}
     except (ValueError, KeyError, TypeError):
         return {}
+
+
+def _same_network(minted_for: str | None, remote_host: str | None) -> bool:
+    """Whether a request can use the minter made for [minted_for].
+
+    A request that doesn't know its IP address can: yt-dlp's TV player (tv_samsung) asks with
+    its built-in settings, which have none. Treating that as another address started BotGuard
+    over twice per lookup (~2.5 s) while the TV player stood in, the mobile web player asking
+    with the address and the TV player without (2026-12-22)."""
+    return remote_host is None or minted_for is None or minted_for == remote_host
+
+
+def _remote_host(ytcfg: str | None) -> str | None:
+    """The IP address YouTube's page saw (its INNERTUBE_CONTEXT's client.remoteHost)."""
+    try:
+        return traverse_obj(json.loads(ytcfg), ("INNERTUBE_CONTEXT", "client", "remoteHost", {str})) if ytcfg else None
+    except ValueError:
+        return None
 
 
 def _ytcfg(page: str) -> str | None:

@@ -16,7 +16,7 @@ _CHALLENGE = json.dumps({"bgChallenge": {
     "program": "prog", "globalName": "bg", "interpreterHash": "h",
     "interpreterUrl": {"privateDoNotAccessOrElseTrustedResourceUrlWrappedValue": "//www.google.com/js/th/x.js"},
 }}).replace('"', "\\x22").replace("{", "\\x7b").replace("}", "\\x7d")
-_PAGE = f"""<script>ytcfg.set({{"EVENT_ID": "ev1", "VISITOR_DATA": "vd"}});</script>
+_PAGE = f"""<script>ytcfg.set({{"EVENT_ID": "ev1", "VISITOR_DATA": "vd", "INNERTUBE_CONTEXT": {{"client": {{"remoteHost": "1.2.3.4"}}}}}});</script>
 <script>window.ytAtN();</script><script>window.ytAtN({{'R': '{_CHALLENGE}'}});</script>"""
 
 
@@ -67,10 +67,10 @@ def _provider(fetched):
     return provider
 
 
-def _request(video_id="abc", remote_host="1.2.3.4"):
+def _request(video_id="abc", remote_host="1.2.3.4", client="MWEB"):
     return PoTokenRequest(
         context=PoTokenContext.PLAYER,
-        innertube_context={"client": {"clientName": "MWEB", "remoteHost": remote_host}},
+        innertube_context={"client": {"clientName": client, **({"remoteHost": remote_host} if remote_host else {})}},
         video_id=video_id,
     )
 
@@ -98,6 +98,29 @@ def test_a_new_ip_address_or_a_closed_page_starts_over(botguard):
     assert len(botguard.snapshots) == 3
     # BotGuard's script is only fetched once.
     assert fetched.count("https://www.google.com/js/th/x.js") == 1
+
+
+def test_a_request_without_its_ip_address_uses_the_minter(botguard):
+    # The TV player (tv_samsung) asks with yt-dlp's built-in settings, which have no address;
+    # the mobile web player with the one YouTube saw. Each used to start BotGuard over
+    # (2026-12-22: twice per lookup, ~2.5 s).
+    fetched = []
+    provider = _provider(fetched)
+    for vid in ("a", "b", "c"):
+        assert provider.request_pot(_request(vid, remote_host=None, client="TVHTML5")).po_token == f"token-{vid}"
+        assert provider.request_pot(_request(vid, remote_host="1.2.3.4")).po_token == f"token-{vid}"
+    assert len(botguard.snapshots) == 1
+
+
+def test_the_minter_is_for_the_address_youtubes_page_saw(botguard):
+    # Started by a request without an address: a request from another network still starts over.
+    fetched = []
+    provider = _provider(fetched)
+    provider.request_pot(_request(remote_host=None, client="TVHTML5"))
+    provider.request_pot(_request(remote_host="1.2.3.4"))
+    assert len(botguard.snapshots) == 1
+    provider.request_pot(_request(remote_host="5.6.7.8"))
+    assert len(botguard.snapshots) == 2
 
 
 def test_after_a_failure_it_waits_before_trying_again(botguard, monkeypatch):

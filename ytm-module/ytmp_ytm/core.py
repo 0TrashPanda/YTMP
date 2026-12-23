@@ -78,11 +78,13 @@ _PLAYER_CLIENTS = {"player_client": ["visionos", "default"]}
 # Since 2026-11 YouTube often cuts the usual player's links off after their first MB (403 for
 # any later range, a fresh link the same): it wants a PO token there too now, which yt-dlp can't
 # give that player. A refused link turns that player off for a while; the TV player (no token,
-# yt-dlp's own first choice; its links can come with a few seconds' ad wait) stands in, with
-# the mobile web player (with a token) behind it where there are tokens.
+# yt-dlp's own first choice; its links can come with a few seconds' ad wait) stands in. With
+# tokens it stands in alone: the mobile web player behind it never gave a link there (YouTube
+# streams it only the new way, SABR, which yt-dlp can't play: 0 of ~80 lookups on 2026-12-22)
+# and cost ~1 s a song (its settings page, its player request).
 _CUT_OFF_PAUSE_S = 60 * 60
 _CUT_OFF_CLIENTS = {"player_client": ["tv_samsung", "default", "-visionos"]}
-_CUT_OFF_PO_TOKEN_CLIENTS = {"player_client": ["tv_samsung", "mweb"]}
+_CUT_OFF_PO_TOKEN_CLIENTS = {"player_client": ["tv_samsung"]}
 # Waiting longer than this for an ad to end is not worth it: the song fails instead.
 _MAX_AD_WAIT_S = 60
 # After YouTube's bot check, no lookups for this long, longer each time it's still there:

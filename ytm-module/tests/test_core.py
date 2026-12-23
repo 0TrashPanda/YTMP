@@ -893,10 +893,10 @@ def test_a_cut_off_link_turns_to_the_tv_player_for_a_while(monkeypatch):
     ytm.stream("ytm:other")
     assert FakeYdl.opts[-1]["extractor_args"]["youtube"]["player_client"] == ["tv_samsung", "default", "-visionos"]
 
-    # With PO tokens the mobile web player stays behind it.
+    # With PO tokens the TV player stands in alone (the mobile web player gave no links there).
     monkeypatch.setattr(core.pot, "_botguard", object())
     ytm.stream("ytm:third")
-    assert FakeYdl.opts[-1]["extractor_args"]["youtube"]["player_client"] == ["tv_samsung", "mweb"]
+    assert FakeYdl.opts[-1]["extractor_args"]["youtube"]["player_client"] == ["tv_samsung"]
     monkeypatch.setattr(core.pot, "_botguard", None)
 
     # An hour later the usual player is back.

@@ -57,7 +57,8 @@ on 2026-10-18 with only 8–16 lookups an hour, so it's not only about the rate.
   wants a PO token there now, which yt-dlp can't give that player). When a `visionos` link is
   refused (`stream(fresh=True)`), lookups go without it for an hour (`_CutOff`): the TV player
   (`tv_samsung`, no token, yt-dlp's own first choice; needs the JavaScript engine, may wait a
-  few seconds for an ad), with `mweb` behind it where there are tokens. If the TV player can't
+  few seconds for an ad), alone also where there are tokens: `mweb` behind it never gave a link
+  there (SABR only) and cost ~1 s a song. If the TV player can't
   give a link, the usual one is used after all. The same format (140) is usually the same file for every
   player, so the host's proxy goes on from the byte where the old link stopped; it checks the
   size and stops (or a download starts over) when it isn't.
@@ -72,7 +73,8 @@ on 2026-10-18 with only 8–16 lookups an hour, so it's not only about the rate.
   challenge and settings), BotGuard's script (kept while it's the same), then Google's
   integrity token (`GenerateIT`). The minter that comes out makes a token per video in an
   instant; it's used until Google's expiry (12 h) or until the phone's IP address changes
-  (tokens are bound to it). The page closes after 10 minutes without lookups, and starts over
+  (tokens are bound to it; a request that doesn't say its address, like the TV player's,
+  uses the minter there is). The page closes after 10 minutes without lookups, and starts over
   (~1 s) on the next one. When BotGuard fails, lookups go without tokens for 10 minutes
   (each try fetches YouTube's 1 MB page). Only with yt-dlp's JavaScript engine (the mobile
   web player needs it). Costs ~16 MB in the WebView's process while the page is open; BotGuard
