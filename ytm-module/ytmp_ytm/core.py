@@ -82,7 +82,12 @@ _PLAYER_CLIENTS = {"player_client": ["visionos", "default"]}
 # tokens it stands in alone: the mobile web player behind it never gave a link there (YouTube
 # streams it only the new way, SABR, which yt-dlp can't play: 0 of ~80 lookups on 2026-12-22)
 # and cost ~1 s a song (its settings page, its player request).
+# The pause doubles (up to _CUT_OFF_MAX_PAUSE_S) while the usual player is refused again as soon
+# as it's back: on 2026-12-22 it was, every hour, on its first song (~5 s lost each time).
+# Refused later than _CUT_OFF_FRESH_S after a pause, it starts over at an hour.
 _CUT_OFF_PAUSE_S = 60 * 60
+_CUT_OFF_MAX_PAUSE_S = 8 * 60 * 60
+_CUT_OFF_FRESH_S = 30 * 60
 _CUT_OFF_CLIENTS = {"player_client": ["tv_samsung", "default", "-visionos"]}
 _CUT_OFF_PO_TOKEN_CLIENTS = {"player_client": ["tv_samsung"]}
 # Waiting longer than this for an ad to end is not worth it: the song fails instead.
@@ -780,9 +785,9 @@ class YtmCore:
         if fresh:
             with self._lock:
                 refused = self._streams.get(vid)
-            if refused and refused.client == "visionos" and self._cut_off.seen():
+            if refused and refused.client == "visionos" and (pause := self._cut_off.seen()):
                 log.warning("stream %s: YouTube refused the usual player's link: the TV player for %d min",
-                            vid, _CUT_OFF_PAUSE_S // 60)
+                            vid, pause // 60)
         # The same song asked for twice at once (the room warming up its next song while the
         # phone fetches it into its song cache): one lookup, the other waits for its answer.
         with self._lock:
@@ -1083,13 +1088,21 @@ class _CutOff:
     def __init__(self):
         self._lock = threading.Lock()
         self._until = 0.0
+        self._pause = _CUT_OFF_PAUSE_S
 
-    def seen(self) -> bool:
-        """Turns the usual player off for a while; whether it was on."""
+    def seen(self) -> int:
+        """Turns the usual player off for a while: for how many seconds, 0 when it was off already
+        (then the pause is only made longer to its full length again)."""
         with self._lock:
-            was_on = self._until <= time.time()
-            self._until = time.time() + _CUT_OFF_PAUSE_S
-        return was_on
+            now = time.time()
+            if self._until > now:
+                self._until = now + self._pause
+                return 0
+            # Refused right after a pause: a longer one. Long after: an hour again.
+            refused_at_once = self._until and now - self._until < _CUT_OFF_FRESH_S
+            self._pause = min(self._pause * 2, _CUT_OFF_MAX_PAUSE_S) if refused_at_once else _CUT_OFF_PAUSE_S
+            self._until = now + self._pause
+            return self._pause
 
     def active(self) -> bool:
         with self._lock:

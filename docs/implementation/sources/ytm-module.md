@@ -55,7 +55,9 @@ on 2026-10-18 with only 8–16 lookups an hour, so it's not only about the rate.
 - **Links cut off after their first MB** (since late November 2026): YouTube often answers the
   usual player's links with 403 for any range past the first MB, fresh links the same (it
   wants a PO token there now, which yt-dlp can't give that player). When a `visionos` link is
-  refused (`stream(fresh=True)`), lookups go without it for an hour (`_CutOff`): the TV player
+  refused (`stream(fresh=True)`), lookups go without it for an hour (`_CutOff`), twice as
+  long each time it's refused again right after (up to 8 h; an hour again once it played for a
+  while in between): the TV player
   (`tv_samsung`, no token, yt-dlp's own first choice; needs the JavaScript engine, may wait a
   few seconds for an ad), alone also where there are tokens: `mweb` behind it never gave a link
   there (SABR only) and cost ~1 s a song. If the TV player can't

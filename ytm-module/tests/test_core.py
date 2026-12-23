@@ -905,6 +905,25 @@ def test_a_cut_off_link_turns_to_the_tv_player_for_a_while(monkeypatch):
     assert "player_client" not in FakeYdl.opts[-1]["extractor_args"]["youtube"]
 
 
+def test_the_tv_player_stands_in_longer_while_the_usual_one_is_refused_right_away(monkeypatch):
+    now = [1_000_000.0]
+    monkeypatch.setattr(core.time, "time", lambda: now[0])
+    cut_off = core._CutOff()
+    assert cut_off.seen() == 60 * 60
+    assert cut_off.seen() == 0  # the same cut-off, seen again
+    now[0] += 60 * 60 + 60  # refused on the first song after the hour
+    assert cut_off.seen() == 2 * 60 * 60
+    now[0] += 2 * 60 * 60 + 60
+    assert cut_off.seen() == 4 * 60 * 60
+    now[0] += 4 * 60 * 60 + 60
+    assert cut_off.seen() == 8 * 60 * 60
+    now[0] += 8 * 60 * 60 + 60
+    assert cut_off.seen() == 8 * 60 * 60  # at most 8 h
+    # The usual player worked for a while after the pause: an hour again.
+    now[0] += 8 * 60 * 60 + core._CUT_OFF_FRESH_S + 60
+    assert cut_off.seen() == 60 * 60
+
+
 def test_two_asking_for_a_fresh_link_at_once_get_one_lookup(monkeypatch):
     # The song cache and the player both hit the cut-off: the second gets the first's new link.
     calls = []
