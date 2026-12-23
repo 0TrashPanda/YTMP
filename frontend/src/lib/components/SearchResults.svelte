@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Search results with YTM's chips (all, songs, videos, albums, …), or "Find similar" for a
-	// song. Songs: tap = what Tap does in song lists, ⋮ or right-click = song menu. Albums, artists and
+	// song. Songs (also a song as the top result): tap, swipe and hold = what they do in song lists, ⋮ or right-click = song menu. Albums, artists and
 	// playlists open their page; holding them, a right-click or their ⋮ opens their card menu (also the
 	// top result). All also has a section with what matches in your own library
 	// (librarySearch.svelte.ts), the sections in the order of Settings → Search
@@ -9,7 +9,8 @@
 	import Picture from './Picture.svelte';
 	import { getSong, search, similar } from '../api';
 	import { parseLink } from '../links';
-	import { menuAt, tapSong } from '../songActions';
+	import { addToQueue, menuAt, playNext, playNow, quoted, startRadio, tapSong } from '../songActions';
+	import { ACTION_ICONS, ACTION_NAMES, RowGestures, type QueueAction } from '../gestures.svelte';
 	import { itemCard } from '../cards';
 	import { openCardMenu } from '../cardMenu.svelte';
 	import { artistNames } from '../format';
@@ -171,6 +172,48 @@
 
 	const cards = (items: SearchItem[], yours: boolean) => items.flatMap((i) => card(i, yours) ?? []);
 
+	// A song as the top result swipes and holds like the songs in lists (Settings → Taps and swipes).
+	function allowed(action: QueueAction, song: Song): boolean {
+		switch (action) {
+			case 'playNow':
+				return room.can('play_now');
+			case 'playNext':
+			case 'addToQueue':
+				return room.can('add_songs');
+			case 'radio':
+				return room.can('start_radio') && !song.podcast;
+			default:
+				return false;
+		}
+	}
+	function songMenu(song: Song, element: HTMLElement, event?: MouseEvent, atPointer = false) {
+		onMenu({ song, place: 'search', ...menuAt(element, event, atPointer) });
+	}
+	function run(action: QueueAction, song: Song, event: MouseEvent | null, element: HTMLElement | null) {
+		switch (action) {
+			case 'menu':
+				return songMenu(song, element ?? (event!.currentTarget as HTMLElement));
+			case 'playNow':
+				return playNow(room, song, onToast);
+			case 'playNext':
+				return playNext(room, [song], quoted(song), onToast);
+			case 'addToQueue':
+				return addToQueue(room, [song], quoted(song), onToast);
+			case 'radio':
+				return startRadio(room, song, onToast);
+		}
+	}
+	const topGestures = new RowGestures<Song>(
+		() => 'list',
+		allowed,
+		run,
+		(song, event, atPointer) => {
+			event.preventDefault();
+			songMenu(song, event.currentTarget as HTMLElement, event, atPointer);
+		}
+	);
+	const topSwipe = topGestures.swipe;
+
 	/**
 	 * The top result, as one big card: a song does what Tap does in song lists, anything else opens.
 	 * Every kind has [menu], the one its item has elsewhere (the song menu, or the card menu), for
@@ -182,6 +225,8 @@
 		art: string | undefined;
 		small?: string;
 		round: boolean;
+		/** A song: it can be swiped, and held, like in song lists. */
+		song?: Song;
 		open: () => void;
 		prefetch?: () => void;
 		menu: (event: MouseEvent, atPointer: boolean) => void;
@@ -194,6 +239,7 @@
 				art: thumbUrl(song.thumbnails, 400),
 				small: smallUrl(song.thumbnails, 400),
 				round: false,
+				song,
 				open: () => tapSong(room, song, onToast),
 				menu: (event, atPointer) => onMenu({ song, place: 'search', ...menuAt(event.currentTarget as HTMLElement, event, atPointer) })
 			};
@@ -250,32 +296,58 @@
 				{#if section.big}
 					{@const t = top(section.items[0])}
 					<!-- Its menu, whatever it is (a song's, or an album's, artist's, … card menu): ⋮, a right-click or holding it. -->
-					<div class="relative mx-2">
-						<button
-							class="group flex w-full items-center gap-4 rounded-lg bg-raised p-4 pr-12 text-left hover:bg-line"
-							onclick={t.open}
-							onpointerenter={t.prefetch}
-							ontouchstart={t.prefetch}
-							oncontextmenu={(e) => {
-								e.preventDefault();
-								t.menu(e, true);
+					{@const offset = t.song ? topSwipe.offset(TOP_SECTION) : 0}
+					<div class="relative mx-2 overflow-hidden rounded-lg">
+						<!-- Under a song while it's swiped: what letting go does. -->
+						{#if t.song && offset !== 0}
+							{@const action = topGestures.actionFor(t.song, offset)}
+							<div
+								class="absolute inset-0 flex items-center gap-2 px-5 text-sm font-medium text-white transition-colors
+									{offset > 0 ? 'justify-start' : 'justify-end'} {topSwipe.far(TOP_SECTION) ? 'bg-good' : 'bg-line'}"
+							>
+								<Icon name={ACTION_ICONS[action]} size={22} />
+								{ACTION_NAMES[action]}
+							</div>
+						{/if}
+						<div
+							class="relative touch-pan-y {offset !== 0 ? '' : 'transition-transform duration-200'}"
+							style:transform="translateX({offset}px)"
+							role="presentation"
+							onpointerdown={(e) => topGestures.pressed(e)}
+							ontouchstart={(e) => {
+								t.prefetch?.();
+								if (t.song) topSwipe.start(e, TOP_SECTION);
 							}}
+							ontouchmove={(e) => t.song && topSwipe.move(e, topGestures.canSwipe(t.song))}
+							ontouchend={(e) => t.song && topGestures.swiped(t.song, e.currentTarget as HTMLElement)}
+							ontouchcancel={() => topSwipe.cancel()}
 						>
-							<div class="h-20 w-20 shrink-0 overflow-hidden bg-line sm:h-24 sm:w-24 {t.round ? 'rounded-full' : 'rounded-md'}">
-								{#if t.art}<Picture src={t.art} small={t.small} lazy={false} class="h-full w-full object-cover" />{/if}
-							</div>
-							<div class="min-w-0">
-								<p class="truncate text-xl font-bold sm:text-2xl">{t.title}</p>
-								<p class="truncate text-sm text-muted">{t.subtitle}</p>
-							</div>
-						</button>
-						<button
-							class="tap absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-2 text-muted hover:bg-surface hover:text-white"
-							aria-label="More for {t.title}"
-							onclick={(e) => t.menu(e, false)}
-						>
-							<Icon name="more" />
-						</button>
+							<button
+								class="group flex w-full items-center gap-4 rounded-lg p-4 pr-12 text-left {offset !== 0 ? 'bg-surface' : 'bg-raised hover:bg-line'}"
+								onclick={t.open}
+								onpointerenter={t.prefetch}
+								oncontextmenu={(e) => {
+									if (t.song) return topGestures.held(e, t.song);
+									e.preventDefault();
+									t.menu(e, true);
+								}}
+							>
+								<div class="h-20 w-20 shrink-0 overflow-hidden bg-line sm:h-24 sm:w-24 {t.round ? 'rounded-full' : 'rounded-md'}">
+									{#if t.art}<Picture src={t.art} small={t.small} lazy={false} class="h-full w-full object-cover" />{/if}
+								</div>
+								<div class="min-w-0">
+									<p class="truncate text-xl font-bold sm:text-2xl">{t.title}</p>
+									<p class="truncate text-sm text-muted">{t.subtitle}</p>
+								</div>
+							</button>
+							<button
+								class="tap absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-2 text-muted hover:bg-surface hover:text-white"
+								aria-label="More for {t.title}"
+								onclick={(e) => t.menu(e, false)}
+							>
+								<Icon name="more" />
+							</button>
+						</div>
 					</div>
 				{:else}
 					<SongList {room} songs={songs(section.items)} {onToast} {onMenu} />
