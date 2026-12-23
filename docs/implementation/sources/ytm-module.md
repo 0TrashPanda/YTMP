@@ -237,6 +237,11 @@ Costs and risks:
   needs no challenge). Docker Compose also gives the module a memory limit. On Android the app gives
   yt-dlp the WebView's JavaScript engine instead, through `ytmp_ytm/jsc.py` (see
   [Android app](../apps/android-app.md)).
+  Each run used to get the whole ~3 MB player script, which the solver parses and rewrites
+  before it solves anything (most of the run: ~0.3-0.6 s a song on a server, 1-2 s on a
+  phone, estimated). `ytmp_ytm/playercache.py` turns on yt-dlp's cache of the rewritten
+  script, in memory only (the newest 2 players; yt-dlp keeps it off because on disk it would
+  pile up), so later songs with the same player skip that part (~3-4x on that step, estimated).
 - Loading downloaded code at runtime would conflict with Play Store policy. This is not an
   issue, because YTMP is distributed through **GitHub Releases**.
 
