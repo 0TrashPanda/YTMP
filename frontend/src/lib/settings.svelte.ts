@@ -9,7 +9,7 @@
 // account when it has none yet, else it stays this device's own if it's different (see [load]).
 import { listening } from './listening.svelte';
 import { preferences } from './preferences.svelte';
-import type { SwipeSkips, ClearRoomBy, DislikeButton, ImageQuality, SmallFirst, SwipeOpens, TabOrder, TallPlayer, VideoArt } from './storage';
+import type { SwipeSkips, ClearRoomBy, DislikeButton, ImageQuality, SmallFirst, SwipeOpens, TabOrder, RelatedFrom, TallPlayer, VideoArt } from './storage';
 import { PAGE_SIZES, read, write } from './storage';
 
 export type PlaylistPick = 'first' | 'random';
@@ -188,6 +188,7 @@ const smallFirst = oneOf<SmallFirst>('small', 'tiny', 'off');
 const dislikeButton = oneOf<DislikeButton>('normal', 'dim', 'hidden');
 const swipeOpens = oneOf<SwipeOpens>('tab', 'upnext');
 const tabOrder = oneOf<TabOrder>('upnext', 'related');
+const relatedFrom = oneOf<RelatedFrom>('yours', 'plain');
 const tallPlayer = oneOf<TallPlayer>('stacked', 'side');
 const clearRoomBy = oneOf<ClearRoomBy>('button', 'swipe', 'both');
 const swipeSkips = oneOf<SwipeSkips>('both', 'mini', 'art', 'off');
@@ -259,6 +260,8 @@ export const settings = {
 	dislikeButton: new Setting('dislikeButton', 'hidden' as DislikeButton, dislikeButton, word('ytmp.dislikeButton', dislikeButton)),
 	swipeOpens: new Setting('swipeOpens', 'tab' as SwipeOpens, swipeOpens, word('ytmp.swipeOpens', swipeOpens)),
 	tabOrder: new Setting('tabOrder', 'upnext' as TabOrder, tabOrder, word('ytmp.tabOrder', tabOrder)),
+	/** Related in the full player: fitted to your history, or plain similar songs (Settings → Player). */
+	relatedFrom: new Setting('relatedFrom', 'yours' as RelatedFrom, relatedFrom),
 	/** The full player on a big screen taller than wide: the art above Up next, or next to it. */
 	tallPlayer: new Setting('tallPlayer', 'stacked' as TallPlayer, tallPlayer),
 	/** Swiping the mini player or the full player's art sideways: left is Next, right is Previous, like YTM. */

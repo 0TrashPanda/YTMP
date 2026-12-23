@@ -419,7 +419,7 @@
 		</div>
 	{:else if song}
 		<div class="h-full overflow-y-auto p-2">
-			<SearchResults {room} query="" similarTo={song} {onToast} {onMenu} />
+			<SearchResults {room} query="" similarTo={song} plain={settings.relatedFrom.value === 'plain'} {onToast} {onMenu} />
 		</div>
 	{/if}
 {/snippet}

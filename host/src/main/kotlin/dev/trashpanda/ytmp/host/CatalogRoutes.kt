@@ -55,7 +55,9 @@ internal fun Route.catalogRoutes(host: HostContext) = with(host) {
         val songId = call.request.queryParameters["id"]?.trim().orEmpty()
         if (songId.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, ErrorCode.INVALID, "Missing id")
         val source = sources.similar ?: throw ApiException(HttpStatusCode.NotFound, ErrorCode.NOT_FOUND, "No radio source")
-        call.respond(SearchResponse(call.similarFrom(songId) { call.asYou({ radio(songId) }) { source.radio(songId) } }.filter { it.id != songId }))
+        // plain=1: YouTube Music's own similar songs, without the asker's account or the song graph.
+        val songs = if (call.request.queryParameters["plain"] == "1") source.radio(songId) else call.similarFrom(songId) { call.asYou({ radio(songId) }) { source.radio(songId) } }
+        call.respond(SearchResponse(songs.filter { it.id != songId }))
     }
     // Recognize a song: the signature of a few seconds from the microphone -> what Shazam says it is.
     post("/recognize") {

@@ -356,8 +356,17 @@ export function suggestions(query: string, signal?: AbortSignal): Promise<string
 	);
 }
 
-/** Songs similar to a song (YTM's radio and the song graph, or only one of them: [from]), for Find similar. */
-export function similar(songId: string, signal?: AbortSignal, from: RadioFrom = 'mix'): Promise<Song[]> {
+/**
+ * Songs similar to a song (YTM's radio and the song graph, or only one of them: [from]), for Find similar.
+ * [plain]: only YouTube Music's radio, without your account (Related without your history).
+ */
+export function similar(songId: string, signal?: AbortSignal, from: RadioFrom = 'mix', plain = false): Promise<Song[]> {
+	if (plain) {
+		return abortable(
+			cached(`similar:plain:${songId}`, async () => (await request<SearchResponse>(`/api/similar?id=${encodeURIComponent(songId)}&plain=1`)).items),
+			signal
+		);
+	}
 	const base = viaYourServer() ? '/api/me/similar' : '/api/similar';
 	const extra = from === 'mix' ? '' : `&from=${from}`;
 	return abortable(

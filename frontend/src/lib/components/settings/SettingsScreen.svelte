@@ -45,7 +45,7 @@
 	import type { RoomConnection } from '../../room.svelte';
 	import { ADD_LIMITS, BUSY_DELAYS, MAX_ASK_COUNTS, load as loadSettings, onAccount, settings, type CloseRoom, type PlaylistPick, type ReduceMotion, type ToastPlace, type UpNextMenu, type SharedSongLook, type Setting } from '../../settings.svelte';
 	import { canTapShare } from '../../share.svelte';
-	import { PAGE_SIZES, saved, type BackLimit, type DislikeButton, type HeadphonesAction, type ImageQuality, type SmallFirst, type SwipeOpens, type TabOrder, type TallPlayer, type VideoArt, type ClearRoomBy } from '../../storage';
+	import { PAGE_SIZES, saved, type BackLimit, type DislikeButton, type HeadphonesAction, type ImageQuality, type SmallFirst, type SwipeOpens, type TabOrder, type RelatedFrom, type TallPlayer, type VideoArt, type ClearRoomBy } from '../../storage';
 	import { fold, LABELS, mark, matches, rowsOf, searchWords } from '../../settingsSearch';
 	import { youtube } from '../../youtube.svelte';
 	import Icon, { type IconName } from '../Icon.svelte';
@@ -843,6 +843,15 @@
 				['upnext', 'Up next first'],
 				['related', 'Related first']
 			] as [TabOrder, string][]}
+		/>
+		<Choice
+			label="Related"
+			hint="The Related tab: fitted to you (your YouTube Music account and the songs you often play together), or plain similar songs from YouTube Music, the same for everyone. Radio, autoplay and Find similar stay as they are."
+			setting={settings.relatedFrom}
+			options={[
+				['yours', 'Fitted to you'],
+				['plain', 'Without your history']
+			] as [RelatedFrom, string][]}
 		/>
 		<Choice
 			label="Swiping up on the tabs"

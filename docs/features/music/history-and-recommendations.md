@@ -313,7 +313,8 @@ graph](#the-whole-graph)) count extra, so a radio keeps to its vibe.
 ## Find similar
 
 > Built with YouTube Music's radio and the song graph (yours, as whoever asks): *Find similar*
-> in the song menu, and the *Related* tab of the full player.
+> in the song menu, and the *Related* tab of the full player (*Settings → Player → Related*:
+> *Without your history* shows only YouTube Music's radio, without your account).
 
 Like a radio, but **it does not touch the queue**. Starting from a song, an artist or an
 album, YTMP shows a **list of similar songs** that you can browse, and you pick the ones

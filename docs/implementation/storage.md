@@ -430,7 +430,8 @@ it walks the graph from there. Who gets which graph:
   graph; a phone asks its linked server (`GET /api/auth/radio?id=` with the owner's host
   token, the one made for the app's pages when it has one).
 - **Find similar / Related** (`/api/similar`, `/api/me/similar`): the asker's, with the token
-  of their request.
+  of their request. `/api/similar?plain=1` (Related *Without your history*) skips the graph and
+  the asker's YouTube Music account: only the host's anonymous radio.
 - The auth server only includes the account's own listening for host tokens that reach only
   the account's own devices (made for the phone app's pages or the server's own); any other
   host gets the server graph and YTM edges.

@@ -148,6 +148,9 @@ class ApplicationTest {
         // Not on YouTube Music (a local file): the song graph alone, if it knows the song.
         assertEquals(listOf("local:x-g1", "r2"), similar("local:x", "anna").body<dev.trashpanda.ytmp.protocol.SearchResponse>().items.map { it.id })
         assertEquals(HttpStatusCode.BadGateway, similar("local:x", null).status)
+        // Related without your history: YouTube Music's radio only, even when the asker has a graph.
+        val plain = client.get("/api/similar?id=a&plain=1") { header(HttpHeaders.Authorization, "Bearer anna") }
+        assertEquals(listOf("r1", "r2", "r3"), plain.body<dev.trashpanda.ytmp.protocol.SearchResponse>().items.map { it.id })
     }
 
     @Test

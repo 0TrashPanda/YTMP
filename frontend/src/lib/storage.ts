@@ -38,6 +38,8 @@ export type DislikeButton = 'normal' | 'dim' | 'hidden';
 export type SwipeOpens = 'tab' | 'upnext';
 /** Which comes first in the full player's tabs: Up next (like YTM) or Related. */
 export type TabOrder = 'upnext' | 'related';
+/** The full player's Related tab: fitted to you (your YouTube Music account and the song graph), or plain YouTube Music similar songs. */
+export type RelatedFrom = 'yours' | 'plain';
 /** The full player on a screen taller than wide (a monitor turned upright): the art above Up next, or next to it. */
 export type TallPlayer = 'stacked' | 'side';
 /** How the room is cleared (song, queue and autoplay): a button above Up next, swiping the mini player down, or both. */

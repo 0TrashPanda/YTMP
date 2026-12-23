@@ -36,6 +36,7 @@
 		onReorder,
 		similarTo = null,
 		similarFrom = 'mix',
+		plain = false,
 		onToast,
 		onMenu,
 		onArtist = () => {},
@@ -58,6 +59,8 @@
 		similarTo?: Song | null;
 		/** Find similar from both YouTube Music and the song graph, or only one of them. */
 		similarFrom?: RadioFrom;
+		/** Similar songs from YouTube Music without your account or the song graph (Related without your history). */
+		plain?: boolean;
 		onToast: (text: string) => void;
 		onMenu: (target: MenuTarget) => void;
 		onArtist?: (artist: ArtistRef) => void;
@@ -104,6 +107,7 @@
 		void attempt;
 		const q = query.trim();
 		const seed = similarTo;
+		const asNobody = plain;
 		const t = type;
 		const songLink = link?.kind === 'song' ? link : null;
 		if ((!q && !seed) || libraryOnly) {
@@ -122,7 +126,7 @@
 						: seed
 						? {
 								sections: [
-									{ title: `Similar to ${seed.title}`, type: null, items: (await similar(seed.id, controller.signal, similarFrom)).map((song) => ({ kind: 'song', song, video: false })) }
+									{ title: `Similar to ${seed.title}`, type: null, items: (await similar(seed.id, controller.signal, similarFrom, asNobody)).map((song) => ({ kind: 'song', song, video: false })) }
 								]
 							}
 						: await search(q, t, controller.signal);

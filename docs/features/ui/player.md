@@ -79,6 +79,10 @@ Like YTM:
   (default) or **always Up next**, wherever on the tabs you swipe The sheet comes up with the finger, like the player.
 - **Order of the player's tabs** ✅ (Settings → Player): **Up next first** (default,
   like YTM: Up next · Lyrics · Related) or **Related first** (Related · Lyrics · Up next).
+- **Related** ✅ (Settings → Player): **Fitted to you** (default: your YouTube Music account's
+  radio and the song graph, like Find similar) or **Without your history** (YouTube Music's
+  similar songs without your account, the same for everyone). Radio, autoplay and Find similar
+  don't change.
 - **Up next opens at the current song** ✅, right away (no scrolling down to it); when the
   song changes while it's open, it glides along.
 - **Reduce motion** ✅ (Settings → Look): **Like this device** (default, the phone's or
