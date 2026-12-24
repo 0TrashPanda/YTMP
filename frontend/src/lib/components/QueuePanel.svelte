@@ -726,7 +726,7 @@
 						</div>
 					{/if}
 					<div
-						class="relative flex h-full touch-pan-y items-center rounded-md select-none gap-1 pr-2
+						class="relative flex h-full touch-pan-y items-center rounded-md select-none gap-1 pr-2 pointer-coarse:pr-0
 							{slot.kind === 'current' ? 'bg-raised' : swiping || removing === slot.key ? 'bg-surface' : 'hover:bg-raised'}
 							{place === 'history' && !dragging && !swiping ? 'opacity-70' : ''}
 							{dragging ? 'bg-line' : ''}
@@ -785,7 +785,7 @@
 							 Moving and letting go go through the row's own handlers. -->
 						{#if canReorder}
 							<button
-								class="tap hidden touch-none rounded-full p-1.5 text-muted pointer-coarse:block"
+								class="tap -ml-3 hidden touch-none items-center rounded-full py-1.5 pr-2 pl-1.5 text-muted pointer-coarse:flex justify-end!"
 								aria-label="Move {slot.item.song.title}"
 								tabindex="-1"
 								data-no-drag
