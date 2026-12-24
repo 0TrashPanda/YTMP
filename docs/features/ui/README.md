@@ -29,7 +29,8 @@ pages have **Start radio**, **Autoplay from here** and **Find similar**.
 
 Built so far: artist pages have **Radio** (from their top songs) and *Add top songs*; album
 pages have *Play*, *Shuffle*, *Play next*, *Add to queue*; playlist pages have *Play*, *Shuffle*,
-*Play next* and *Add to autoplay*. On phones only the first button has its word, the others are icons. Radio from an album or playlist itself is planned.
+*Play next* and *Add to autoplay*. On phones *Play* and *Shuffle* are two big buttons
+next to each other, with the others smaller under them. Radio from an album or playlist itself is planned.
 
 ## Feeling fast ✅
 

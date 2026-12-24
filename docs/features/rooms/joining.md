@@ -44,7 +44,9 @@ There are three ways to find a phone host, with automatic discovery as the main 
 1. **Automatic discovery (main)** ✅: the Android app and the desktop app list public rooms
    on the same network (*Nearby rooms*). Tap one to join, with no code or IP needed. (Not
    tested between two real phones yet.)
-2. **QR code** ✅: the room's share sheet shows a QR code with its link. Scanning it with any
+2. **QR code** ✅: the room's share sheet shows a QR code with its link, the room code (tap to
+   copy), and *Share link* (the phone's share sheet: a chat, mail, …; only where there is one)
+   next to *Copy link*. Scanning it with any
    phone camera opens it in a browser and joins the room. On an Android phone with the YTMP
    app, the link opens in the app instead (it asks *Open in the YTMP app?*, with *Continue in the
    browser* to stay there).

@@ -6,6 +6,7 @@
 	import Icon from './Icon.svelte';
 	import { setSoloHidden } from '../soloLook.svelte';
 	import { getHost } from '../api';
+	import { canShareLink, copyLink, shareLink } from '../share.svelte';
 	import TapShareHint from './TapShareHint.svelte';
 	import { swipeDown } from '../swipeDown';
 
@@ -56,12 +57,13 @@
 	const link = $derived(info ? `${base}/room/${info.code}` : '');
 	const qr = $derived(link ? renderSVG(link, { whiteColor: '#ffffff', blackColor: '#000000', border: 2 }) : '');
 
-	async function copy(text: string, what: string) {
+	async function copyCode() {
+		const code = info?.code ?? '';
 		try {
-			await navigator.clipboard.writeText(text);
-			onToast(`${what} copied`);
+			await navigator.clipboard.writeText(code);
+			onToast('Room code copied');
 		} catch {
-			onToast(text);
+			onToast(code);
 		}
 	}
 
@@ -124,11 +126,17 @@
 			<div class="w-56 overflow-hidden rounded-xl">{@html qr}</div>
 			<p class="text-center text-sm text-muted">Scan with a phone camera, or open the link in a browser.</p>
 			<TapShareHint url={link} what="this room" />
-			<button class="w-full truncate rounded-lg bg-raised px-3 py-2 font-mono text-sm" onclick={() => copy(link, 'Link')}>{link}</button>
-			<button class="hit flex items-center gap-2 font-mono text-3xl tracking-[0.3em]" onclick={() => copy(info?.code ?? '', 'Room code')}>
-				{info?.code}
-				<Icon name="copy" size={20} class="text-muted" />
+			<button class="hit flex flex-col items-center" onclick={copyCode} aria-label="Copy the room code {info?.code}">
+				<span class="text-xs text-muted">Room code</span>
+				<span class="flex items-center gap-2 font-mono text-3xl font-bold tracking-[0.2em]">{info?.code}<Icon name="copy" size={20} class="text-muted" /></span>
 			</button>
+			<!-- Without a share sheet (most computers, or a page without https), only Copy link. -->
+			<div class="flex w-full gap-2">
+				{#if canShareLink()}
+					<button class="flex flex-1 items-center justify-center gap-2 rounded-full bg-white py-3 font-medium text-black" onclick={() => shareLink(`Join ${info?.name} on YTMP`, link, onToast)}><Icon name="share" size={20} />Share link</button>
+				{/if}
+				<button class="flex flex-1 items-center justify-center gap-2 rounded-full py-3 font-medium {canShareLink() ? 'bg-raised hover:bg-line' : 'bg-white text-black'}" onclick={() => copyLink(link, onToast)}><Icon name="copy" size={20} />Copy link</button>
+			</div>
 			{#if host?.kind === 'phone'}
 				<p class="text-center text-xs text-muted">Friends must be on the same Wi-Fi as this phone.</p>
 			{/if}
@@ -137,7 +145,7 @@
 			{/if}
 		{/if}
 		{#if onClone}
-			<button class="hit text-sm text-muted underline hover:text-white" onclick={onClone}>Clone this room somewhere else</button>
+			<button class="hit text-xs text-muted hover:text-white" onclick={onClone}>Copy this room to another place (Clone)</button>
 		{/if}
 	</div>
 </div>

@@ -40,4 +40,4 @@ The same parts, with room: more columns, never bigger text. What's a sheet on a 
 
 ## Buttons in a row
 
-A page's buttons fit on **one row** on a phone: the first one has its word, the others are round icons with a name for screen readers. A button that looks small still takes 48 px (`.hit`, `.tap` in `app.css`). Nothing moves under your finger: what loads later has its place kept.
+On a phone an album's or playlist's *Play* and *Shuffle* share the first row, half each; the smaller ones go under them **with their words**. Only a button whose icon is clear by itself (the pin) goes without, with a name for screen readers. A button that looks small still takes 48 px (`.hit`, `.tap` in `app.css`). Nothing moves under your finger: what loads later has its place kept.

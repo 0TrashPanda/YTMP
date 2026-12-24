@@ -33,6 +33,9 @@ export function shareByTap(url: string, openInApp = true): () => void {
 	return () => nativeBridge?.setTapShare?.(null);
 }
 
+/** There's a share sheet here (the app's, or the browser's: only on https). */
+export const canShareLink = () => !!nativeBridge?.shareLink || !!navigator.share;
+
 /** The phone's (or browser's) share sheet with [url]; without one, the link is copied. */
 export async function shareLink(title: string, url: string, onToast: (text: string) => void): Promise<void> {
 	if (nativeBridge?.shareLink) return nativeBridge.shareLink(title, url);
