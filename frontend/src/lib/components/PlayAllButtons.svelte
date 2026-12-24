@@ -149,26 +149,26 @@
 <!-- Phones: Play has its word, the others are round icons, so all of it fits on one row. -->
 <div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3">
 	{#if room.can('play_now')}
-		<button class="hit flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40" disabled={!songs?.length} onclick={() => playNow()}>
+		<button class="hit flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black max-sm:basis-[calc(50%-4px)] max-sm:py-3 max-sm:text-base disabled:opacity-40" disabled={!songs?.length} onclick={() => playNow()}>
 			<Icon name="play" size={18} /> Play
 		</button>
-		<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40" disabled={!songs?.length} onclick={() => shufflePlay()}>
-			<Icon name="shuffle" size={18} /> <span class="max-sm:sr-only">Shuffle</span>
+		<button class="hit flex items-center justify-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40 max-sm:basis-[calc(50%-4px)] max-sm:py-3 max-sm:text-base max-sm:font-medium" disabled={!songs?.length} onclick={() => shufflePlay()}>
+			<Icon name="shuffle" size={18} /> <span>Shuffle</span>
 		</button>
 	{/if}
 	{#if room.can('add_songs')}
-		<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40" disabled={!songs?.length} onclick={() => addAll('next')}>
-			<Icon name="playNext" size={18} /> <span class="max-sm:sr-only">Play next</span>
+		<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={() => addAll('next')}>
+			<Icon name="playNext" size={18} /> <span>Play next</span>
 		</button>
 		{#if !toAutoplay || !room.can('autoplay_from_here')}
-			<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40" disabled={!songs?.length} onclick={() => addAll('end')}>
-				<Icon name="playlistAdd" size={18} /> <span class="max-sm:sr-only">Add to queue</span>
+			<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={() => addAll('end')}>
+				<Icon name="playlistAdd" size={18} /> <span>Add to queue</span>
 			</button>
 		{/if}
 	{/if}
 	{#if toAutoplay && room.can('autoplay_from_here')}
-		<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40" disabled={!songs?.length} onclick={addToAutoplay}>
-			<Icon name="autoplay" size={18} /> <span class="max-sm:sr-only">Add to autoplay</span>
+		<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line disabled:opacity-40" disabled={!songs?.length} onclick={addToAutoplay}>
+			<Icon name="autoplay" size={18} /> <span>Add to autoplay</span>
 		</button>
 	{/if}
 	{@render children?.()}

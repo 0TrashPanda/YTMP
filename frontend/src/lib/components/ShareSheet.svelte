@@ -65,6 +65,16 @@
 		}
 	}
 
+	/** The phone's own share sheet (WhatsApp, messages…), or copy where there's none. */
+	async function share() {
+		if (!navigator.share) return copy(link, 'Link');
+		try {
+			await navigator.share({ title: info?.name, text: `Join ${info?.name} on YTMP`, url: link });
+		} catch {
+			// Closed without sharing.
+		}
+	}
+
 	async function makePublic() {
 		const error = await room.run({ kind: 'SetVisibility', visibility: 'public' });
 		if (error) onToast(error.message);
@@ -124,11 +134,15 @@
 			<div class="w-56 overflow-hidden rounded-xl">{@html qr}</div>
 			<p class="text-center text-sm text-muted">Scan with a phone camera, or open the link in a browser.</p>
 			<TapShareHint url={link} what="this room" />
-			<button class="w-full truncate rounded-lg bg-raised px-3 py-2 font-mono text-sm" onclick={() => copy(link, 'Link')}>{link}</button>
-			<button class="hit flex items-center gap-2 font-mono text-3xl tracking-[0.3em]" onclick={() => copy(info?.code ?? '', 'Room code')}>
-				{info?.code}
-				<Icon name="copy" size={20} class="text-muted" />
+			<!-- The code to type, labelled, then Share (the phone's share sheet) and Copy link side by side. -->
+			<button class="hit flex flex-col items-center" onclick={() => copy(info?.code ?? '', 'Room code')} aria-label="Copy the room code {info?.code}">
+				<span class="text-xs text-muted">Room code</span>
+				<span class="flex items-center gap-2 font-mono text-3xl font-bold tracking-[0.2em]">{info?.code}<Icon name="copy" size={20} class="text-muted" /></span>
 			</button>
+			<div class="grid w-full grid-cols-2 gap-2">
+				<button class="flex items-center justify-center gap-2 rounded-full bg-white py-3 font-medium text-black" onclick={share}><Icon name="share" size={20} />Share link</button>
+				<button class="flex items-center justify-center gap-2 rounded-full bg-raised py-3 font-medium hover:bg-line" onclick={() => copy(link, 'Link')}><Icon name="copy" size={20} />Copy link</button>
+			</div>
 			{#if host?.kind === 'phone'}
 				<p class="text-center text-xs text-muted">Friends must be on the same Wi-Fi as this phone.</p>
 			{/if}
@@ -137,7 +151,7 @@
 			{/if}
 		{/if}
 		{#if onClone}
-			<button class="hit text-sm text-muted underline hover:text-white" onclick={onClone}>Clone this room somewhere else</button>
+			<button class="hit text-xs text-muted hover:text-white" onclick={onClone}>Copy this room to another place (Clone)</button>
 		{/if}
 	</div>
 </div>

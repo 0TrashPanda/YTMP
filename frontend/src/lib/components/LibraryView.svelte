@@ -37,6 +37,8 @@
 	let library = $state<HomePage | null>(null);
 	let error = $state<string | null>(null);
 	let query = $state('');
+	/** A chip: only that section (Playlists, Podcasts…), like YouTube Music's library. */
+	let only = $state<string | null>(null);
 
 	const sections = $derived(
 		(library?.sections ?? [])
@@ -50,6 +52,8 @@
 			}))
 			.filter((section) => section.cards.length)
 	);
+	const shownSections = $derived(only ? sections.filter((s) => s.title === only) : sections);
+	const chip = 'hit flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium';
 
 	$effect(() => {
 		void youtube.version;
@@ -71,29 +75,26 @@
 <div class="flex flex-col gap-8 pb-4">
 	{#if listening.available || youtube.account}
 		{@const searches = settings.libraryTabSearch.value && !!onSearch && !!library}
-		<div class="flex items-center gap-2 px-2">
-			{#if searches}
-				<!-- Phones: one row, so your playlists start higher (computers search in the bar at the top). -->
-				<button class="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg bg-raised px-4 text-left text-muted sm:hidden" onclick={onSearch}>
-					<Icon name="search" size={22} class="shrink-0" />
-					<span class="truncate">Search your library</span>
-				</button>
+		{#if searches}
+			<!-- Phones: the search bar, then one row of chips: what to show, and History, Recap, Import with their names. -->
+			<button class="mx-2 -mb-4 flex min-h-12 min-w-0 items-center gap-3 rounded-lg bg-raised px-4 text-left text-muted sm:hidden" onclick={onSearch}>
+				<Icon name="search" size={22} class="shrink-0" />
+				<span class="truncate">Search your library</span>
+			</button>
+		{/if}
+		<div class="-mb-2 flex items-center gap-2 overflow-x-auto px-2 [scrollbar-width:none]">
+			{#if sections.length > 1}
+				{#each sections as section (section.title)}
+					<button class="{chip} {only === section.title ? 'bg-white text-black' : 'bg-raised hover:bg-line'}" aria-pressed={only === section.title} onclick={() => (only = only === section.title ? null : section.title)}>{section.title}</button>
+				{/each}
+				<span class="mx-1 h-6 w-px shrink-0 bg-line" aria-hidden="true"></span>
 			{/if}
 			{#if listening.available}
-				<button class="hit flex shrink-0 items-center gap-2 rounded-full bg-raised py-2 text-sm font-medium hover:bg-line {searches ? 'max-sm:p-2.5 sm:px-4' : 'px-4'}" onclick={onHistory}>
-					<Icon name="history" size={20} />
-					<span class={searches ? 'max-sm:sr-only' : ''}>History</span>
-				</button>
-				<button class="hit flex shrink-0 items-center gap-2 rounded-full bg-raised py-2 text-sm font-medium hover:bg-line {searches ? 'max-sm:p-2.5 sm:px-4' : 'px-4'}" onclick={onRecap}>
-					<Icon name="recap" size={20} />
-					<span class={searches ? 'max-sm:sr-only' : ''}>Recap</span>
-				</button>
+				<button class="{chip} bg-raised hover:bg-line" onclick={onHistory}><Icon name="history" size={18} />History</button>
+				<button class="{chip} bg-raised hover:bg-line" onclick={onRecap}><Icon name="recap" size={18} />Recap</button>
 			{/if}
 			{#if youtube.account}
-				<button class="hit flex shrink-0 items-center gap-2 rounded-full bg-raised py-2 text-sm font-medium hover:bg-line {searches ? 'max-sm:p-2.5 sm:px-4' : 'px-4'}" onclick={onImport}>
-					<Icon name="playlistAdd" size={20} />
-					<span class={searches ? 'max-sm:sr-only' : ''}>Import</span>
-				</button>
+				<button class="{chip} bg-raised hover:bg-line" onclick={onImport}><Icon name="playlistAdd" size={18} />Import</button>
 			{/if}
 		</div>
 	{/if}
@@ -135,7 +136,7 @@
 				{/if}
 			</label>
 		{/if}
-		{#each sections as section, i (section.title + i)}
+		{#each shownSections as section, i (section.title + i)}
 			<section class="flex flex-col gap-3">
 				<h2 class="px-2 text-xl font-bold sm:text-2xl">{section.title}</h2>
 				<!-- Phones: a list, like YouTube Music's library (more at a glance); computers: covers. -->

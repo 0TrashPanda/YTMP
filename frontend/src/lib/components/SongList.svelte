@@ -214,7 +214,7 @@
 			<div class="min-w-0 flex-1">
 				<div class="truncate font-medium">{song.title}</div>
 				<div class="truncate text-sm text-muted">
-					{#if queueMark(room, song.id)}<span class="font-medium text-white">{queueMark(room, song.id)}</span>{" • "}{/if}{artistNames(song)}{showAlbum && song.album ? ` • ${song.album.name}` : ''}
+					{#if queueMark(room, song.id) === 'Next'}<span class="font-medium text-white">Next</span>{" • "}{:else if queueMark(room, song.id)}<span title="In queue"><Icon name="queue" size={14} class="mr-1 inline align-[-2px] text-white" /><span class="sr-only">In queue, </span></span>{/if}{artistNames(song)}{showAlbum && song.album ? ` • ${song.album.name}` : ''}
 				</div>
 				{#if details?.[i]}
 					<div class="truncate text-xs text-muted">{details[i]}</div>

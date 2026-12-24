@@ -584,7 +584,7 @@
 		if (place === 'autoplay') return artistNames(item.song);
 		// Alone in a solo room it's always you; other people's songs keep their name.
 		const mine = roomState?.room.visibility === 'private' && item.addedBy === room.participantId && item.origin !== 'radio';
-		const by = item.origin === 'autoplay' ? ' • autoplay' : mine ? '' : ` • ${item.origin === 'radio' ? 'radio by' : 'added by'} ${item.addedByName}`;
+		const by = item.origin === 'autoplay' ? ' • autoplay' : mine ? '' : ` • ${item.origin === 'radio' ? 'radio by' : 'added by'} ${item.addedByName.split(' ')[0]}`;
 		return artistNames(item.song) + by + (item.result === 'skipped' ? ' • skipped' : '') + (notHere(item.song) ? ' • not on this computer' : '');
 	}
 </script>
@@ -657,7 +657,9 @@
 	{#if showChips}
 		<div class="flex shrink-0 items-center gap-1 pr-2 pb-2">
 			<!-- With a mouse, which can't swipe the row sideways, they wrap. -->
-			<div class="flex min-w-0 flex-1 gap-2 overflow-x-auto pointer-fine:flex-wrap pl-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Radio from">
+			<!-- Says what the chips are; the row fades at its end, so a cut-off chip reads as "more this way". -->
+			<span class="shrink-0 pl-4 text-xs text-muted">Radio from</span>
+			<div class="chip-fade flex min-w-0 flex-1 gap-2 overflow-x-auto pointer-fine:flex-wrap pl-1 pr-6 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Radio from">
 				{#each chips as f (f.value)}
 					<button
 						class="shrink-0 text-sm hit h-9 rounded-full px-4 {from === f.value ? 'bg-white text-black' : 'bg-raised hover:bg-line'}"
@@ -672,6 +674,18 @@
 			{#if hasMenu && menuOnChips}
 				{@render menuButton()}
 			{/if}
+		</div>
+	{/if}
+	{#if roomState && roomState.room.visibility !== 'private'}
+		{@const here = roomState.participants.filter((p) => p.online && !p.screen)}
+		<!-- A party: who adds to this queue (like Jam's faces). -->
+		<div class="flex shrink-0 items-center gap-2 px-4 pb-2">
+			<span class="flex -space-x-1.5">
+				{#each here.slice(0, 5) as p (p.id)}
+					<span class="grid h-6 w-6 place-items-center rounded-full bg-[#3ea6ff] text-[11px] font-medium text-white ring-2 ring-surface" title={p.name}>{p.name[0]?.toUpperCase()}</span>
+				{/each}
+			</span>
+			<span class="truncate text-xs text-muted">{here.length} here · everyone adds to this queue</span>
 		</div>
 	{/if}
 	<div bind:this={list} onscroll={scrolled} class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-80">
@@ -812,3 +826,10 @@
 		<p class="sr-only" aria-live="polite">{moved}</p>
 	</div>
 </aside>
+
+<style>
+	.chip-fade {
+		-webkit-mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+		mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+	}
+</style>

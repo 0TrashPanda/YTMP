@@ -46,6 +46,7 @@
 		onMenu,
 		onSettings,
 		onFriends,
+		onRoom,
 		onRecap,
 		...open
 	}: {
@@ -56,6 +57,8 @@
 		onSettings: () => void;
 		/** Opens your friends and groups (Settings → Friends). */
 		onFriends: () => void;
+		/** A party room: its Room page (who's here, invite). */
+		onRoom?: () => void;
 		/** Opens your Recap (the default one). */
 		onRecap?: () => void;
 	} & PageHandlers = $props();
@@ -222,6 +225,8 @@
 	let tapTipSeen = $state(localStorage.getItem(TAP_TIP) === '1');
 	const TAP_TIPS: Partial<Record<string, string>> = { addToQueue: 'Tap a song to add it to the queue', playNext: 'Tap a song to play it next', playNow: 'Tap a song to play it now' };
 	const tapTip = $derived(tapTipSeen ? undefined : TAP_TIPS[gestures.list.tap]);
+	/** Where the tip goes: before the first section that isn't pinned tiles. */
+	const tipAt = $derived(Math.max(0, sections.findIndex((b) => b.kind !== 'pinned')));
 	function seenTapTip() {
 		tapTipSeen = true;
 		localStorage.setItem(TAP_TIP, '1');
@@ -299,15 +304,21 @@
 	</div>
 {/if}
 <div class="flex flex-col gap-8 pb-4">
-	{#if tapTip && sections.length}
-		<div class="-mb-4 flex items-center gap-3 rounded-xl bg-raised py-2 pr-2 pl-4" role="note">
-			<Icon name="playlistAdd" size={24} class="shrink-0" />
-			<div class="min-w-0 flex-1">
-				<p class="text-sm font-medium">{tapTip}</p>
-				<p class="text-xs text-muted">Hold it (or right-click) for more. Change what a tap does in Settings.</p>
-			</div>
-			<button class="shrink-0 rounded-full px-3 py-2 text-sm font-medium hover:bg-line" onclick={seenTapTip}>Got it</button>
-		</div>
+	{#if onRoom && room.state && room.state.room.visibility !== 'private'}
+		{@const here = room.state.participants.filter((p) => p.online && !p.screen)}
+		<!-- A party: who's here and Invite, at the top of Home (Spotify Jam shows its people too). -->
+		<button class="-mb-4 flex items-center gap-3 rounded-xl bg-raised px-3 py-2.5 text-left" onclick={onRoom}>
+			<span class="flex shrink-0 -space-x-2">
+				{#each here.slice(0, 4) as p (p.id)}
+					<span class="grid h-8 w-8 place-items-center rounded-full bg-[#3ea6ff] text-sm font-medium text-white ring-2 ring-raised">{p.name[0]?.toUpperCase()}</span>
+				{/each}
+			</span>
+			<span class="min-w-0 flex-1">
+				<span class="block truncate text-sm font-medium">{here.length === 1 ? 'Just you so far' : `${here.length} people here`}</span>
+				<span class="block truncate text-xs text-muted">Everyone adds songs to one queue</span>
+			</span>
+			<Icon name="chevron" size={20} class="shrink-0 text-muted" />
+		</button>
 	{/if}
 	{#if recap && onRecap}
 		{@const top = recap.topSongs[0]}
@@ -321,6 +332,14 @@
 		</button>
 	{/if}
 	{#each sections as block, i (block.key)}
+		{#if tapTip && i === tipAt}
+			<!-- Just above the first songs, in one line, so they stay high up. -->
+			<div class="-my-4 flex items-center gap-2 px-2 text-sm" role="note">
+				<Icon name="playlistAdd" size={18} class="shrink-0 text-muted" />
+				<p class="min-w-0 flex-1"><span class="font-medium">{tapTip}.</span> <span class="text-muted">Hold it for more.</span></p>
+				<button class="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium hover:bg-raised" onclick={seenTapTip}>Got it</button>
+			</div>
+		{/if}
 		<section class="flex flex-col gap-3">
 			{@render header(block, i)}
 			{#if block.kind === 'pinned' && block.layout === 'dial'}

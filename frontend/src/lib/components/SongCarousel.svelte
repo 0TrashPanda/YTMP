@@ -61,7 +61,7 @@
 				<Art {song} size={96} class="h-12 w-12" playing={playingMark(room, song.id)} />
 				<div class="min-w-0 flex-1">
 					<div class="truncate font-medium">{song.title}</div>
-					<div class="truncate text-sm text-muted">{#if queueMark(room, song.id)}<span class="font-medium text-white">{queueMark(room, song.id)}</span>{" • "}{/if}{artistNames(song)}{song.album ? ` • ${song.album.name}` : ''}</div>
+					<div class="truncate text-sm text-muted">{#if queueMark(room, song.id) === 'Next'}<span class="font-medium text-white">Next</span>{" • "}{:else if queueMark(room, song.id)}<span title="In queue"><Icon name="queue" size={14} class="mr-1 inline align-[-2px] text-white" /><span class="sr-only">In queue, </span></span>{/if}{artistNames(song)}{song.album ? ` • ${song.album.name}` : ''}</div>
 				</div>
 			</button>
 			<button class="tap shrink-0 rounded-full p-2 text-muted hover:bg-line hover:text-white {moreButtonClass(true)}" aria-label="More for {song.title}" onclick={(e) => menu(e, song, false)}>

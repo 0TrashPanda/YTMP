@@ -1053,6 +1053,7 @@
 									onSettings={() => (sheet = { kind: 'settings', start: 'home' })}
 									onRecap={() => (sheet = { kind: 'recap' })}
 									onFriends={openFriends}
+									onRoom={() => pickSection('room')}
 								/>
 							{/key}
 						{/if}
