@@ -5,6 +5,7 @@
 	// "Play on": this device (with its sync adjustment and volume) and the speakers and TVs the host found.
 	import { MediaQuery } from 'svelte/reactivity';
 	import { rememberOutput } from '../playOn';
+	import { playingOutputs, roomVolumeOf, setRoomVolume } from '../roomVolume';
 	import { castScreen, unlinkScreen } from '../api';
 	import { nativeBridge, type CastScreenState, type NearbyState } from '../native';
 	import {
@@ -41,18 +42,9 @@
 	}
 
 
-	/**
-	 * Room volume (2 or more of the room's speakers playing, the picked design C, 2026-12-24): one
-	 * slider for all of them, which keeps how loud they are next to each other (each moves by the
-	 * same factor; the loudest is where the slider is). Each speaker's own slider stays below.
-	 * Same permission as each speaker's (output_volume); nothing new in the room.
-	 */
-	const playing = $derived(outputs.filter((o) => o.active && o.volume !== null));
-	const roomVolume = $derived(playing.length > 1 ? Math.max(...playing.map((o) => o.volume ?? 0)) : null);
-	function setRoomVolume(target: number) {
-		const loudest = roomVolume ?? 0;
-		for (const o of playing) setVolume(o.id, Math.min(1, Math.max(0, loudest > 0 ? ((o.volume ?? 0) * target) / loudest : target)));
-	}
+	// Room volume (2 or more speakers playing): one slider over each speaker's own (roomVolume.ts).
+	const playing = $derived(playingOutputs(outputs));
+	const roomVolume = $derived(playing.length > 1 ? roomVolumeOf(playing) : null);
 
 	function setVolume(outputId: string, volume: number) {
 		room.run({ kind: 'SetOutputVolume', outputId, volume });
@@ -390,7 +382,7 @@
 					disabled={!room.can('output_volume')}
 					aria-label="Room volume: {playing.map((o) => o.name).join(', ')}"
 					use:wheelAdjust
-					onchange={(e) => setRoomVolume(Number(e.currentTarget.value))}
+					onchange={(e) => setRoomVolume(room, playing, Number(e.currentTarget.value))}
 				/>
 				<p class="text-xs text-muted">{room.can('output_volume') ? `${playing.map((o) => o.name).join(', ')} together, as loud next to each other as now.` : 'Only people who may change the volume can.'}</p>
 			</div>

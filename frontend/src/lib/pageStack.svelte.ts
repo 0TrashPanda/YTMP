@@ -7,7 +7,8 @@ import { forgetLocalPlace, localPlace } from './local.svelte';
 import type { RadioFrom, Song } from './protocol.gen';
 
 /** The bottom bar's pages. */
-export type Section = 'home' | 'library' | 'local';
+/** room: the Room tab of a party room (who's here, how to join, what it plays on). */
+export type Section = 'home' | 'library' | 'local' | 'room';
 
 /** Pages opened on top of them. */
 export type View =
@@ -33,7 +34,7 @@ export type Page = ({ kind: Section } | View) & { scrollTop?: number };
 
 const MAX_PAGES = 50;
 
-const isSection = (p: Page): p is Page & { kind: Section } => p.kind === 'home' || p.kind === 'library' || p.kind === 'local';
+const isSection = (p: Page): p is Page & { kind: Section } => p.kind === 'home' || p.kind === 'library' || p.kind === 'local' || p.kind === 'room';
 
 /** What the stack needs from the room page around it. */
 interface PageScroller {

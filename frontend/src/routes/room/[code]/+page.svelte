@@ -13,6 +13,7 @@
 	import NowPlaying from '../../../lib/components/NowPlaying.svelte';
 	import HomeView from '../../../lib/components/HomeView.svelte';
 	import LibraryView from '../../../lib/components/LibraryView.svelte';
+	import RoomView from '../../../lib/components/RoomView.svelte';
 	import HistoryView from '../../../lib/components/HistoryView.svelte';
 	import FriendPage from '../../../lib/components/FriendPage.svelte';
 	import ImportView from '../../../lib/components/ImportView.svelte';
@@ -181,6 +182,12 @@
 
 	// Home, Library (in the app with YouTube Music sign-in, or with your YTMP history) and Local
 	// (when there's local music): the bottom bar, under the pages above.
+	/** A party room (not solo): the bottom bar's Room tab in place of Queue. */
+	const party = $derived(!!room?.state && room.state.room.visibility !== 'private');
+	// A party made solo again: no Room tab, so back Home.
+	$effect(() => {
+		if (room?.state && !party && section === 'room') pickSection('home');
+	});
 	const sections = $derived(
 		([
 			['home', 'Home'],
@@ -191,6 +198,8 @@
 	$effect(() => {
 		void loadLocal();
 	});
+	/** The phone's bottom bar: more than Home to go to. */
+	const bottomBar = $derived(sections.length > 1 || party);
 	let settingsScreen = $state<SettingsScreen>();
 
 	// The full player (album art, controls, Up next) over everything. A history entry, so
@@ -792,6 +801,7 @@
 				section={view ? null : section}
 				onLogo={goHome}
 				onSection={pickSection}
+				{party}
 				onPlaylist={(p) => openPlaylist(p, true)}
 			/>
 			<!-- The page; desktop: the full player opens over it, below the top bar (search stays), and the left side stays, like YTM. -->
@@ -819,7 +829,7 @@
 							</span>
 							<span class="truncate text-xs leading-4 text-muted">{solo ? 'Solo room · just you' : `Party · ${online} here`}</span>
 						</button>
-						<SearchBox bind:this={searchBox} {query} fills={searchFills(room)} library={libraryBar} inBottomBar={sections.length > 1} onopen={() => (headerHidden = false)} onsearch={searchFor} onlink={openLink} onlisten={host?.canRecognize && canListen() ? () => (sheet = { kind: 'listen' }) : undefined} />
+						<SearchBox bind:this={searchBox} {query} fills={searchFills(room)} library={libraryBar} inBottomBar={bottomBar} onopen={() => (headerHidden = false)} onsearch={searchFor} onlink={openLink} onlisten={host?.canRecognize && canListen() ? () => (sheet = { kind: 'listen' }) : undefined} />
 						<!-- Phones: with the code, this side takes the rest of the bar, so the code sits in its middle without covering a button; without it, it stays at the right. -->
 						<div class="ml-auto flex min-w-0 items-center gap-2 max-sm:gap-0 {shows(room, 'code') ? 'max-sm:flex-1' : ''}">
 							<span class="hidden truncate text-sm font-medium md:inline">{room.state?.room.name}</span>
@@ -910,7 +920,7 @@
 						{#if view}
 							<!-- Outside the Android app (no Back button there, and a browser's leaves the room): on every page opened from another. -->
 							{@const hasBack = stack.hasBackLink || (!nativeBridge && stack.pages.length > 1)}
-							{@const searched = view.kind === 'search' && sections.length > 1 && !searchFills(room) ? view.query : ''}
+							{@const searched = view.kind === 'search' && bottomBar && !searchFills(room) ? view.query : ''}
 							{#if hasBack || searched}
 								<div class="mb-2 flex items-center gap-1 {hasBack ? '' : 'sm:hidden'}">
 									{#if hasBack}
@@ -1002,6 +1012,17 @@
 								onFolder={(library, path) => show({ kind: 'folder', library, path })}
 								onLocalPlaylist={(library, id) => show({ kind: 'localPlaylist', library, id })}
 							/>
+						{:else if top.kind === 'room'}
+							<RoomView
+								{room}
+								{host}
+								onShare={() => (sheet = { kind: 'share' })}
+								onPlayOn={player ? () => (sheet = { kind: 'playOn' }) : undefined}
+								onPeople={() => (sheet = { kind: 'settings', start: 'room-people' })}
+								onSettings={room.can('change_settings') ? () => (sheet = { kind: 'settings', start: null }) : undefined}
+								onLeave={() => (sheet = { kind: 'leave' })}
+								onToast={toast}
+							/>
 						{:else if top.kind === 'library'}
 							{#key libraryVersion}
 							<LibraryView
@@ -1066,13 +1087,13 @@
 
 		{#if player}
 			<!-- The last bar at the bottom keeps clear of the phone's gesture bar (safe area). -->
-			<div bind:clientHeight={barHeight} class={sections.length > 1 ? '' : 'bg-surface pb-[env(safe-area-inset-bottom)]'}>
+			<div bind:clientHeight={barHeight} class={bottomBar ? '' : 'bg-surface pb-[env(safe-area-inset-bottom)]'}>
 			<PlayerBar
 				{room}
 				{player}
 				{positionMs}
 				{expanded}
-				onExpand={(open) => (open ? openPlayer() : closePlayer())}
+				onExpand={(open) => (open ? openPlayer(party) : closePlayer())}
 				onToast={toast}
 				onSongMenu={currentMenu}
 				onArtist={openArtist}
@@ -1082,7 +1103,7 @@
 			/>
 			</div>
 		{/if}
-		{#if sections.length > 1}
+		{#if bottomBar}
 			<!-- Like YTM's bottom bar, on phones (desktop: the Sidebar). -->
 			<nav class="flex shrink-0 bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden" bind:clientHeight={navHeight}>
 				{#snippet tab(icon: IconName, label: string, active: boolean, onclick: () => void, aria?: string)}
@@ -1099,8 +1120,13 @@
 						{@render tab('search', 'Search', view?.kind === 'search', () => searchBox?.open(), libraryBar ? 'Search your library' : 'Search')}
 					{/if}
 				{/each}
-				<!-- The queue where the thumb is: the full player with Up next showing. -->
-				{@render tab('queue', 'Queue', false, () => openPlayer(true), 'Queue: open Up next')}
+				{#if party}
+					<!-- A party room: the Room tab (design 2026-12-24); Up next stays one tap away (the mini player opens on it). -->
+					{@render tab('people', 'Room', section === 'room' && !view, () => pickSection('room'))}
+				{:else}
+					<!-- The queue where the thumb is: the full player with Up next showing. -->
+					{@render tab('queue', 'Queue', false, () => openPlayer(true), 'Queue: open Up next')}
+				{/if}
 			</nav>
 		{/if}
 	</div>

@@ -9,7 +9,7 @@ Like YTM:
 
 - **Mini player** ✅ (phones): at the bottom of every page, a card over the page. The song, **Play on**
   (cast icon), play/pause and next, and a thin progress line on a solid track. Under the
-  title: the artist; in a solo room, what's next (*Next:* and its title) when something is queued or in autoplay. **Tap it or swipe it up** to open the full player; swiped, the player comes up with the finger, like YTM, and slides back down when let go low (a quick flick up opens it).
+  title: what's next (*Next:* and its title) when something is queued or in autoplay, else the artist. **Tap it or swipe it up** to open the full player (in a party room it opens on Up next, so the queue is one tap away); swiped, the player comes up with the finger, like YTM, and slides back down when let go low (a quick flick up opens it).
 - **Full player** ✅: the album art (with its blurred colours behind it), the song (the
   artist, album and podcast open their page), the position (click or drag to seek), previous,
   play/pause, next (and back 10 s / ahead 30 s for episodes), with **shuffle** and
@@ -120,7 +120,11 @@ Like YTM:
   suggestions, like pulling down.
 - **Bottom bar** ✅ on phones: Home, Search, Library (with YouTube Music sign-in), Local (when
   there's [local music](../music/sources.md#local-music-)) and **Queue**, which opens the full
-  player with Up next showing. The page you're on has a light pill behind its icon, like YTM.
+  player with Up next showing. A party room has **Room** in place of Queue: the room's name and
+  settings, how to join (QR code, the code, Invite, copy the link), the people here with their
+  role (or *App closed*; *See all* opens People), **Playing on** with the room volume
+  (one slider for its speakers, read-only without the permission; *Play on* picks speakers), and
+  Leave room. Desktop has Room on the left side. The page you're on has a light pill behind its icon, like YTM.
   (With only Home there's no bottom bar: search is at the top.)
 - **Desktop layout** ✅, like YTM: a **left side** with the logo, Home, Library, Local and (wide
   screens) your playlists with their covers, and a search field above them; narrower screens get YTM's mini version (icons with small

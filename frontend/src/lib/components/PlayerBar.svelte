@@ -93,8 +93,8 @@
 	const loading = $derived(current !== null && (current.streamUrl === null || !!playback?.starting) && playing);
 	// Buffering only while the room plays: paused (a restored room), the player may still be looking the song up.
 	const status = $derived(loading ? ' • loading…' : player.buffering && playing ? ' • buffering…' : '');
-	/** In a solo room the mini player says what's next (you know who added it: you), like the design (2026-12-24). */
-	const nextUp = $derived(room.state?.room.visibility === 'private' ? (room.state.queue[0] ?? room.state.autoplay?.[0] ?? null) : null);
+	/** The mini player says what's next, like the design (2026-12-24; party rooms too, where it opens on Up next). */
+	const nextUp = $derived(room.state ? (room.state.queue[0] ?? room.state.autoplay?.[0] ?? null) : null);
 	/**
 	 * Desktop: the room plays but not on this device ("here" is this device, also while speakers or
 	 * TVs play it): says so next to Play here. Settings → Solo rooms can hide it.

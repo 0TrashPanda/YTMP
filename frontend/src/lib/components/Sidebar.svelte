@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Section } from '../pageStack.svelte';
 	// Desktop: YTM's left side. The logo, Home, Library and Local, and (wide screens) your playlists.
 	// Narrower screens get YTM's mini version: icons with small labels. Phones use the bottom bar.
 	// A search field above your playlists finds one by name.
@@ -17,12 +18,15 @@
 		section,
 		onLogo,
 		onSection,
-		onPlaylist
+		onPlaylist,
+		party = false
 	}: {
 		/** What's shown, or null while another page (search, an artist…) is open. */
-		section: 'home' | 'library' | 'local' | null;
+		section: Section | null;
 		onLogo: () => void;
-		onSection: (section: 'home' | 'library' | 'local') => void;
+		onSection: (section: Section) => void;
+		/** A party room: a Room page too (who's here, how to join, what it plays on). */
+		party?: boolean;
 		/** One of your own playlists. */
 		onPlaylist: (playlist: { id: string; title: string }) => void;
 	} = $props();
@@ -47,8 +51,13 @@
 	let query = $state('');
 	const shown = $derived(fuzzyFind(playlists, query, (p) => `${p.title} ${p.author ?? ''}`));
 
-	const sections = $derived((['home', 'library', 'local'] as const).filter((s) => s === 'home' || (s === 'library' ? youtube.available || listening.available : !!local.libraries?.length)));
-	const labels = { home: 'Home', library: 'Library', local: 'Local' };
+	const sections = $derived(
+		(['home', 'library', 'local', 'room'] as const).filter((s) =>
+			s === 'home' ? true : s === 'room' ? party : s === 'library' ? youtube.available || listening.available : !!local.libraries?.length
+		)
+	);
+	const labels = { home: 'Home', library: 'Library', local: 'Local', room: 'Room' };
+	const icons = { home: 'home', library: 'library', local: 'local', room: 'people' } as const;
 </script>
 
 <aside class="hidden w-20 shrink-0 flex-col border-r border-line bg-bg sm:flex lg:w-60">
@@ -64,7 +73,7 @@
 				aria-current={active ? 'page' : undefined}
 				onclick={() => onSection(value)}
 			>
-				<Icon name={value} size={24} />
+				<Icon name={icons[value]} size={24} />
 				{labels[value]}
 			</button>
 		{/each}
