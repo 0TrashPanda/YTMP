@@ -294,6 +294,11 @@ export const settings = {
 	gesturesList: new Setting<Record<string, unknown>>('gesturesList', {}, object, json('ytmp.gestures.list', object)),
 	gesturesQueue: new Setting<Record<string, unknown>>('gesturesQueue', {}, object, json('ytmp.gestures.queue', object)),
 	gesturesAutoplay: new Setting<Record<string, unknown>>('gesturesAutoplay', {}, object),
+	/** Solo rooms have their own taps and swipes (the three below), else they use the ones above. */
+	soloGestures: new Setting('soloGestures', false, bool),
+	gesturesSoloList: new Setting<Record<string, unknown>>('gesturesSoloList', {}, object),
+	gesturesSoloQueue: new Setting<Record<string, unknown>>('gesturesSoloQueue', {}, object),
+	gesturesSoloAutoplay: new Setting<Record<string, unknown>>('gesturesSoloAutoplay', {}, object),
 	/** Home and your library load new ones after this many minutes (0: only when you pull down). */
 	homeRefresh: new Setting('homeRefresh', 6 * 60, count(0, 7 * 24 * 60)),
 	/** Songs friends shared show on Home this many days, then go (0: until you take them off). They stay on the friend's page. */

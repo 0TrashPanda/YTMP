@@ -1,5 +1,7 @@
 // What tapping, swiping and holding a song does, in song lists (search, albums, artists,
 // playlists, Local), in the queue and in Autoplay, as set in Settings → Taps and swipes: one of your settings (settings.svelte.ts).
+// Solo rooms can have their own (Settings → Taps and swipes → "Different in solo rooms"); they
+// start as a copy of the party ones with Tap = Play now, since alone you mostly want it at once.
 import { settings } from './settings.svelte';
 import type { RoomState } from './protocol.gen';
 
@@ -7,6 +9,8 @@ export type Gesture = 'tap' | 'right' | 'left' | 'hold';
 export type SongAction = 'playNow' | 'playFromHere' | 'playNext' | 'addToQueue' | 'radio' | 'menu' | 'none';
 export type QueueAction = SongAction | 'remove';
 export type Where = 'list' | 'queue' | 'autoplay';
+/** Which set: the one for party rooms (and everywhere when solo rooms don't have their own), or solo rooms'. */
+export type Kind = 'party' | 'solo';
 
 export const GESTURES: [Gesture, string][] = [
 	['tap', 'Tap'],
@@ -39,6 +43,14 @@ export const DEFAULTS: Record<Where, Record<Gesture, QueueAction>> = {
 	autoplay: { tap: 'addToQueue', right: 'playNow', left: 'remove', hold: 'menu' }
 };
 
+/** Solo rooms' defaults: a tap in lists plays the song now, and Swipe left (Play now in parties) adds it. */
+export const SOLO_DEFAULTS: Record<Where, Record<Gesture, QueueAction>> = {
+	...DEFAULTS,
+	list: { ...DEFAULTS.list, tap: 'playNow', left: 'addToQueue' }
+};
+
+export const defaultsOf = (kind: Kind) => (kind === 'solo' ? SOLO_DEFAULTS : DEFAULTS);
+
 /**
  * Saved with each change. A saved value from an older version had all four gestures, also the
  * ones never changed: one that is a default of then ([OLD_DEFAULTS]) is taken as not chosen and
@@ -53,9 +65,10 @@ const OLD_DEFAULTS: Record<Where, Partial<Record<Gesture, QueueAction[]>>> = {
 	autoplay: { tap: ['playNow'], right: ['playNext'] }
 };
 
-export function parse(where: Where, stored: Record<string, unknown>): Record<Gesture, QueueAction> {
-	const out = { ...DEFAULTS[where] };
-	const old = stored.v !== VERSION;
+export function parse(where: Where, stored: Record<string, unknown>, kind: Kind = 'party'): Record<Gesture, QueueAction> {
+	const out = { ...defaultsOf(kind)[where] };
+	// Solo sets are newer than every old version.
+	const old = kind === 'party' && stored.v !== VERSION;
 	for (const [gesture] of GESTURES) {
 		const action = stored[gesture];
 		if (old && (OLD_DEFAULTS[where][gesture] as unknown[] | undefined)?.includes(action)) continue;
@@ -64,29 +77,81 @@ export function parse(where: Where, stored: Record<string, unknown>): Record<Ges
 	return out;
 }
 
-const SETTINGS = { list: settings.gesturesList, queue: settings.gesturesQueue, autoplay: settings.gesturesAutoplay };
+const SETTINGS = {
+	party: { list: settings.gesturesList, queue: settings.gesturesQueue, autoplay: settings.gesturesAutoplay },
+	solo: { list: settings.gesturesSoloList, queue: settings.gesturesSoloQueue, autoplay: settings.gesturesSoloAutoplay }
+};
 
 /** The setting for [where]. */
-export const gestureSetting = (where: Where) => SETTINGS[where];
+export const gestureSetting = (where: Where, kind: Kind = 'party') => SETTINGS[kind][where];
 
 /**
  * Autoplay's songs used to do what Up next's do: until Autoplay is set, it keeps what the queue
  * had (so the queue's own changes are pinned on Autoplay first, see [setGesture]).
  */
-const autoplaySet = () => Object.keys(settings.gesturesAutoplay.value).length > 0;
+const autoplaySet = (kind: Kind) => Object.keys(SETTINGS[kind].autoplay.value).length > 0;
 
-/** What each gesture does, in lists, in the queue and in Autoplay. Reactive. */
+/** What each gesture does in one set, in lists, in the queue and in Autoplay. Reactive. */
+export function gesturesOf(kind: Kind): Record<Where, Record<Gesture, QueueAction>> {
+	const s = SETTINGS[kind];
+	return {
+		get list() {
+			return parse('list', s.list.value, kind);
+		},
+		get queue() {
+			return parse('queue', s.queue.value, kind);
+		},
+		get autoplay() {
+			return autoplaySet(kind) ? parse('autoplay', s.autoplay.value, kind) : parse('autoplay', s.queue.value, kind);
+		}
+	};
+}
+
+const sets = { party: gesturesOf('party'), solo: gesturesOf('solo') };
+
+/** The room open now is a solo one (set by the room page). */
+let inSolo = $state(false);
+
+export function setSoloRoom(solo: boolean): void {
+	inSolo = solo;
+}
+
+/** The set in use now: solo rooms' own while in one, if they have their own. */
+export const activeKind = (): Kind => (inSolo && settings.soloGestures.value ? 'solo' : 'party');
+
+/** What each gesture does here, in lists, in the queue and in Autoplay. Reactive. */
 export const gestures = {
 	get list() {
-		return parse('list', settings.gesturesList.value);
+		return sets[activeKind()].list;
 	},
 	get queue() {
-		return parse('queue', settings.gesturesQueue.value);
+		return sets[activeKind()].queue;
 	},
 	get autoplay() {
-		return autoplaySet() ? parse('autoplay', settings.gesturesAutoplay.value) : parse('autoplay', settings.gesturesQueue.value);
+		return sets[activeKind()].autoplay;
 	}
 };
+
+/**
+ * Solo rooms get their own taps and swipes, or follow the party ones again. The first time,
+ * the solo set starts as a copy of the party one, with a tap in lists playing the song now (and
+ * Swipe left, if it played now, doing what the tap did).
+ */
+export function setSoloGestures(on: boolean): void {
+	if (on && !(['list', 'queue', 'autoplay'] as Where[]).some((w) => Object.keys(SETTINGS.solo[w].value).length > 0)) {
+		const party = sets.party;
+		const list = { ...party.list };
+		if (list.tap !== 'playNow') {
+			if (list.left === 'playNow') list.left = list.tap;
+			else if (list.right === 'playNow') list.right = list.tap;
+			list.tap = 'playNow';
+		}
+		SETTINGS.solo.list.set({ v: VERSION, ...list });
+		SETTINGS.solo.queue.set({ v: VERSION, ...party.queue });
+		SETTINGS.solo.autoplay.set({ v: VERSION, ...party.autoplay });
+	}
+	settings.soloGestures.set(on);
+}
 
 /**
  * The classes for a song's ⋮: on a touch screen it's left out where holding the song opens its
@@ -97,13 +162,13 @@ export function moreButtonClass(holdOpensMenu: boolean): string {
 }
 
 /** Before the queue changes: Autoplay keeps what it has. */
-function pinAutoplay(): void {
-	if (!autoplaySet()) settings.gesturesAutoplay.set({ v: VERSION, ...gestures.autoplay });
+function pinAutoplay(kind: Kind): void {
+	if (!autoplaySet(kind)) SETTINGS[kind].autoplay.set({ v: VERSION, ...sets[kind].autoplay });
 }
 
-export function setGesture(where: Where, gesture: Gesture, action: QueueAction): void {
-	if (where === 'queue') pinAutoplay();
-	gestureSetting(where).set({ v: VERSION, ...gestures[where], [gesture]: action });
+export function setGesture(where: Where, gesture: Gesture, action: QueueAction, kind: Kind = 'party'): void {
+	if (where === 'queue') pinAutoplay(kind);
+	gestureSetting(where, kind).set({ v: VERSION, ...sets[kind][where], [gesture]: action });
 }
 
 /**
@@ -117,11 +182,11 @@ export function pageTap(state: Pick<RoomState, 'queue' | 'nowPlaying'> | null, f
 	return fromHere && empty ? 'playFromHere' : listTap;
 }
 
-export function resetGestures(where: Where): void {
-	if (where === 'queue') pinAutoplay();
+export function resetGestures(where: Where, kind: Kind = 'party'): void {
+	if (where === 'queue') pinAutoplay(kind);
 	// Autoplay's own defaults, not the queue's (what unset means).
-	if (where === 'autoplay') settings.gesturesAutoplay.set({ v: VERSION, ...DEFAULTS.autoplay });
-	else gestureSetting(where).reset();
+	if (where === 'autoplay') SETTINGS[kind].autoplay.set({ v: VERSION, ...defaultsOf(kind).autoplay });
+	else gestureSetting(where, kind).reset();
 }
 
 /** How far (part of the row's width) a song must be swiped before letting go does it. */

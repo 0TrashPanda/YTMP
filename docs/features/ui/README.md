@@ -258,6 +258,14 @@ setting saved back then that still had the old default moves to the new one; any
 stays. *Autoplay* does what the queue's songs did until it's set itself (changing the queue's
 no longer changes it), with the same move to its new defaults.
 
+✅ **Different in solo rooms** (off by default, at the top of *Settings → Taps and swipes*):
+solo rooms get their own taps and swipes, chosen with *Party rooms* / *Solo rooms* buttons
+above the lists. Turned on the first time, the solo ones start as a copy of the party ones with
+a tap in lists playing the song now (alone you mostly want it at once; the swipe that played
+it now does what the tap did). Their *Defaults* are the table's, with a list's *Tap* *Play now*
+and its *Swipe left* *Add to queue*. Turned off, solo rooms use the party ones again, and the
+solo ones are kept for next time. Each set can be kept only on one device, like the others.
+
 ✅ **Swipe to skip** (*Settings → Taps and swipes*, default *Mini player and art*): swiping the
 mini player or the art in the full player **left plays the next song, right goes back**
 (within the first seconds of a song to the one before, later to its start, like Previous), like

@@ -64,6 +64,7 @@
 	import { canListen } from '../../../lib/listen';
 	import { RoomConnection } from '../../../lib/room.svelte';
 	import { searchFills, shows } from '../../../lib/soloLook.svelte';
+	import { setSoloRoom } from '../../../lib/gestures.svelte';
 	import { load as loadSettings, settings } from '../../../lib/settings.svelte';
 	import { saved } from '../../../lib/storage';
 	import { moduleStatus, switchOffOwnModule } from '../../../lib/ownModule.svelte';
@@ -499,6 +500,11 @@
 	}
 
 	const solo = $derived(room?.state?.room.visibility === 'private');
+	// Solo rooms can have their own taps and swipes (Settings → Taps and swipes).
+	$effect(() => {
+		setSoloRoom(solo);
+		return () => setSoloRoom(false);
+	});
 
 	// The phone's Back button (the app asks the page first, see MainActivity): close what's
 	// open, then go back through the pages you opened, then to Home. On Home it stops, or goes

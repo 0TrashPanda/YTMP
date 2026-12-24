@@ -107,4 +107,43 @@ describe('gestures', () => {
 		expect(gestures.autoplay).toEqual(DEFAULTS.autoplay);
 		expect(gestures.queue.right).toBe('addToQueue');
 	});
+
+	it('solo rooms use the party set until they have their own', async () => {
+		const { gestures, setSoloRoom } = await start();
+		setSoloRoom(true);
+		expect(gestures.list.tap).toBe('addToQueue');
+	});
+
+	it('turned on, solo rooms start as a copy of the party set with Tap = Play now, and parties keep theirs', async () => {
+		account = { gesturesList: { v: 3, tap: 'addToQueue', right: 'radio', left: 'playNow', hold: 'menu' } };
+		const { gestures, setSoloRoom, setSoloGestures, setGesture } = await start();
+		setSoloGestures(true);
+		setSoloRoom(true);
+		expect(gestures.list).toEqual({ tap: 'playNow', right: 'radio', left: 'addToQueue', hold: 'menu' });
+		setGesture('queue', 'left', 'radio', 'solo');
+		expect(gestures.queue.left).toBe('radio');
+		setSoloRoom(false);
+		expect(gestures.list.tap).toBe('addToQueue');
+		expect(gestures.queue.left).toBe('remove');
+	});
+
+	it('turned off and on again, solo rooms keep what they had', async () => {
+		const { gestures, setSoloRoom, setSoloGestures, setGesture } = await start();
+		setSoloGestures(true);
+		setGesture('list', 'tap', 'radio', 'solo');
+		setSoloGestures(false);
+		setSoloRoom(true);
+		expect(gestures.list.tap).toBe('addToQueue');
+		setSoloGestures(true);
+		expect(gestures.list.tap).toBe('radio');
+	});
+
+	it("solo rooms' Defaults play a song on tap", async () => {
+		const { gestures, setSoloRoom, setSoloGestures, setGesture, resetGestures } = await start();
+		setSoloGestures(true);
+		setSoloRoom(true);
+		setGesture('list', 'tap', 'radio', 'solo');
+		resetGestures('list', 'solo');
+		expect(gestures.list.tap).toBe('playNow');
+	});
 });
