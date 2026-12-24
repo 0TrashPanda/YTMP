@@ -47,6 +47,8 @@
 	/** On phones your rooms are above Join and Host: only the first few, so those stay near. */
 	const FIRST_ROOMS = 4;
 	let allRooms = $state(false);
+	/** Start a room: the name and code fields are open (Change). */
+	let changing = $state(false);
 	/** Your rooms came in (or couldn't, or take too long to wait for). */
 	let roomsKnown = $state(false);
 	/** It takes long: show what there is. */
@@ -427,7 +429,7 @@
 	// YouTube Music (cover, then the name and a line under it).
 	const roomGrid = 'flex flex-col gap-1 lg:grid lg:grid-cols-4 lg:gap-x-5 lg:gap-y-6 xl:grid-cols-5';
 	const roomGridTitle = 'px-1 pb-1 text-sm font-medium tracking-wide text-muted uppercase lg:col-span-full lg:pb-0';
-	const roomItem = 'flex items-center gap-3 rounded-lg bg-surface px-3 py-2 text-left ring-1 ring-line lg:flex-col lg:items-stretch lg:bg-transparent lg:p-0 lg:ring-0';
+	const roomItem = 'flex items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-surface lg:flex-col lg:items-stretch lg:bg-transparent lg:p-0 lg:ring-0';
 	const roomCover = 'h-11 w-11 lg:h-auto lg:w-full lg:aspect-square lg:rounded-md lg:transition-[filter] lg:group-hover:brightness-75 lg:[&_[data-placeholder]_svg]:h-12 lg:[&_[data-placeholder]_svg]:w-12';
 	const roomTitleCls = 'block truncate lg:font-medium';
 	const roomSubCls = 'block truncate text-xs text-muted lg:mt-0.5 lg:text-sm';
@@ -584,12 +586,86 @@
 	</label>
 {/snippet}
 
+<!-- Start a room (the design, 2026-12-24): the name and code it gets, Change to pick them, and Solo or Party. -->
+{#snippet startRoom(title: string, solo: boolean, soloLine: string, partyLine: string)}
+	<section class="flex flex-col gap-3 rounded-xl max-lg:pt-2 lg:bg-surface lg:p-5 lg:ring-1 lg:ring-line">
+		<div class="flex items-center gap-2">
+			<div class="min-w-0 flex-1">
+				<h2 class="text-xl font-bold lg:text-lg">{title}</h2>
+				<p class="truncate text-sm text-muted">
+					{roomName.trim() || (name.trim() ? defaultRoomName : 'Your room')} · {codeOk && roomCode.trim() ? `code ${roomCode.trim().toUpperCase()}` : 'code picked for you'}
+				</p>
+			</div>
+			<button class="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-line hover:bg-raised" aria-expanded={changing} onclick={() => (changing = !changing)}>
+				{changing ? 'Done' : 'Change'}
+			</button>
+		</div>
+		{#if changing || !codeOk || codeTaken}
+			<input class="rounded-lg bg-raised px-4 py-3 outline-none ring-white/40 focus:ring-2" bind:value={roomName} maxlength="64" placeholder={defaultRoomName} aria-label="Room name" />
+			{@render codeInput()}
+		{/if}
+		{#if solo}
+			<div class="grid grid-cols-2 gap-3">
+				<button
+					class="flex items-center justify-center gap-2 rounded-full bg-raised py-3 font-medium hover:bg-line disabled:opacity-40"
+					disabled={busy}
+					onclick={() => !needs(['name', 'roomCode']) && hostRoom('public')}
+				>
+					<Icon name="people" size={20} />Start the party
+				</button>
+				<button
+					class="flex items-center justify-center gap-2 rounded-full bg-raised py-3 font-medium hover:bg-line disabled:opacity-40"
+					disabled={busy}
+					onclick={() => !needs(['name', 'roomCode']) && hostRoom('private')}
+				>
+					<Icon name="headphones" size={20} />Start solo
+				</button>
+			</div>
+			<p class="text-xs text-muted">Party: {partyLine}. Solo: {soloLine}.</p>
+		{:else}
+			<button
+				class="flex items-center justify-center gap-2 rounded-full bg-raised py-3 font-medium hover:bg-line disabled:opacity-40"
+				disabled={busy}
+				onclick={() => !needs(['name', 'roomCode']) && hostRoom('public')}
+			>
+				<Icon name="people" size={20} />Start the party
+			</button>
+			<p class="text-xs text-muted">{partyLine}.</p>
+		{/if}
+	</section>
+{/snippet}
+
 {#snippet myRoomList()}
 	{@const rooms = myRooms.filter((r) => r.code !== closing?.room.code)}
-	{#if myRooms.length > 0}
+	{@const hero = wide.current ? null : (rooms[0] ?? null)}
+	{@const rest = hero ? rooms.slice(1) : rooms}
+	{#if hero}
+		<!-- Phones: the room you were in last, big, with one button back into it (the design, 2026-12-24). -->
+		{@const line = roomLine(hero.name, hero.summary)}
+		{@const title = roomTitle(hero.name, hero.summary)}
+		<section class="flex flex-col gap-4 rounded-2xl bg-surface p-4 ring-1 ring-line">
+			<div class="flex items-center gap-3">
+				<RoomCovers covers={hero.summary?.covers ?? []} party={hero.visibility !== 'private'} class="h-20 w-20 rounded-lg" />
+				<div class="min-w-0 flex-1">
+					<p class="flex items-center gap-1 text-xs text-muted">
+						<Icon name={hero.visibility === 'private' ? 'headphones' : 'people'} size={14} />{hero.visibility === 'private' ? 'Solo' : `Party · code ${hero.code}`}
+					</p>
+					<p class="truncate text-xl font-bold">{title}</p>
+					{#if line}<p class="truncate text-sm text-muted">{line}</p>{/if}
+				</div>
+				<button class="tap flex shrink-0 self-start rounded-full p-1.5 text-muted hover:bg-line hover:text-white" aria-label="Close {hero.name}" title="Close room" onclick={() => startClose(hero)}>
+					<Icon name="close" size={18} />
+				</button>
+			</div>
+			<a href="/room/{hero.code}" class="flex items-center justify-center gap-2 rounded-full bg-white py-3 font-medium text-black">
+				<Icon name="play" size={22} /><span class="truncate">Open {title}</span>
+			</a>
+		</section>
+	{/if}
+	{#if rest.length > 0}
 		<section class={roomGrid}>
-			<h2 class={roomGridTitle}>{onThisPhone ? 'Your rooms on this phone' : onThisComputer ? 'Your rooms on this computer' : 'Your rooms'}</h2>
-			{#each allRooms || wide.current ? rooms : rooms.slice(0, FIRST_ROOMS) as room (room.code)}
+			<h2 class={roomGridTitle}>{hero ? 'Your other rooms' : onThisPhone ? 'Your rooms on this phone' : onThisComputer ? 'Your rooms on this computer' : 'Your rooms'}</h2>
+			{#each allRooms || wide.current ? rest : rest.slice(0, FIRST_ROOMS) as room (room.code)}
 				{@const line = roomLine(room.name, room.summary)}
 				<div class="group relative {roomItem} max-lg:!p-0 max-lg:!pr-3">
 					<a href="/room/{room.code}" class="flex min-w-0 flex-1 items-center gap-3 max-lg:py-2 max-lg:pl-3 lg:flex-col lg:items-stretch lg:gap-2" title="{room.name} · {room.code}">
@@ -609,9 +685,9 @@
 					</button>
 				</div>
 			{/each}
-			{#if rooms.length > FIRST_ROOMS && !allRooms && !wide.current}
-				<button class="hit self-start rounded-full px-3 py-1.5 text-sm text-muted hover:bg-raised hover:text-white" onclick={() => (allRooms = true)}>
-					Show all {rooms.length} rooms
+			{#if rest.length > FIRST_ROOMS && !allRooms && !wide.current}
+				<button class="hit self-start rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-line hover:bg-raised" onclick={() => (allRooms = true)}>
+					Show all {rest.length}
 				</button>
 			{/if}
 		</section>
@@ -619,10 +695,13 @@
 {/snippet}
 
 <!-- Not drawn for the moment it takes to know the host: the name would start in the middle and jump up. -->
-<main class="mx-auto flex min-h-full max-w-md flex-col justify-center gap-6 px-4 py-12 lg:max-w-6xl lg:gap-10 lg:px-10 {roomsKnown || slow || error ? '' : 'invisible'}">
-	<header class="text-center">
-		<h1 class="text-5xl font-black tracking-tight">YT<span class="text-accent">MP</span></h1>
-		<p class="mt-2 text-muted">One queue for everyone.</p>
+<main class="mx-auto flex min-h-full max-w-md flex-col gap-6 px-4 pt-4 pb-12 lg:justify-center lg:py-12 lg:max-w-6xl lg:gap-10 lg:px-10 {roomsKnown || slow || error ? '' : 'invisible'}">
+	<!-- Phones: a page title next to your avatar, like YouTube Music (the design, 2026-12-24); computers: the logo. -->
+	<header class="max-lg:pr-12 lg:text-center">
+		<h1 class="text-3xl font-bold lg:text-5xl lg:font-black lg:tracking-tight">
+			<span class="lg:hidden">Listen together</span><span class="max-lg:hidden">YT<span class="text-accent">MP</span></span>
+		</h1>
+		<p class="mt-2 text-muted max-lg:hidden">One queue for everyone.</p>
 	</header>
 
 	{#if host?.accountsOnly && !me}
@@ -672,36 +751,7 @@
 			<!-- A moment: your rooms go above what's below, which would jump down when they come in. -->
 		{:else if onThisPhone}
 			<!-- On the phone itself: host here, see your rooms, find rooms nearby. -->
-			<section class="flex flex-col gap-3 rounded-xl bg-surface p-5 ring-1 ring-line">
-				<h2 class="text-lg font-bold">Host a room on this phone</h2>
-				<input
-					class="rounded-lg bg-raised px-4 py-3 outline-none ring-white/40 focus:ring-2"
-					bind:value={roomName}
-					maxlength="64"
-					placeholder={defaultRoomName}
-				/>
-				{@render codeInput()}
-				<div class="grid grid-cols-2 gap-3">
-					<button
-						class="flex flex-col items-center gap-1 rounded-xl bg-raised p-3 disabled:opacity-40"
-						disabled={busy}
-						onclick={() => !needs(['name', 'roomCode']) && hostRoom('private')}
-					>
-						<Icon name="headphones" />
-						<span class="font-medium">Solo</span>
-						<span class="text-xs text-muted">Just you</span>
-					</button>
-					<button
-						class="flex flex-col items-center gap-1 rounded-xl bg-accent-strong p-3 disabled:opacity-40"
-						disabled={busy}
-						onclick={() => !needs(['name', 'roomCode']) && hostRoom('public')}
-					>
-						<Icon name="people" />
-						<span class="font-medium">Party</span>
-						<span class="text-xs text-white">Friends on this Wi-Fi join</span>
-					</button>
-				</div>
-			</section>
+			{@render startRoom('Start a room on this phone', true, 'just you', 'friends on this Wi-Fi join')}
 
 			<section class="flex flex-col gap-2 rounded-xl bg-surface p-4 ring-1 ring-line">
 				{#if host?.authServers.length && !editingAuth}
@@ -758,70 +808,35 @@
 			{#if wide.current}{@render myRoomList()}{/if}
 		{:else if host}
 			<div class="flex flex-col gap-6 {host.canCreateRooms ? 'lg:grid lg:grid-cols-2' : ''}">
-				<form class="flex flex-col gap-3 rounded-xl bg-surface p-5 ring-1 ring-line" onsubmit={join}>
-					<h2 class="text-lg font-bold">Join a room</h2>
-					<input
-						bind:this={joinCodeInput}
-						class="rounded-lg bg-raised px-4 py-3 text-center font-mono text-2xl tracking-[0.4em] uppercase outline-none lg:flex-1 lg:text-4xl focus:ring-2 {missing?.field === 'joinCode' ? 'ring-2 ring-accent' : 'ring-white/40'} {shaking === 'joinCode' ? 'shake' : ''}"
-						aria-label="Room code to join"
-						aria-invalid={missing?.field === 'joinCode'}
-						bind:value={code}
-						maxlength="12"
-						placeholder="CODE"
-						autocapitalize="characters"
-						autocomplete="off"
-						spellcheck="false"
-					/>
-					{#if missing?.field === 'joinCode'}
-						<span class="-mt-1 text-center text-sm text-accent" role="alert">{missing.text}</span>
-					{/if}
-					<button class="rounded-full bg-white py-3 font-medium text-black disabled:opacity-40" disabled={busy}>
-						Join
-					</button>
-				</form>
-
 				{#if host.canCreateRooms}
-					<section class="flex flex-col gap-3 rounded-xl bg-surface p-5 ring-1 ring-line">
-						<h2 class="text-lg font-bold">Host a room</h2>
-						<input
-							class="rounded-lg bg-raised px-4 py-3 outline-none ring-white/40 focus:ring-2"
-							bind:value={roomName}
-							maxlength="64"
-							placeholder={defaultRoomName}
-						/>
-						{@render codeInput()}
-						{#if host.supportsPrivateRooms}
-							<div class="grid grid-cols-2 gap-3">
-								<button
-									class="flex flex-col items-center gap-1 rounded-xl bg-raised p-3 disabled:opacity-40"
-									disabled={busy}
-									onclick={() => !needs(['name', 'roomCode']) && hostRoom('private')}
-								>
-									<Icon name="headphones" />
-									<span class="font-medium">Solo</span>
-									<span class="text-xs text-muted">{me ? 'Just you, on all your devices' : `Just you, in this ${window.YtmpDesktop ? 'app' : 'browser'}`}</span>
-								</button>
-								<button
-									class="flex flex-col items-center gap-1 rounded-xl bg-accent-strong p-3 disabled:opacity-40"
-									disabled={busy}
-									onclick={() => !needs(['name', 'roomCode']) && hostRoom('public')}
-								>
-									<Icon name="people" />
-									<span class="font-medium">Party</span>
-									<span class="text-xs text-white">Friends join with the code</span>
-								</button>
-							</div>
-						{:else}
-							<button
-								class="rounded-full bg-accent-strong py-3 font-medium disabled:opacity-40"
-								disabled={busy}
-								onclick={() => !needs(['name', 'roomCode']) && hostRoom('public')}
-							>
-								Host
-							</button>
-						{/if}
-					</section>
+					{@render startRoom('Start a room', host.supportsPrivateRooms, me ? 'just you, on all your devices' : `just you, in this ${window.YtmpDesktop ? 'app' : 'browser'}`, 'friends join with the code')}
 				{/if}
+				<!-- Join with a code: one field with its button (the design, 2026-12-24). -->
+				<form class="flex flex-col gap-1 lg:order-first lg:justify-center" onsubmit={join}>
+					<div class="flex items-center gap-2 rounded-2xl bg-surface py-2 pr-2 pl-4 ring-1 focus-within:ring-white/40 {missing?.field === 'joinCode' ? 'ring-accent' : 'ring-line'} {shaking === 'joinCode' ? 'shake' : ''}">
+						<label class="min-w-0 flex-1">
+							<span class="block text-xs text-muted">The code is on the host's phone or TV</span>
+							<input
+								bind:this={joinCodeInput}
+								class="w-full bg-transparent py-0.5 font-mono text-lg tracking-widest uppercase outline-none placeholder:font-sans placeholder:tracking-normal placeholder:normal-case"
+								aria-label="Room code to join"
+								aria-invalid={missing?.field === 'joinCode'}
+								bind:value={code}
+								maxlength="12"
+								placeholder="Type the room code"
+								autocapitalize="characters"
+								autocomplete="off"
+								spellcheck="false"
+							/>
+						</label>
+						<button class="grid h-11 w-11 shrink-0 place-items-center rounded-full {code.trim() ? 'bg-white text-black' : 'bg-raised'} disabled:opacity-40" aria-label="Join" disabled={busy}>
+							<Icon name="chevron" size={24} />
+						</button>
+					</div>
+					{#if missing?.field === 'joinCode'}
+						<span class="px-4 text-sm text-accent" role="alert">{missing.text}</span>
+					{/if}
+				</form>
 			</div>
 
 			{#if wide.current}{@render myRoomList()}{/if}

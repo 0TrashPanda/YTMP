@@ -119,6 +119,11 @@ Like YTM:
   in order, down to Home. On Home it either stops (the app goes to the background, like YTM) or goes on to the
   room list: a setting, separately for solo rooms (default: stop) and party rooms (default:
   room list).
+- **The room list** ✅ (the app's first page). Phones: *Listen together* at the top, the room
+  you were in last as a big card with *Open* (party rooms show their code), then *Your other
+  rooms* (*Show all* past four), **Start a room** (the name and code it gets; *Change* to pick
+  them; *Start the party* or *Start solo*, with a line on what each is), and one field to join
+  with a code. Computers: the logo, Join and Start a room side by side, your rooms as covers.
 - The **avatar** (top right, in rooms and on the room list) opens a short menu, like YTM's:
   who you are (your YTMP account and YouTube Music), then in a room its actions (**Share
   room**, **Play on…**, **Clone room**, **Room settings** (Settings at *This room*) for those who may change them,

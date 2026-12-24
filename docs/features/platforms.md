@@ -24,7 +24,7 @@ The Android app needs **Android 11 or newer**.
   Without one, only guests can join.
 
 > Note: on a server, the *server process* is the actual host (it keeps the queue and
-> controls playback), while the person who clicked "Host a room" in their browser is the **admin**
+> controls playback), while the person who clicked "Start the party" (or "Start solo") in their browser is the **admin**
 > of that room. On Android, the host device and the admin are the same.
 
 ## Android app
