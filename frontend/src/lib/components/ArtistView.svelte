@@ -116,28 +116,30 @@
 </script>
 
 <div class="flex flex-col gap-6">
-	<header class="flex items-center gap-4 px-2 sm:gap-5">
-		<div class="h-28 w-28 shrink-0 overflow-hidden rounded-full bg-raised sm:h-40 sm:w-40">
+	<!-- A wide banner with the artist's picture, the name on it at the bottom left (the design the owner liked, 2026-12-24). -->
+	<header class="flex flex-col gap-4">
+		<div class="relative -mx-3 h-52 overflow-hidden bg-raised sm:-mx-6 sm:h-72">
 			{#if artist?.thumbnails.at(-1)}
-				<Picture src={thumbUrl(artist.thumbnails, 400)!} small={smallUrl(artist.thumbnails, 400)} lazy={false} class="h-full w-full object-cover" />
+				<Picture src={thumbUrl(artist.thumbnails, 1200)!} small={smallUrl(artist.thumbnails, 400)} lazy={false} class="h-full w-full object-cover object-[center_30%]" />
 			{/if}
-		</div>
-		<div class="min-w-0">
-			<p class="text-xs font-medium tracking-wide text-muted uppercase">Artist</p>
-			<h1 class="truncate text-3xl font-black sm:text-5xl">{artist?.name ?? name}</h1>
-			<div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3">
-				{#if room.can('start_radio')}
-					<button class="hit flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40" disabled={!artist || (!artist.songs.length && !videos.length)} onclick={radio}>
-						<Icon name="radio" size={18} /> Radio
-					</button>
-				{/if}
-				{#if room.can('add_songs')}
-					<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40" disabled={!artist?.songs.length} onclick={() => addAll('end')}>
-						<Icon name="playlistAdd" size={18} /> <span class="max-sm:sr-only">Add top songs</span>
-					</button>
-				{/if}
-				<PinButton pin={artist ? { kind: 'artist', id, title: artist.name, art: thumbUrl(artist.thumbnails, 120) } : null} {onToast} />
+			<div class="absolute inset-0 bg-gradient-to-t from-bg via-bg/30 to-transparent" aria-hidden="true"></div>
+			<div class="absolute inset-x-0 bottom-0 px-5 pb-3 sm:px-8 sm:pb-5">
+				<p class="text-xs font-medium tracking-wide text-[#dddddd] uppercase">Artist</p>
+				<h1 class="truncate text-3xl font-black sm:text-5xl">{artist?.name ?? name}</h1>
 			</div>
+		</div>
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-3 px-2">
+			{#if room.can('start_radio')}
+				<button class="hit flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40" disabled={!artist || (!artist.songs.length && !videos.length)} onclick={radio}>
+					<Icon name="radio" size={18} /> Start radio
+				</button>
+			{/if}
+			{#if room.can('add_songs')}
+				<button class="hit flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm hover:bg-line max-sm:p-[11px] disabled:opacity-40" disabled={!artist?.songs.length} onclick={() => addAll('end')}>
+					<Icon name="playlistAdd" size={18} /> <span class="max-sm:sr-only">Add top songs</span>
+				</button>
+			{/if}
+			<PinButton pin={artist ? { kind: 'artist', id, title: artist.name, art: thumbUrl(artist.thumbnails, 120) } : null} {onToast} />
 		</div>
 	</header>
 

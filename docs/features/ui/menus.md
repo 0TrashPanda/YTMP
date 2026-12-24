@@ -42,7 +42,7 @@ song's menu on an album's or artist's page has no *Go to* that same page.
 > menu is customisable ✅ (below). The current song has the menu too: right-click
 > the album art in the full player or the player bar, or its ⋮.
 >
-> **Artist pages** show the artist's top songs, albums and singles, their videos and their
+> **Artist pages** open with a wide banner of the artist's picture, *Artist* and the name on it at the bottom left, then *Start radio*, *Add top songs* and *Pin*. They show the artist's top songs, albums and singles, their videos and their
 > playlists, with *Radio* and *Add top songs*. A YouTube channel opens as an artist page too
 > (lofi channels, *Various Artists*, podcast makers): it has no songs or albums, so its page is
 > its *Videos* and *Playlists*, and *Radio* starts from its first video. **Show all** under the songs opens all their songs (YTM's list, up to 200)
