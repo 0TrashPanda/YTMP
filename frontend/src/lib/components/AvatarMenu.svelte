@@ -89,7 +89,7 @@
 
 		{#if room && info}
 			<div class="my-1 h-px bg-line"></div>
-			<p class="truncate px-3 pt-1 text-xs font-medium tracking-wide text-muted uppercase">{info.name} · {info.code}</p>
+			<p class="truncate px-3 pt-1 text-xs font-medium tracking-wide text-muted uppercase">{info.name}{shows(room, 'code') ? ` · ${info.code}` : ''}</p>
 			{@render item('share', info.visibility === 'private' ? 'Solo room: make it public' : 'Share room', onShare)}
 			{@render item('cast', 'Play on…', onPlayOn)}
 			{#if shows(room, 'partyMenu')}
@@ -98,7 +98,8 @@
 				{@render item('copy', 'Clone room', room.can('clone_room') ? onClone : undefined)}
 			{/if}
 			{@render item('people', 'Room settings', onRoomSettings)}
-			{@render item('logout', 'Leave room', onLeave, true)}
+			<!-- Not red: red is for the one main thing on a screen (the design guide); leaving asks first anyway. -->
+			{@render item('logout', 'Leave room', onLeave)}
 		{/if}
 
 		<div class="my-1 h-px bg-line"></div>
