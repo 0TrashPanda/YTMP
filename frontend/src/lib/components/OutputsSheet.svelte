@@ -41,6 +41,19 @@
 	}
 
 
+	/**
+	 * Room volume (2 or more of the room's speakers playing, the picked design C, 2026-12-24): one
+	 * slider for all of them, which keeps how loud they are next to each other (each moves by the
+	 * same factor; the loudest is where the slider is). Each speaker's own slider stays below.
+	 * Same permission as each speaker's (output_volume); nothing new in the room.
+	 */
+	const playing = $derived(outputs.filter((o) => o.active && o.volume !== null));
+	const roomVolume = $derived(playing.length > 1 ? Math.max(...playing.map((o) => o.volume ?? 0)) : null);
+	function setRoomVolume(target: number) {
+		const loudest = roomVolume ?? 0;
+		for (const o of playing) setVolume(o.id, Math.min(1, Math.max(0, loudest > 0 ? ((o.volume ?? 0) * target) / loudest : target)));
+	}
+
 	function setVolume(outputId: string, volume: number) {
 		room.run({ kind: 'SetOutputVolume', outputId, volume });
 	}
@@ -360,6 +373,28 @@
 			</div>
 		{/each}
 
+		{#if roomVolume !== null}
+			<div class="flex flex-col gap-2 rounded-xl bg-raised p-3">
+				<div class="flex items-center gap-3">
+					<Icon name="volume" size={20} class="shrink-0" />
+					<span class="min-w-0 flex-1 font-medium">Room volume</span>
+					<span class="text-sm text-muted tabular-nums">{Math.round(roomVolume * 100)}%</span>
+				</div>
+				<input
+					type="range"
+					class="w-full accent-white"
+					min="0"
+					max="1"
+					step="0.02"
+					value={roomVolume}
+					disabled={!room.can('output_volume')}
+					aria-label="Room volume: {playing.map((o) => o.name).join(', ')}"
+					use:wheelAdjust
+					onchange={(e) => setRoomVolume(Number(e.currentTarget.value))}
+				/>
+				<p class="text-xs text-muted">{room.can('output_volume') ? `${playing.map((o) => o.name).join(', ')} together, as loud next to each other as now.` : 'Only people who may change the volume can.'}</p>
+			</div>
+		{/if}
 		{#each outputs as output (output.id)}
 			<div class="flex flex-col gap-2 rounded-xl bg-raised p-3">
 				<label class="-mx-3 -my-1 flex min-h-12 items-center gap-3 px-3.5">
