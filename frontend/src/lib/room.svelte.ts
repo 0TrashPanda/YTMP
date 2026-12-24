@@ -25,6 +25,13 @@ const INTERRUPTS = new Set<Command['kind']>(['Pause', 'Seek', 'Skip', 'Previous'
 
 /** How long a host notice (e.g. "Couldn't play …") stays on screen. */
 const NOTICE_MS = 8000;
+/**
+ * No answer at all this long after a ping: the connection is dead, connect again. Every 15 s
+ * while connected; when the page is shown again or the network comes back, a shorter wait.
+ * A slow answer only costs a reconnect (a snapshot); a dead connection waited for the browser.
+ */
+const PING_DEADLINE_MS = 10_000;
+const WAKE_PROBE_MS = 5_000;
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'rejected';
 
@@ -93,6 +100,13 @@ export class RoomConnection {
 	private bestRtt = Infinity;
 	private pingTimer: ReturnType<typeof setInterval> | undefined;
 	private retryDelay = 1000;
+	/** When the host was last heard from (any message). */
+	private lastHeard = 0;
+	private probeTimer: ReturnType<typeof setTimeout> | undefined;
+	/** The page shown again, or the network back: the connection may have died meanwhile. */
+	private readonly wake = () => {
+		if (document.visibilityState === 'visible') this.probe(WAKE_PROBE_MS);
+	};
 	private closed = false;
 	private noticeId = 0;
 	private sentAccountToken = false;
@@ -210,10 +224,18 @@ export class RoomConnection {
 				device: deviceName()
 			});
 		};
-		socket.onmessage = (event) => this.receive(JSON.parse(event.data) as ServerMessage);
+		socket.onmessage = (event) => {
+			this.lastHeard = Date.now();
+			this.receive(JSON.parse(event.data) as ServerMessage);
+		};
+		if (typeof document !== 'undefined') {
+			document.addEventListener('visibilitychange', this.wake);
+			window.addEventListener('online', this.wake);
+		}
 		socket.onclose = () => {
 			if (this.socket !== socket) return;
 			clearInterval(this.pingTimer);
+			clearTimeout(this.probeTimer);
 			this.failPending();
 			if (this.closed || this.status === 'rejected') return;
 			this.status = 'reconnecting';
@@ -222,8 +244,38 @@ export class RoomConnection {
 		};
 	}
 
+	/**
+	 * Pings, and when nothing at all comes back within [deadlineMs], takes the connection for
+	 * dead and connects again. A connection that died without closing (the phone's screen off,
+	 * Wi-Fi to mobile data, a router forgetting it) otherwise showed a frozen room until the
+	 * browser gave up on it: tens of seconds to minutes.
+	 */
+	private probe(deadlineMs: number): void {
+		const socket = this.socket;
+		if (!socket || socket.readyState !== WebSocket.OPEN || this.status !== 'connected') return;
+		const sent = Date.now();
+		this.sendRaw({ type: 'ping', clientTime: sent });
+		clearTimeout(this.probeTimer);
+		this.probeTimer = setTimeout(() => {
+			if (this.socket !== socket || this.closed || this.lastHeard >= sent) return;
+			// Like onclose, without waiting for the browser to notice.
+			this.socket = null;
+			clearInterval(this.pingTimer);
+			this.failPending();
+			this.status = 'reconnecting';
+			socket.onclose = null;
+			socket.close();
+			this.connect();
+		}, deadlineMs);
+	}
+
 	close(): void {
 		this.closed = true;
+		if (typeof document !== 'undefined') {
+			document.removeEventListener('visibilitychange', this.wake);
+			window.removeEventListener('online', this.wake);
+		}
+		clearTimeout(this.probeTimer);
 		clearInterval(this.pingTimer);
 		this.socket?.close();
 		this.socket = null;
@@ -524,7 +576,7 @@ export class RoomConnection {
 			ping();
 			if (--quick === 0) {
 				clearInterval(this.pingTimer);
-				this.pingTimer = setInterval(ping, 15_000);
+				this.pingTimer = setInterval(() => this.probe(PING_DEADLINE_MS), 15_000);
 			}
 		}, 300);
 	}
