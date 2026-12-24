@@ -7,8 +7,9 @@ Like YTM:
   When the room says no after all (not allowed, a song that's too long), it goes back and a
   message says why. A new song shows as loading while it's looked up, not as paused.
 
-- **Mini player** ✅ (phones): at the bottom of every page. The song, **Play on**
-  (cast icon), play/pause and next, and a thin progress line. **Tap it or swipe it up** to open the full player; swiped, the player comes up with the finger, like YTM, and slides back down when let go low (a quick flick up opens it).
+- **Mini player** ✅ (phones): at the bottom of every page, a card over the page. The song, **Play on**
+  (cast icon), play/pause and next, and a thin progress line on a solid track. Under the
+  title: the artist; in a solo room, what's next (*Next:* and its title) when something is queued or in autoplay. **Tap it or swipe it up** to open the full player; swiped, the player comes up with the finger, like YTM, and slides back down when let go low (a quick flick up opens it).
 - **Full player** ✅: the album art (with its blurred colours behind it), the song (the
   artist, album and podcast open their page), the position (click or drag to seek), previous,
   play/pause, next (and back 10 s / ahead 30 s for episodes), with **shuffle** and
