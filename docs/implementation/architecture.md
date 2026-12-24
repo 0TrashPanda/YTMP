@@ -101,6 +101,7 @@ What keeps a server running when something goes wrong, and where it is:
 - **A full disk:** the server's song cache leaves 1 GB free (`keepFreeBytes`) for the database and logs.
 - **Long database work:** the song graph's rebuild reads on a connection of its own (see
   [storage](storage.md#song-graph)), so the shared one isn't held for all of it.
+- **A damaged database:** a backup every night, the last 7 kept (`Backups.startNightly`).
 - **Stopping:** rooms are saved on stop; Docker gives it 30 seconds (`stop_grace_period`).
 
 ## Where things are in the code

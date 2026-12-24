@@ -245,7 +245,9 @@ fun main(args: Array<String>) {
                 trusting = trustServers(auth, new.trusted, ownIssuer = issuer)
             }
         }
-        val admin = AdminApi(service, rooms, settings, Versions(http, config.ytm.url.trimEnd('/'), config.ytm.key), AuditLog(db), Backups(db), crawl)
+        // A copy of the database every night, the last 7 kept (backups/ next to it).
+        val backups = Backups(db).also { it.startNightly(this) }
+        val admin = AdminApi(service, rooms, settings, Versions(http, config.ytm.url.trimEnd('/'), config.ytm.key), AuditLog(db), backups, crawl)
 
         ytmpModule(
             rooms,

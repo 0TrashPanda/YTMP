@@ -135,7 +135,8 @@ class Database private constructor(private val url: String, private val user: St
     fun backupTo(to: File) {
         check(sqlitePath != null) { "Backups from here are for SQLite; PostgreSQL has pg_dump" }
         to.delete()
-        use { c -> c.createStatement().use { it.execute("VACUUM INTO '${to.absolutePath.replace("'", "''")}'") } }
+        // On a connection of its own: it only reads, so everyone else goes on meanwhile (WAL).
+        DriverManager.getConnection(url, user, password).use { c -> c.createStatement().use { it.execute("VACUUM INTO '${to.absolutePath.replace("'", "''")}'") } }
     }
 
     companion object {

@@ -451,7 +451,10 @@ and the whole-graph layout run in memory in Kotlin and don't need one. See [futu
 
 ## Backup and restore
 
-`Backups` (server): `VACUUM INTO` a temporary file for the download (`GET /api/admin/backup`);
+`Backups` (server): `VACUUM INTO` (on a connection of its own, so nothing waits) a temporary
+file for the download (`GET /api/admin/backup`), and every night into `backups/ytmp-<date>.db`
+(`startNightly`: checked hourly, from 3:00, the newest 7 kept by name, skipped when the disk
+would keep under twice the database plus 500 MB free);
 an upload (`POST /api/admin/restore`) is opened as a database, checked (`schema_version` no
 newer than the migrations here, an `accounts` table), and kept as `<db>.restore`.
 `Database.open` swaps it in before connecting: the old database (and its journal) is renamed

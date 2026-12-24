@@ -43,6 +43,11 @@ this server, and keeps it until the server **restarts** (`docker compose restart
 replaces the database, and the old one stays next to it as `ytmp.db.before-restore`. With
 PostgreSQL, back up with `pg_dump`.
 
+The server also makes a backup **by itself every night** (around 3:00, and the first one right
+after it starts), and keeps the last 7: `backups/ytmp-<date>.db` next to the database (in Docker,
+in the `ytmp-data` volume, `/var/lib/ytmp/backups`). Restore one with *Restore from a backup…*
+like a downloaded one. It's skipped (and logged) when the disk is too full for it.
+
 ## Updates
 
 > Built differently: the server **updates itself** every night (Watchtower, with images
