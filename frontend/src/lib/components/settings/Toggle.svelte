@@ -4,6 +4,7 @@
 	// different on this device.
 	import type { Setting } from '../../settings.svelte';
 	import DeviceNote from './DeviceNote.svelte';
+	import SettingName from './SettingName.svelte';
 	import DeviceToggle from './DeviceToggle.svelte';
 	import Switch from './Switch.svelte';
 
@@ -23,8 +24,7 @@
 <div class="flex flex-col gap-1">
 	<div class="flex items-center gap-3">
 		<div class="min-w-0 flex-1">
-			<p class="text-sm font-medium">{label}</p>
-			{#if hint}<p class="text-xs text-muted">{hint}</p>{/if}
+			<SettingName {label} {hint} />
 		</div>
 		{#if setting}<DeviceToggle setting={setting as Setting<unknown>} {label} />{/if}
 		<Switch checked={on} {disabled} {label} onchange={change} />

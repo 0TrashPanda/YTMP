@@ -141,30 +141,36 @@ Like YTM:
 ## Settings
 
 - **Settings** ✅ is one full screen, the same in rooms, on the room list and at your server's
-  `/account`, in YouTube Music's style: a list of pages under a few headings (desktop: the
-  list on the left; phones: the list, then a page). No deeper menus: a page groups its
-  settings under small headings.
-  - **This room** (in a room): **Overview** (name, code, roles when joining, autoplay,
+  `/account`, in YouTube Music's style: a short list of pages (desktop: the list on the left;
+  phones: the list, then a page). Minimal, but nothing is trimmed: the pages people open most
+  are in the list, the rest is one tap further under **More**.
+  - **For everyone in** *the room* (in a party room): **Overview** (name, code, roles when joining, autoplay,
     karaoke, starting a song, password, always on, opening it on your other device),
     **Queue** (fair order, vote to skip, limits) and **People** (members, roles and bans),
-    then *Clone room* and *Leave room*. A room's changes wait for **Save**.
-  - **You**: **Account** (logging in; on your server: listening history, your rooms on other
-    devices, your roles, password, log out; on other hosts: who you're logged in as there),
-    **Friends** (your friends and groups, each with their own page, see [friends](../accounts/friends.md)) and
-    **YouTube Music** (sign-in, history, search and radio with your account; *Sign out* at the
-    bottom).
-  - **Playing**: **Playback** (next while paused, start radio, asking before interrupting a
-    party, pause only stops it here, press play to play here, your other devices, skip silence in podcasts), **Adding
-    songs** (long playlists, see [queue](../rooms/queue.md#long-playlists-); when to say what's going
-    on, below) and **Sound** (equalizer, headphones, playing next to other apps).
-  - **How it looks**: **Look** (image quality, video pictures, songs per page), **Player**
-    (the tabs, the dislike button), **Home**, **Search** (the order of the results, the Library
-    tab's search bar), **Artist pages** (the order of an artist's page), **Song menu**, **Taps
-    and swipes** and **Solo rooms** (what a solo room leaves out, below).
-  - **Music and storage**: **Local music**, **Song cache and downloads** (the app) and
-    **Where songs play from** (browsers: the order, and your own module).
-  - **App** (version, updates, logs, opening the room you were in, the Back button) and **Server admin** (invites, accounts).
-  - **Search** ✅: *Search settings* at the top of the list finds a setting as you type, by
+    then *Clone room* and *Leave room*. A room's changes wait for **Save**. In a solo room the
+    same rows come first without a heading, and People is under More.
+  - **Only for you** (the heading shows in a party room): **Solo rooms** first in a solo room (what a solo room leaves out,
+    below), **Adding songs** (long playlists, see [queue](../rooms/queue.md#long-playlists-); when to say what's going
+    on, below), **Playback** (next while paused, start radio, asking before interrupting a
+    party, pause only stops it here, press play to play here, your other devices, skip silence in podcasts),
+    **Sound** (equalizer, headphones, playing next to other apps) and **Radio**.
+  - Then **Account** (logging in; on your server: listening history, your rooms on other
+    devices, your roles, password, log out; on other hosts: who you're logged in as there) and
+    **Look** (image quality, video pictures, songs per page).
+  - **More** (its line names the first pages in it): **Taps and swipes**, **Song menu** and
+    **Home** first, because making the app work your way is the point; then **Player** (the
+    tabs, the dislike button), **Search** (the order of the results, the Library tab's search
+    bar), **Artist pages**, **Solo rooms** (outside a solo room), **Friends** (your friends and
+    groups, see [friends](../accounts/friends.md)), **YouTube Music** (sign-in, history, search
+    and radio with your account), **Local music**, **Song cache and downloads** (the app),
+    **Where songs play from** (browsers), **App** (version, updates, logs, opening the room you
+    were in, the Back button), **Sharing** and **Server admin** (invites, accounts). Back from
+    one of them goes to More.
+  - **What a setting does, one tap away** ✅: a setting shows its short name and its switch or
+    choices; a small ⓘ after the name means tapping the name opens what it does right under
+    it (tap again to close). The switch still changes the setting with one tap. A search that
+    finds a setting shows what it does too.
+  - **Search** ✅: the search button at the top of the list finds a setting as you type, by
     its name or what it says about itself, on every page you have (like Android's settings).
     Pages whose name matches come first; under them each matching setting with its page
     (*Playing · Playback*), and it can be changed right there. Tapping a setting's name, or

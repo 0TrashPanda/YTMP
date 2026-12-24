@@ -6,6 +6,7 @@
 	import type { Snippet } from 'svelte';
 	import type { Setting } from '../../settings.svelte';
 	import DeviceNote from './DeviceNote.svelte';
+	import SettingName from './SettingName.svelte';
 	import DeviceToggle from './DeviceToggle.svelte';
 
 	let {
@@ -34,8 +35,7 @@
 <div class="flex flex-col gap-2">
 	<div class="flex items-start gap-2">
 		<div class="min-w-0 flex-1">
-			<p class="text-sm font-medium">{label}</p>
-			{#if hint}<p class="text-xs text-muted">{hint}</p>{/if}
+			<SettingName {label} {hint} />
 		</div>
 		{#if setting}<DeviceToggle setting={setting as Setting<unknown>} {label} />{/if}
 	</div>
