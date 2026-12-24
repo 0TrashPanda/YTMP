@@ -175,7 +175,7 @@ Like YTM:
     Pages whose name matches come first; under them each matching setting with its page
     (*Playing · Playback*), and it can be changed right there. Tapping a setting's name, or
     the page above it, opens that page at the setting (it lights up briefly). A heading
-    (like *Mix* in Radio) shows its whole card. Nothing found says so. Back or Esc closes the
+    (like *Both* in Radio) shows its whole card. Nothing found says so. Back or Esc closes the
     search. Settings this device doesn't have (podcasts' skip silence in a browser, the
     equalizer without the app) aren't found.
 - **Your settings on all your devices** ✅: logged in with your YTMP account, almost every

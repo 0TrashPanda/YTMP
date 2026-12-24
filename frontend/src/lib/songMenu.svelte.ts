@@ -29,7 +29,8 @@ export type MenuAction =
 	| 'removeListened'
 	| 'toAutoplay'
 	| 'remove';
-export type MenuItem = MenuAction | 'divider';
+/** 'more': everything after it is behind the menu's More row (one tap away, not gone). */
+export type MenuItem = MenuAction | 'divider' | 'more';
 
 /** How the settings name each action, and its icon there (the menu itself can say it more precisely, like "Remove like"). */
 export const MENU_ACTIONS: Record<MenuAction, { name: string; icon: IconName; hint?: string }> = {
@@ -59,41 +60,42 @@ export const MENU_ACTIONS: Record<MenuAction, { name: string; icon: IconName; hi
 	remove: { name: 'Remove from the queue', icon: 'remove', hint: 'Up next' }
 };
 
+// Minimal at first, nothing trimmed: what people use most, then More with the rest (the order
+// inside More is the old grouping). Layouts saved before More keep showing everything.
 export const DEFAULT_ITEMS: MenuItem[] = [
 	'playNext',
 	'addToQueue',
+	'save',
+	'like',
 	'playNow',
 	'playFromHere',
-	'divider',
 	'radio',
-	'autoplay',
+	'remove',
+	'removeFromPlaylist',
+	'markPlayed',
+	'share',
+	'more',
+	'goArtist',
+	'goAlbum',
+	'goPodcast',
+	'divider',
 	'similar',
+	'autoplay',
 	'genre',
 	'graph',
 	'divider',
-	'like',
+	'toAutoplay',
+	'removeListened',
 	'dislike',
-	'removeFromPlaylist',
-	'save',
+	'divider',
 	'download',
 	'sleepTimer',
-	'divider',
-	'goPodcast',
-	'goArtist',
-	'goAlbum',
-	'openYtm',
-	'share',
-	'markPlayed',
-	'divider',
-	'removeListened',
-	'divider',
-	'toAutoplay',
-	'remove'
+	'openYtm'
 ];
 
 /** How many big buttons the phone's menu has at the top, like YouTube Music. */
-export const BUTTON_COUNT = 3;
-export const DEFAULT_BUTTONS: (MenuAction | null)[] = ['playNext', 'addToQueue', 'save'];
+export const BUTTON_COUNT = 4;
+export const DEFAULT_BUTTONS: (MenuAction | null)[] = ['playNext', 'addToQueue', 'save', 'like'];
 /** Actions not shown until you switch them on (Dislike: holding Like does it, so it isn't hit by accident). */
 export const DEFAULT_HIDDEN: MenuAction[] = ['dislike'];
 /** Saved layouts from before [DEFAULT_HIDDEN] had Dislike shown: they get it hidden once. */
@@ -216,12 +218,12 @@ export function parseLayout(saved: unknown): MenuLayout {
 		}
 	}
 	if (Array.isArray(stored.items)) {
-		const items = stored.items.filter((i): i is MenuItem => i === 'divider' || isAction(i));
+		const items = stored.items.filter((i): i is MenuItem => i === 'divider' || i === 'more' || isAction(i));
 		const unique = items.filter((i, n) => i === 'divider' || items.indexOf(i) === n);
 		// One added since: after the action it follows in the default layout (else at the end).
 		for (const action of Object.keys(MENU_ACTIONS) as MenuAction[]) {
 			if (unique.includes(action)) continue;
-			const before = DEFAULT_ITEMS.slice(0, DEFAULT_ITEMS.indexOf(action)).findLast((i) => i !== 'divider' && unique.includes(i));
+			const before = DEFAULT_ITEMS.slice(0, DEFAULT_ITEMS.indexOf(action)).findLast((i) => i !== 'divider' && i !== 'more' && unique.includes(i));
 			unique.splice(before ? unique.indexOf(before) + 1 : unique.length, 0, action);
 		}
 		layout.items = unique;
@@ -282,7 +284,15 @@ export function addDivider(): void {
 
 export function removeDivider(index: number): void {
 	const { items } = songMenuLayout();
-	if (items[index] === 'divider') change({ items: items.filter((_, i) => i !== index) });
+	if (items[index] === 'divider' || items[index] === 'more') change({ items: items.filter((_, i) => i !== index) });
+}
+
+/** Puts More back (after Share, where it is by default; else at the end): the actions after it go behind it. */
+export function addMore(): void {
+	const { items } = songMenuLayout();
+	if (items.includes('more')) return;
+	const at = items.indexOf('share');
+	change({ items: at < 0 ? [...items, 'more'] : [...items.slice(0, at + 1), 'more', ...items.slice(at + 1)] });
 }
 
 /** Puts [action] (or nothing) on big button [index]; it leaves any other button it was on. */
@@ -292,23 +302,30 @@ export function setButton(index: number, action: MenuAction | null): void {
 
 /**
  * Lays out a menu: [available] has the entries this song's menu can show, per action (Go to
- * artist can be several). Returns the big buttons (when [withButtons]) and the list (null: a
- * divider), without hidden actions or dividers at the ends or twice in a row.
+ * artist can be several). Returns the big buttons (when [withButtons]), the list and what's
+ * behind More (null: a divider), without hidden actions or dividers at the ends or twice in a
+ * row. More with just one thing in it isn't worth a tap: that one goes in the list.
  */
-export function arrange<T>(layout: MenuLayout, available: Partial<Record<MenuAction, T[]>>, withButtons: boolean): { buttons: T[]; list: (T | null)[] } {
+export function arrange<T>(layout: MenuLayout, available: Partial<Record<MenuAction, T[]>>, withButtons: boolean): { buttons: T[]; list: (T | null)[]; more: (T | null)[] } {
 	const onButtons = withButtons ? layout.buttons.filter((b): b is MenuAction => !!b && !!available[b]?.length) : [];
 	const buttons = onButtons.map((b) => available[b]![0]);
 	const list: (T | null)[] = [];
+	const more: (T | null)[] = [];
+	let into = list;
 	let divider = false;
 	for (const item of layout.items) {
-		if (item === 'divider') divider = list.length > 0;
-		else if (!layout.hidden.includes(item) && !onButtons.includes(item) && available[item]?.length) {
-			if (divider) list.push(null);
+		if (item === 'more') {
+			into = more;
 			divider = false;
-			list.push(...available[item]);
+		} else if (item === 'divider') divider = into.length > 0;
+		else if (!layout.hidden.includes(item) && !onButtons.includes(item) && available[item]?.length) {
+			if (divider) into.push(null);
+			divider = false;
+			into.push(...available[item]);
 		}
 	}
-	return { buttons, list };
+	if (more.length === 1) list.push(...more.splice(0));
+	return { buttons, list, more };
 }
 
 /** Whether holding [action] does something (it has choices or one thing to do, and isn't switched off). */

@@ -89,14 +89,26 @@ song's menu on an album's or artist's page has no *Go to* that same page.
 ### On a phone ✅
 
 On a phone (a narrow screen) the menu slides up from the bottom, like YouTube Music's: a
-handle, the song's picture, title and artist, a row of **three big buttons** (by default
-*Play next*, *Add to queue* and *Save to playlist*), then the other actions. Swipe it down,
+handle, the song's picture, title and artist, a row of **four big buttons** (by default
+*Play next*, *Add to queue*, *Save to playlist* and *Like*), then the other actions. Swipe it down,
 tap outside it or press Back to close it. Wider screens show the menu where you opened it.
+
+**Short, nothing trimmed** ✅: by default the list shows *Play now*, *Play from here*, *Start
+radio*, the *Remove* that fits (queue, your playlist), *Mark as played* and *Share*, then
+**More** with the rest (Go to artist / album / podcast, Find similar, Autoplay this, its
+genre, Song graph, Move to autoplay, Remove from your history, Dislike when shown, Download,
+Sleep timer, Open in YouTube Music). More's line names the first few; it opens them in the
+same menu, with Back. With only one thing behind it, that one shows in the list instead.
+*Play now* and *Start radio* have a small ⓘ at the end of their row: it opens what they do
+right there (Start radio says how many queued songs it replaces), and *Play now*'s points to
+making it a big button or your tap.
 
 ### Customisable ✅
 
 *Settings → Song menu*: move each action **up or down**, **show or hide** it, and add,
-move or remove **dividers**; pick the phone's **big buttons** (or none in a place). A big
+move or remove **dividers** and **More** (what's below it is behind it; remove it to show
+everything, *Add More* puts it back); pick the phone's **big buttons** (or none in a place).
+Layouts saved before More came keep showing everything. A big
 button isn't repeated in the list under it. An action still only shows where it can be used
 (*Like* needs YouTube Music, *Remove from this playlist* your own playlist, and so on).
 *Defaults* puts it all back. Saved to your **YTMP account** (logged in), so it's the same on
@@ -110,7 +122,7 @@ time, the layout of the device you set it up on goes to your account.
 
 | Hold | Choices |
 |---|---|
-| Start radio, Autoplay this | *Radio from* (Mix, YouTube Music, Song graph, On this device), songs you know or new ones, with or without your YouTube Music account, your taste or everyone's (in parties); then *Start* |
+| Start radio, Autoplay this | *Radio from* (Both, YouTube Music, Song graph, On this device), songs you know or new ones, with or without your YouTube Music account, your taste or everyone's (in parties); then *Start* |
 | Find similar | where from |
 | Play next, Add to queue | play next, the end of the queue, or autoplay (plays when the queue runs out) |
 | Save to playlist | saves straight into the playlist you saved to last: "Saved to … · **Change**" |

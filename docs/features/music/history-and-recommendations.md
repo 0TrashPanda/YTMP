@@ -265,7 +265,7 @@ that go together are close.
 > Implemented: *Start radio* and *Autoplay from here* with **YouTube Music's radio** (and the
 > autoplay room setting, see [queue](../rooms/queue.md#autoplay-queue)), with the **song graph** mixed
 > in: one song from the graph after every two of YouTube Music's (*Settings → Radio*). The
-> room owner's graph is used. *Radio from* (Mix, YouTube Music, Song graph, On this device),
+> room owner's graph is used. *Radio from* (Both, YouTube Music, Song graph, On this device),
 > songs you know or new ones, with or without your account and whose taste: the defaults in
 > *Settings → Radio*, for one radio by holding Start radio, and for the radio playing with
 > the chips above *Up next*.
@@ -274,7 +274,7 @@ that go together are close.
 
 | Choice | The radio is |
 |---|---|
-| **Mix** (default) | YouTube Music's radio, a song from the song graph after every few |
+| **Both** (default; was called Mix) | YouTube Music's radio, a song from the song graph after every few |
 | **YouTube Music** | only YouTube Music's radio |
 | **Song graph** | only what YTMP learned: your listening, everyone's, the radios it kept |
 | **On this device** | only songs that play without internet here: music files and saved songs |
@@ -321,6 +321,6 @@ album, YTMP shows a **list of similar songs** that you can browse, and you pick 
 you want to add to the queue (or play next, save to a playlist, …).
 
 - Uses the same data as Radio / Mix (YTM radio, song graph, metadata). Holding it picks
-  where from (Mix, only YouTube Music, only the song graph, only what's on this device).
+  where from (Both, only YouTube Music, only the song graph, only what's on this device).
 - Handy in a shared room: find songs that fit the vibe without flooding the queue.
 - Respects room permissions: adding songs from the list needs the *add songs* permission.

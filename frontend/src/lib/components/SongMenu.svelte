@@ -98,6 +98,8 @@
 		href?: string;
 		/** Holding it (or right-click, or its ›): its choices, or something straight away. */
 		held?: () => void;
+		/** What it does, behind a small ⓘ at the end of its row (a menu stays short; nothing it needs to say is gone). */
+		explain?: string;
 	}
 
 	/** A choice in the sheet of a held action. */
@@ -199,7 +201,8 @@
 			add('playNow', {
 				icon: 'play',
 				label: 'Play now',
-				run: () => (item ? command({ kind: 'JumpTo', itemId: item.itemId, keepBefore: false }) : command({ kind: 'PlayNow', song }))
+				run: () => (item ? command({ kind: 'JumpTo', itemId: item.itemId, keepBefore: false }) : command({ kind: 'PlayNow', song })),
+				explain: 'Plays it right away, instead of the song that plays now. Use it a lot? Make it a big button (Settings → Song menu) or what a tap does (Settings → Taps and swipes).'
 			});
 		}
 		if (target.playFrom && room.can('play_now')) {
@@ -220,6 +223,7 @@
 						onClose();
 						void startRadio(room, seed, onToast);
 					},
+					explain: queueLength ? `Plays now, with songs like it after it, instead of the ${queueLength === 1 ? 'song' : `${queueLength} songs`} in the queue. Hold it (or ›) to pick what kind of radio.` : 'Plays now, with songs like it after it. Hold it (or ›) to pick what kind of radio.',
 					held: radioFor('radio', seed, `Radio from ${quoted(seed)}`)
 				});
 			}
@@ -469,6 +473,17 @@
 	/** Phones: a sheet from the bottom, with the big buttons. */
 	const phone = new MediaQuery('max-width: 639px');
 	const layout = $derived(arrange(songMenuLayout(), entries, phone.current));
+	/** The More list is showing instead of the menu. */
+	let showMore = $state(false);
+	/** What More's row says it holds. */
+	const moreSummary = $derived(
+		(() => {
+			const names = layout.more.filter((e): e is Entry => !!e).map((e) => e.label);
+			return `${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}`;
+		})()
+	);
+	/** The row whose ⓘ is open. */
+	let explaining = $state<string | null>(null);
 
 	// Opened at the pointer, and kept on screen (moved left, or above it) by keepInView.
 	const at = $derived({ top: target.y, bottom: target.y, left: target.x, right: target.x });
@@ -490,12 +505,53 @@
 				<span class="min-w-0 break-words">{entry.label}</span>
 			</button>
 		{/if}
+		{#if entry.explain}
+			<button
+				class="shrink-0 {big ? 'px-4' : 'px-2'} {explaining === entry.label ? 'text-white' : 'text-muted'} hover:bg-line hover:text-white"
+				aria-label="What {entry.label} does"
+				aria-expanded={explaining === entry.label}
+				onclick={() => (explaining = explaining === entry.label ? null : entry.label)}
+			>
+				<Icon name="info" size={big ? 20 : 18} />
+			</button>
+		{/if}
 		<!-- With a mouse there's no holding: the › opens the choices. -->
 		{#if entry.held && !big}
 			<button class="shrink-0 px-2 text-muted hover:bg-line hover:text-white" aria-label="More choices for {entry.label}" title="More choices" onclick={entry.held}>
 				<Icon name="chevron" size={18} />
 			</button>
 		{/if}
+	</div>
+	{#if entry.explain && explaining === entry.label}
+		<p class="{big ? 'px-5 pb-3 pl-[68px]' : 'px-4 pb-2 pl-11'} text-sm text-muted">{entry.explain}</p>
+	{/if}
+{/snippet}
+
+<!-- The list (null: a divider), then More when something is behind it. -->
+{#snippet entries_(list: (Entry | null)[], big: boolean, withMore: boolean)}
+	{#each list as entry, i (i)}
+		{#if entry === null}
+			<div class="{big ? 'mx-5' : ''} my-1 h-px bg-line"></div>
+		{:else}
+			{@render row(entry, big)}
+		{/if}
+	{/each}
+	{#if withMore && layout.more.length}
+		<button role="menuitem" class="flex w-full items-center {big ? 'gap-5 px-5 py-3' : 'gap-3 px-4 py-2'} text-left hover:bg-line active:bg-line" onclick={() => (showMore = true)}>
+			<Icon name="more" size={big ? 24 : 20} class="shrink-0" />
+			<span class="min-w-0 flex-1">
+				<span class="block">More</span>
+				<span class="block truncate text-xs text-muted">{moreSummary}</span>
+			</span>
+			<Icon name="chevron" size={18} class="shrink-0 text-muted" />
+		</button>
+	{/if}
+{/snippet}
+
+{#snippet moreHeader(big: boolean)}
+	<div class="flex shrink-0 items-center gap-2 {big ? 'px-3 pt-1 pb-2' : 'border-b border-line px-2 pb-1'}">
+		<button class="rounded-full p-2 hover:bg-line" aria-label="Back" onclick={() => (showMore = false)}><Icon name="back" size={20} /></button>
+		<p class="min-w-0 flex-1 truncate {big ? 'font-medium' : 'text-sm text-muted'}">More for {song.title}</p>
 	</div>
 {/snippet}
 
@@ -536,6 +592,11 @@
 		<div class="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-white/30"></div>
 		{#if sub}
 			<div class="flex min-h-0 flex-1 flex-col pt-2">{@render held(sub, true)}</div>
+		{:else if showMore}
+			<div class="flex min-h-0 flex-1 flex-col pt-2">
+				{@render moreHeader(true)}
+				<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">{@render entries_(layout.more, true, false)}</div>
+			</div>
 		{:else}
 		<div class="flex shrink-0 items-center gap-3 px-4 pt-3 pb-4">
 			<Art {song} size={48} class="h-12 w-12" />
@@ -562,13 +623,7 @@
 			</div>
 		{/if}
 		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line py-2">
-			{#each layout.list as entry, i (i)}
-				{#if entry === null}
-					<div class="mx-5 my-1 h-px bg-line"></div>
-				{:else}
-					{@render row(entry, true)}
-				{/if}
-			{/each}
+			{@render entries_(layout.list, true, true)}
 		</div>
 		{/if}
 	</div>
@@ -585,15 +640,12 @@
 	>
 		{#if sub}
 			<div class="flex flex-col">{@render held(sub, false)}</div>
+		{:else if showMore}
+			{@render moreHeader(false)}
+			{@render entries_(layout.more, false, false)}
 		{:else}
 			<div class="truncate border-b border-line px-4 pt-1 pb-2 text-sm text-muted">{song.title}</div>
-			{#each layout.list as entry, i (i)}
-				{#if entry === null}
-					<div class="my-1 h-px bg-line"></div>
-				{:else}
-					{@render row(entry, false)}
-				{/if}
-			{/each}
+			{@render entries_(layout.list, false, true)}
 		{/if}
 	</div>
 {/if}

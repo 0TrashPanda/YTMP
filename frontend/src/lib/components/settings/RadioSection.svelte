@@ -92,10 +92,10 @@
 </section>
 
 <section class={card}>
-	<h3 class="font-bold">Mix</h3>
+	<h3 class="font-bold">Both</h3>
 	<Choice
 		label="Songs from your listening"
-		hint="In Mix: one song from the song graph after every few of YouTube Music's."
+		hint="In Both: one song from the song graph after every few of YouTube Music's."
 		value={r.mixEvery}
 		onchange={(v) => setRadioDefaults({ mixEvery: v })}
 		options={[
@@ -107,7 +107,7 @@
 	/>
 	<Choice
 		label="Without internet"
-		hint="When YouTube Music doesn't answer, a radio from YouTube Music or Mix becomes:"
+		hint="When YouTube Music doesn't answer, a radio from YouTube Music or Both becomes:"
 		value={r.offline}
 		onchange={(v) => setRadioDefaults({ offline: v })}
 		options={[

@@ -5,13 +5,13 @@ import { settings } from './settings.svelte';
 import type { RadioFrom, RadioOptions } from './protocol.gen';
 
 export const RADIO_FROM: { value: RadioFrom; label: string; hint: string }[] = [
-	{ value: 'mix', label: 'Mix', hint: "YouTube Music's radio with songs from your listening mixed in" },
+	{ value: 'mix', label: 'Both', hint: "YouTube Music's radio with songs from your listening mixed in" },
 	{ value: 'ytm', label: 'YouTube Music', hint: "Only YouTube Music's radio" },
 	{ value: 'graph', label: 'Song graph', hint: 'Only what YTMP learned: your listening, everyone’s, and the radios it kept' },
 	{ value: 'device', label: 'On this device', hint: 'Only songs that play without internet: your music files and saved songs' }
 ];
 
-export const radioFromLabel = (from: RadioFrom) => RADIO_FROM.find((f) => f.value === from)?.label ?? 'Mix';
+export const radioFromLabel = (from: RadioFrom) => RADIO_FROM.find((f) => f.value === from)?.label ?? 'Both';
 
 export const DEFAULT_RADIO: RadioOptions = {
 	from: 'mix',
