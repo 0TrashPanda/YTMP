@@ -3,6 +3,7 @@
 // /api/account/history/recap); this turns it into the cards, leaving out the ones with too
 // little to say, the ones you switched off, and the songs and artists you hid.
 import type { Recap, RecapCount, RecapSong, Song } from './protocol.gen';
+import { listening } from './listening.svelte';
 
 /** What a recap counts, as you set it (kept on your account, key `recap`). */
 export interface RecapPrefs {
@@ -16,9 +17,11 @@ export interface RecapPrefs {
 	/** Song IDs and artist names left out of the recap (not out of your history). */
 	hiddenSongs: string[];
 	hiddenArtists: string[];
+	/** The card on Home in December and January (Settings → Home). */
+	homeCard: boolean;
 }
 
-export const DEFAULT_RECAP: RecapPrefs = { kind: 'all', imports: true, minHeard: 30, off: [], hiddenSongs: [], hiddenArtists: [] };
+export const DEFAULT_RECAP: RecapPrefs = { kind: 'all', imports: true, minHeard: 30, off: [], hiddenSongs: [], hiddenArtists: [], homeCard: true };
 
 export function recapPrefs(saved: Partial<RecapPrefs> | undefined): RecapPrefs {
 	return { ...DEFAULT_RECAP, ...(saved ?? {}) };
@@ -46,6 +49,14 @@ export function monthPeriod(year: number, month: number): Period {
 export function defaultPeriod(now = new Date()): Period {
 	return yearPeriod(now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear());
 }
+
+/** Home shows the recap card now: in December and January. */
+export function homeCardSeason(now = new Date()): boolean {
+	return now.getMonth() === 11 || now.getMonth() === 0;
+}
+
+/** Home's card needs at least this many plays in the period (less makes a thin recap). */
+export const HOME_CARD_PLAYS = 50;
 
 /** Every card there is, in order, with its name in Custom. */
 export const CARDS = [
@@ -177,4 +188,27 @@ export function shareText(recap: Recap, period: Period): string {
 	if (artist) lines.push(`Top artist: ${artist.name}`);
 	if (recap.topGenres[0]) lines.push(`Top genre: ${recap.topGenres[0].name}`);
 	return lines.join('\n');
+}
+
+let forHome: { key: string; recap: Promise<Recap | null> } | null = null;
+
+/** The default recap for Home's card, asked once while the app is open (null: none to show). */
+export function homeRecap(prefs: RecapPrefs): Promise<Recap | null> {
+	const period = defaultPeriod();
+	const key = `${period.from}|${prefs.kind}|${prefs.imports}|${prefs.minHeard}`;
+	if (forHome?.key !== key) {
+		forHome = {
+			key,
+			recap: (async () => {
+				if (!listening.available) await listening.load();
+				if (!listening.available) return null;
+				const recap = await listening.recap(period.from, period.to, prefs.kind, prefs.imports, prefs.minHeard);
+				return recap.plays >= HOME_CARD_PLAYS ? recap : null;
+			})().catch(() => {
+				forHome = null;
+				return null;
+			})
+		};
+	}
+	return forHome.recap;
 }

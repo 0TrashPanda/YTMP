@@ -67,6 +67,8 @@ Like YTM:
   artist's name. Without a linked
   YouTube account these are YTM's general suggestions for the host's country; with one,
   your own (see [accounts](../accounts/accounts.md#linked-youtube-account)).
+- **Your Recap on Home** ✅: in December and January a card at the top opens your
+  [Recap](../music/history-and-recommendations.md#recap) of the year (*Settings → Home → Your Recap*: Show or Hide).
 - **Your own Home** ✅ (*Settings → Home*): **pin** a playlist (Liked
   music too), album, artist or podcast with *Pin to Home* on its page. A pin is a **tile** in
   the **Pinned** section (a **speed dial** like YTM's: covers in a 3×3 grid, the next nine a

@@ -17,9 +17,12 @@
 	import { friends, onHome } from '../friends.svelte';
 	import { settings } from '../settings.svelte';
 	import { listening } from '../listening.svelte';
+	import { preferences } from '../preferences.svelte';
+	import { defaultPeriod, homeCardSeason, homeRecap, recapPrefs, type RecapPrefs } from '../recap';
+	import Art from './Art.svelte';
 	import { wantsListenAgain, withListenAgain } from '../listenAgain';
 	import FriendShares from './FriendShares.svelte';
-	import type { HomePage, SearchItem, Song } from '../protocol.gen';
+	import type { HomePage, Recap, SearchItem, Song } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
 	import CardGrid, { type Card } from './CardGrid.svelte';
 	import { artistNames } from '../format';
@@ -43,6 +46,7 @@
 		onMenu,
 		onSettings,
 		onFriends,
+		onRecap,
 		...open
 	}: {
 		room: RoomConnection;
@@ -52,6 +56,8 @@
 		onSettings: () => void;
 		/** Opens your friends and groups (Settings → Friends). */
 		onFriends: () => void;
+		/** Opens your Recap (the default one). */
+		onRecap?: () => void;
 	} & PageHandlers = $props();
 
 	// The last one, until the new one is here.
@@ -109,6 +115,14 @@
 		}
 	}
 	load();
+
+	// December and January: a card for your Recap, when your history has enough for one (Settings → Home turns it off).
+	const recapPrefsNow = $derived(recapPrefs(preferences.get<Partial<RecapPrefs>>('recap')));
+	let recap = $state<Recap | null>(null);
+	$effect(() => {
+		if (!onRecap || !homeCardSeason() || !recapPrefsNow.homeCard) return void (recap = null);
+		void homeRecap(recapPrefsNow).then((r) => (recap = r));
+	});
 	// What friends shared with you: each time Home shows.
 	void friends.loadShares().then((shares) => home && seen(home.sections, onHome(shares, settings.friendSongsDays.value)));
 
@@ -294,6 +308,17 @@
 			</div>
 			<button class="shrink-0 rounded-full px-3 py-2 text-sm font-medium hover:bg-line" onclick={seenTapTip}>Got it</button>
 		</div>
+	{/if}
+	{#if recap && onRecap}
+		{@const top = recap.topSongs[0]}
+		<button class="-mb-2 flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#5a1a22] to-raised p-3 text-left" onclick={onRecap}>
+			{#if top}<Art song={top.song} size={112} class="h-14 w-14 shrink-0 rounded-md" />{:else}<Icon name="recap" size={32} class="m-3 shrink-0" />{/if}
+			<span class="min-w-0 flex-1">
+				<span class="block font-bold">Your {defaultPeriod().label} Recap</span>
+				<span class="block truncate text-sm text-muted">{recap.minutes.toLocaleString()} minutes{top ? ` · Top song: ${top.song.title}` : ''}</span>
+			</span>
+			<span class="shrink-0 rounded-full bg-accent-strong px-4 py-2 text-sm font-bold">Open</span>
+		</button>
 	{/if}
 	{#each sections as block, i (block.key)}
 		<section class="flex flex-col gap-3">

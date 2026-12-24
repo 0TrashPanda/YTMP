@@ -6,6 +6,10 @@
 	import Icon from '../Icon.svelte';
 	import { settings } from '../../settings.svelte';
 	import Choice from './Choice.svelte';
+	import { preferences } from '../../preferences.svelte';
+	import { recapPrefs, type RecapPrefs } from '../../recap';
+
+	const recap = $derived(recapPrefs(preferences.get<Partial<RecapPrefs>>('recap')));
 
 	type Look = Layout | 'hidden';
 	const look = (key: string): Look => {
@@ -73,6 +77,17 @@
 		] as ['show' | 'hide', string][]}
 		value={home.hidePodcasts ? 'hide' : 'show'}
 		onchange={(v) => setHidePodcasts(v === 'hide')}
+	/>
+
+	<Choice
+		label="Your Recap"
+		hint="A card at the top of Home in December and January that opens your Recap of the year, when your history has enough for one. It's always in Library → Recap."
+		options={[
+			['show', 'Show'],
+			['hide', 'Hide']
+		] as ['show' | 'hide', string][]}
+		value={recap.homeCard ? 'show' : 'hide'}
+		onchange={(v) => preferences.set('recap', { ...recap, homeCard: v === 'show' })}
 	/>
 
 	<Choice

@@ -85,14 +85,16 @@ song: when, in which room, who you listened with, who added it and whether you s
 > top of History, with Custom (period, what counts, which cards, songs and artists left
 > out). Not yet: a recap of a party that every guest sees (rooms would have to keep every song
 > played), plays on the phone while your server can't be reached (they're lost now), a
-> picture to share (Share gives a short text), a card on Home in December.
+> picture to share (Share gives a short text).
 
 Like Spotify Wrapped and YouTube Music's Recap: your listening over a period, made from your
 history (so only with tracking on, or an import from Google Takeout), as full-screen cards.
 Tap the right side or swipe left for the next card, the left side for the one before.
 
 - **The default recap** is this year (in January: last year), counting everything. It's in
-  *Library → Recap*, and as a card at the top of *History*.
+  *Library → Recap*, and as a card at the top of *History*. In December and January a card at
+  the top of **Home** opens it too (with your minutes and top song), when the year has at least
+  50 plays; *Settings → Home → Your Recap* hides it.
 - **Custom**: another year, a month or any dates; solo, parties or both; with or without plays
   imported from Takeout; how long a skipped song must have played to still count (10, 30 or
   60 s); which cards show. *Leave out* on the top song and top artist cards keeps them out of

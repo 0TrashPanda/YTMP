@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardsFor, defaultPeriod, DEFAULT_RECAP, inCommon, recapPrefs, withoutHidden, yearType } from './recap';
+import { cardsFor, defaultPeriod, DEFAULT_RECAP, homeCardSeason, inCommon, recapPrefs, withoutHidden, yearType } from './recap';
 import type { Recap, RecapSong, Song } from './protocol.gen';
 
 const song = (id: string, artist = 'A'): Song => ({ id, title: id, artists: [{ id: null, name: artist }], album: null, durationMs: 180_000, thumbnails: [], explicit: false, podcast: null, genre: null });
@@ -59,6 +59,12 @@ describe('recap cards', () => {
 	it('picks last year in January, else this year', () => {
 		expect(defaultPeriod(new Date(2027, 0, 10)).label).toBe('2026');
 		expect(defaultPeriod(new Date(2026, 11, 24)).label).toBe('2026');
+	});
+
+	it('shows the Home card in December and January only', () => {
+		expect(homeCardSeason(new Date(2026, 11, 24))).toBe(true);
+		expect(homeCardSeason(new Date(2027, 0, 20))).toBe(true);
+		expect(homeCardSeason(new Date(2027, 1, 1))).toBe(false);
 	});
 
 	it('fills in missing preferences and counts songs in common', () => {
