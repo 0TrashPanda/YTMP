@@ -118,8 +118,10 @@ Like YTM:
   bars above and below.
 - **The logo** ✅ always goes to Home (closing the full player); on Home already, it loads new
   suggestions, like pulling down.
-- **Bottom bar** ✅ on phones: Home, Search, Library (with YouTube Music sign-in) and Local (when
-  there's [local music](../music/sources.md#local-music-)).
+- **Bottom bar** ✅ on phones: Home, Search, Library (with YouTube Music sign-in), Local (when
+  there's [local music](../music/sources.md#local-music-)) and **Queue**, which opens the full
+  player with Up next showing. The page you're on has a light pill behind its icon, like YTM.
+  (With only Home there's no bottom bar: search is at the top.)
 - **Desktop layout** ✅, like YTM: a **left side** with the logo, Home, Library, Local and (wide
   screens) your playlists with their covers, and a search field above them; narrower screens get YTM's mini version (icons with small
   labels). No bottom bar on desktop, and the search box starts where the page does. From 1280 px

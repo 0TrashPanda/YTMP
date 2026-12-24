@@ -55,6 +55,7 @@
 		onSongMenu,
 		onSave,
 		onSleepTimer,
+		startWithQueue = false,
 		...open
 	}: {
 		room: RoomConnection;
@@ -71,6 +72,8 @@
 		onSleepTimer: () => void;
 		/** YouTube Music's page for the song's genre (the genre under the title). */
 		onGenre?: (genre: GenreLink) => void;
+		/** Opens with Up next showing (the bottom bar's Queue). */
+		startWithQueue?: boolean;
 	} & Omit<PageHandlers, 'onPlaylist'> = $props();
 	loadYtmGenres();
 
@@ -375,6 +378,8 @@
 			sheet = true;
 		}
 	}
+	// svelte-ignore state_referenced_locally
+	if (startWithQueue) pickTab('queue');
 
 	function moreButton(e: MouseEvent) {
 		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();

@@ -8,7 +8,7 @@
 	import { page } from '$app/state';
 	import { goto, pushState, replaceState } from '$app/navigation';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import Icon from '../../../lib/components/Icon.svelte';
+	import Icon, { type IconName } from '../../../lib/components/Icon.svelte';
 	import PlayerBar from '../../../lib/components/PlayerBar.svelte';
 	import NowPlaying from '../../../lib/components/NowPlaying.svelte';
 	import HomeView from '../../../lib/components/HomeView.svelte';
@@ -200,8 +200,12 @@
 	 */
 	let playerOpened = $state(0);
 
-	function openPlayer() {
+	/** The full player opens with Up next showing (the bottom bar's Queue). */
+	let playerWithQueue = $state(false);
+
+	function openPlayer(withQueue = false) {
 		if (page.state.player) return;
+		playerWithQueue = withQueue;
 		playerOpened++;
 		pushState('', { player: true });
 	}
@@ -1036,6 +1040,7 @@
 						onSongMenu={currentMenu}
 						onSave={(song) => (sheet = { kind: 'save', song })}
 						onSleepTimer={() => (sheet = { kind: 'sleep' })}
+						startWithQueue={playerWithQueue}
 						onArtist={openArtist}
 						onAlbum={(a) => openAlbum(a, room?.state?.nowPlaying?.item.song.artists[0]?.name)}
 						onPodcast={openPodcast}
@@ -1073,20 +1078,22 @@
 		{#if sections.length > 1}
 			<!-- Like YTM's bottom bar, on phones (desktop: the Sidebar). -->
 			<nav class="flex shrink-0 bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden" bind:clientHeight={navHeight}>
-				{#each sections as [value, label] (value)}
-					{@const active = section === value && !view}
-					<button class="flex flex-1 flex-col items-center gap-0.5 py-2 text-xs {active ? 'text-white' : 'text-muted'}" aria-current={active ? 'page' : undefined} onclick={() => pickSection(value)}>
-						<Icon name={value} size={24} />
+				{#snippet tab(icon: IconName, label: string, active: boolean, onclick: () => void, aria?: string)}
+					<button class="flex flex-1 flex-col items-center gap-0.5 py-1.5 text-xs {active ? 'font-medium text-white' : 'text-muted'}" aria-current={active ? 'page' : undefined} aria-label={aria} {onclick}>
+						<!-- The page you're on gets a pill behind its icon, like YouTube Music. -->
+						<span class="rounded-full px-4 py-0.5 {active ? 'bg-white/15' : ''}"><Icon name={icon} size={24} /></span>
 						{label}
 					</button>
+				{/snippet}
+				{#each sections as [value, label] (value)}
+					{@render tab(value, label, section === value && !view, () => pickSection(value))}
 					{#if value === 'home'}
 						<!-- Search where the thumb is. -->
-						<button class="flex flex-1 flex-col items-center gap-0.5 py-2 text-xs {view?.kind === 'search' ? 'text-white' : 'text-muted'}" aria-label={libraryBar ? 'Search your library' : 'Search'} onclick={() => searchBox?.open()}>
-							<Icon name="search" size={24} />
-							Search
-						</button>
+						{@render tab('search', 'Search', view?.kind === 'search', () => searchBox?.open(), libraryBar ? 'Search your library' : 'Search')}
 					{/if}
 				{/each}
+				<!-- The queue where the thumb is: the full player with Up next showing. -->
+				{@render tab('queue', 'Queue', false, () => openPlayer(true), 'Queue: open Up next')}
 			</nav>
 		{/if}
 	</div>
