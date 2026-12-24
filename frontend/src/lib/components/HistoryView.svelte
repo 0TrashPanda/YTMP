@@ -9,11 +9,18 @@
 	import type { AccountSettings, HistoryEntry } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
 	import { genreShares } from '../genres';
+	import { defaultPeriod } from '../recap';
 	import Icon from './Icon.svelte';
 	import SongList from './SongList.svelte';
 	import type { MenuTarget } from './SongMenu.svelte';
 
-	let { room, onToast, onMenu }: { room: RoomConnection; onToast: (text: string) => void; onMenu: (target: MenuTarget) => void } = $props();
+	let {
+		room,
+		onToast,
+		onMenu,
+		onRecap
+	}: { room: RoomConnection; onToast: (text: string) => void; onMenu: (target: MenuTarget) => void; onRecap?: () => void } = $props();
+	const recapName = defaultPeriod().label;
 
 	let plays = $state<HistoryEntry[]>([]);
 	let more = $state(false);
@@ -121,6 +128,18 @@
 
 	{#if settings && !settings.tracking}
 		<p class="mx-2 rounded-lg bg-raised px-4 py-3 text-sm">Your history is <b>paused</b>: new songs aren't kept. Turn it on in Settings → Account.</p>
+	{/if}
+
+	{#if onRecap && plays.length && !query}
+		<!-- The default recap, right where your history is. -->
+		<button class="mx-2 flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#5a1a22] to-raised px-4 py-3 text-left sm:max-w-md" onclick={onRecap}>
+			<Icon name="recap" size={28} class="shrink-0" />
+			<span class="min-w-0 flex-1">
+				<span class="block font-bold">Your {recapName} Recap</span>
+				<span class="block text-sm text-muted">Your top songs, artists and more, card by card</span>
+			</span>
+			<span class="shrink-0 rounded-full bg-accent-strong px-4 py-2 text-sm font-bold">Open</span>
+		</button>
 	{/if}
 
 	<label class="mx-2 flex items-center gap-3 rounded-lg bg-raised px-4 py-2 sm:max-w-md">

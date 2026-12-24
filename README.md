@@ -25,7 +25,8 @@ Music, without Premium, and not tied to a single music service.
 - **Finding music**: YouTube Music's Home, search and pages, links pasted in search, song
   recognition, synced lyrics with karaoke, radio and autoplay (keeping to the room's genres),
   songs' genres with YouTube Music's genre pages, podcasts that resume, a song graph from your
-  listening and your genres in your history, Spotify playlist import.
+  listening and your genres in your history, a yearly Recap of your listening (like Wrapped),
+  Spotify playlist import.
   → [UI](docs/features/ui/README.md), [history and recommendations](docs/features/music/history-and-recommendations.md),
   [importing playlists](docs/features/music/importing-playlists.md)
 - **Playing**: in sync on every device, on Chromecast, Sonos, MPD, YouTube TVs and
@@ -51,7 +52,7 @@ Music, without Premium, and not tied to a single music service.
 - The desktop app: your YouTube Music sign-in in the app, and the bot-check token
   ([status](docs/implementation/apps/desktop-app.md#order-of-work))
 - More sources: YouTube, other music folders, Plex / Jellyfin
-- Recaps from your listening history ("you listened 12 hours with Sam")
+- A party recap every guest sees, and keeping the phone's plays while your server is away
 - Importing playlists from other exports (Google Takeout) and accounts, and into YTMP playlists
 - Your Spotify listening history from the same export ([plan](docs/features/music/importing-playlists.md#listening-history-from-the-spotify-export-planned))
 - YTMP playlists, an Explore page

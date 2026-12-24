@@ -17,6 +17,9 @@ import kotlin.math.min
 class History(private val db: Database) {
     private val listenedWith = ListSerializer(ListenedWith.serializer())
 
+    /** Recaps of this history, with songs' genres from [genres] where a play has none. */
+    fun recaps(genres: dev.trashpanda.ytmp.host.SharedGenres?) = Recaps(db, genres)
+
     /** Keeps [report]; false when the history has it already (the same song, room and start: reported twice). */
     fun add(accountId: String, report: PlayReport): Boolean = db.use { c ->
         val already = c.prepareStatement("SELECT COUNT(*) FROM plays WHERE account_id = ? AND played_at = ? AND song_id = ? AND room_code = ?").use {

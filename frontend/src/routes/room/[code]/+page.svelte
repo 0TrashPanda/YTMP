@@ -15,6 +15,7 @@
 	import LibraryView from '../../../lib/components/LibraryView.svelte';
 	import RoomView from '../../../lib/components/RoomView.svelte';
 	import HistoryView from '../../../lib/components/HistoryView.svelte';
+	import RecapView from '../../../lib/components/RecapView.svelte';
 	import FriendPage from '../../../lib/components/FriendPage.svelte';
 	import ImportView from '../../../lib/components/ImportView.svelte';
 	import { listening } from '../../../lib/listening.svelte';
@@ -119,6 +120,7 @@
 		| { kind: 'shareSong'; song: Song }
 		| { kind: 'shared'; songId: string }
 		| { kind: 'graph'; song: Song | null }
+		| { kind: 'recap' }
 		| { kind: 'settings'; start: SettingsSection | null }
 		| { kind: 'avatar' | 'share' | 'clone' | 'leave' | 'playOn' | 'partyScreen' | 'linkTv' | 'sleep' | 'listen' };
 	let sheet = $state<Sheet | null>(null);
@@ -977,7 +979,7 @@
 							{:else if view.kind === 'ytmGenre'}
 								<GenreView {room} id={view.id} title={view.title} onToast={toast} onMenu={openMenu} onArtist={openArtist} onAlbum={openAlbum} onPlaylist={openPlaylist} onPodcast={openPodcast} />
 							{:else if view.kind === 'history'}
-								<HistoryView {room} onToast={toast} onMenu={openMenu} />
+								<HistoryView {room} onToast={toast} onMenu={openMenu} onRecap={() => (sheet = { kind: 'recap' })} />
 							{:else if view.kind === 'friend'}
 								{#key view.target}
 									<FriendPage {room} target={view.target} onToast={toast} onMenu={openMenu} />
@@ -1028,6 +1030,7 @@
 							<LibraryView
 								onToast={toast}
 								onHistory={() => show({ kind: 'history' })}
+								onRecap={() => (sheet = { kind: 'recap' })}
 								onImport={() => show({ kind: 'import' })}
 								onSearch={searchFills(room) ? undefined : () => searchBox?.open()}
 								onArtist={openArtist}
@@ -1158,6 +1161,8 @@
 			onSave={youtube.account ? (song) => (sheet = { kind: 'save', song }) : undefined}
 			onShare={(song) => (sheet = { kind: 'shareSong', song })}
 		/>
+	{:else if sheet?.kind === 'recap'}
+		<RecapView {room} onClose={() => close('recap')} onToast={toast} />
 	{:else if sheet?.kind === 'graph'}
 		<GraphView seed={sheet.song} onClose={() => close('graph')} onToast={toast} />
 	{:else if sheet?.kind === 'save'}

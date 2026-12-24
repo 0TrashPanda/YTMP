@@ -20,12 +20,15 @@
 	let {
 		onToast,
 		onHistory,
+		onRecap,
 		onImport,
 		onSearch,
 		...open
 	}: {
 		onToast: (text: string) => void;
 		onHistory: () => void;
+		/** Opens your Recap (the default one: this year). */
+		onRecap: () => void;
 		onImport: () => void;
 		/** Phones with only a search icon at the top: opens the search bar (a field here says what it searches). */
 		onSearch?: () => void;
@@ -80,6 +83,10 @@
 				<button class="hit flex shrink-0 items-center gap-2 rounded-full bg-raised py-2 text-sm font-medium hover:bg-line {searches ? 'max-sm:p-2.5 sm:px-4' : 'px-4'}" onclick={onHistory}>
 					<Icon name="history" size={20} />
 					<span class={searches ? 'max-sm:sr-only' : ''}>History</span>
+				</button>
+				<button class="hit flex shrink-0 items-center gap-2 rounded-full bg-raised py-2 text-sm font-medium hover:bg-line {searches ? 'max-sm:p-2.5 sm:px-4' : 'px-4'}" onclick={onRecap}>
+					<Icon name="recap" size={20} />
+					<span class={searches ? 'max-sm:sr-only' : ''}>Recap</span>
 				</button>
 			{/if}
 			{#if youtube.account}

@@ -69,6 +69,7 @@ import dev.trashpanda.ytmp.protocol.OwnDeviceRequest
 import dev.trashpanda.ytmp.protocol.OwnHostAnswer
 import dev.trashpanda.ytmp.protocol.OwnHostCheck
 import dev.trashpanda.ytmp.protocol.PlayedOften
+import dev.trashpanda.ytmp.protocol.RecapKind
 import dev.trashpanda.ytmp.protocol.PlayedSongs
 import dev.trashpanda.ytmp.protocol.RadioFetchReport
 import dev.trashpanda.ytmp.protocol.GenreAnswer
@@ -82,9 +83,9 @@ import dev.trashpanda.ytmp.protocol.ReceivedShares
 import dev.trashpanda.ytmp.protocol.ShareRequest
 import dev.trashpanda.ytmp.protocol.ShowOnHome
 import io.ktor.server.request.receiveStream
-import java.time.ZoneId
 import java.io.File
 import java.security.KeyPair
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
@@ -117,6 +118,7 @@ class AccountService(
     private val genres: SharedGenres? = null,
 ) {
     private val throttle = LoginThrottle(clock)
+    private val recaps = history.recaps(genres)
 
     /** The accounts' own phones (see [OwnDevices]). */
     val ownDevices = OwnDevices(accounts, clock)
@@ -645,6 +647,20 @@ class AccountService(
                 val min = (params["min"]?.toIntOrNull() ?: 2).coerceIn(1, 100)
                 val limit = (params["limit"]?.toIntOrNull() ?: 20).coerceIn(1, 100)
                 call.respond(PlayedOften(io { history.playedOften(account.id, clock() - days * 86_400_000L, min, limit) }))
+            }
+
+            // Recap: your history over a period, added up (see Recap).
+            get("/recap") {
+                val account = call.historyAccount()
+                val params = call.request.queryParameters
+                val zone = params["tz"]?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+                val now = clock()
+                val to = (params["to"]?.toLongOrNull() ?: now).coerceAtMost(now + 86_400_000L)
+                val from = (params["from"]?.toLongOrNull() ?: (to - 365 * 86_400_000L)).coerceIn(0, to)
+                val kind = when (params["kind"]) { "solo" -> RecapKind.SOLO; "party" -> RecapKind.PARTY; else -> RecapKind.ALL }
+                val imports = params["imports"] != "false"
+                val minHeardMs = (params["minHeard"]?.toLongOrNull() ?: 30L).coerceIn(0, 600) * 1000
+                call.respond(io { recaps.recap(account.id, from, to, zone, kind, imports, minHeardMs) })
             }
 
             get("/export") {

@@ -1205,6 +1205,118 @@ export interface PlayedOften {
   songs: Song[];
 }
 
+export interface RecapSong {
+  song: Song;
+  plays: number;
+  minutes: number;
+}
+
+export interface RecapCount {
+  name: string;
+  plays: number;
+  minutes: number;
+  song: Song | null;
+  id: string | null;
+}
+
+export interface RecapMonth {
+  month: string;
+  minutes: number;
+  top: Song | null;
+}
+
+export interface RecapObsession {
+  song: Song;
+  plays: number;
+  day: string;
+}
+
+export interface RecapStreak {
+  days: number;
+  from: string;
+  to: string;
+}
+
+export interface RecapComeback {
+  song: Song;
+  gapDays: number;
+  back: number;
+  plays: number;
+}
+
+export interface RecapRise {
+  name: string;
+  before: number;
+  now: number;
+}
+
+export interface RecapCompare {
+  minutes: number;
+  risen: RecapRise[];
+  dropped: string[];
+}
+
+export interface RecapParty {
+  roomName: string;
+  start: number;
+  end: number;
+  minutes: number;
+  people: number;
+  songs: Song[];
+}
+
+export interface RecapBuddy {
+  name: string;
+  accountId: string | null;
+  minutes: number;
+  song: Song | null;
+  artist: string | null;
+}
+
+export interface RecapFound {
+  song: Song;
+  addedByName: string;
+  laterPlays: number;
+}
+
+export interface Recap {
+  from: number;
+  to: number;
+  historySince: number | null;
+  minutes: number;
+  podcastMinutes: number;
+  plays: number;
+  songs: number;
+  artists: number;
+  newSongs: number;
+  newArtists: number;
+  skipRate: number;
+  days: number;
+  topSongs: RecapSong[];
+  topArtists: RecapCount[];
+  topAlbums: RecapCount[];
+  topGenres: RecapCount[];
+  podcasts: RecapCount[];
+  months: RecapMonth[];
+  hours: number[];
+  obsession: RecapObsession | null;
+  streak: RecapStreak | null;
+  nightSong: RecapSong | null;
+  morningSong: RecapSong | null;
+  comeback: RecapComeback | null;
+  firstSong: Song | null;
+  firstSongAt: number | null;
+  numberOneSince: number | null;
+  lastPeriod: RecapCompare | null;
+  soloMinutes: number;
+  partyMinutes: number;
+  soloTop: RecapSong[];
+  partyTop: RecapSong[];
+  biggestParty: RecapParty | null;
+  buddies: RecapBuddy[];
+  found: RecapFound[];
+}
+
 export interface Person {
   username: string;
   displayName: string;

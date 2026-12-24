@@ -5,7 +5,7 @@
 // this, from /connect. See docs/implementation/auth.md#your-history-on-other-pages.
 import { answer, ApiRequestError, getHost } from './api';
 import { APP_HOME_ORIGIN, identity, session } from './account';
-import type { EpisodeProgress, EpisodeProgressList, GraphBuildStatus, GraphMap, GraphTuning, GraphView, HistoryPage, HostInfo, MarkEpisodeRequest, PlayedOften, Song } from './protocol.gen';
+import type { EpisodeProgress, EpisodeProgressList, GraphBuildStatus, GraphMap, GraphTuning, GraphView, HistoryPage, HostInfo, MarkEpisodeRequest, PlayedOften, Recap, Song } from './protocol.gen';
 
 interface Access {
 	/** Your server's address. */
@@ -69,6 +69,14 @@ class ListeningHistory {
 	/** The songs you played at least twice in the last 30 days, most played first: Home's Listen again. */
 	async playedOften(): Promise<Song[]> {
 		return (await this.call<PlayedOften>('/api/account/history/often?days=30&min=2&limit=20')).songs;
+	}
+
+	/** Your history from [from] to [to] (ms) added up: the Recap (days and hours in this device's time zone). */
+	recap(from: number, to: number, kind: 'all' | 'solo' | 'party', imports: boolean, minHeard: number): Promise<Recap> {
+		const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		const params = new URLSearchParams({ from: String(from), to: String(to), kind, imports: String(imports), minHeard: String(minHeard) });
+		if (tz) params.set('tz', tz);
+		return this.call<Recap>(`/api/account/history/recap?${params}`);
 	}
 
 	async remove(id: string): Promise<void> {

@@ -58,6 +58,7 @@ import dev.trashpanda.ytmp.protocol.LinkAuthServerRequest
 import dev.trashpanda.ytmp.protocol.RoleTemplate
 import dev.trashpanda.ytmp.protocol.HistoryPage
 import dev.trashpanda.ytmp.protocol.PlayedOften
+import dev.trashpanda.ytmp.protocol.Recap
 import dev.trashpanda.ytmp.protocol.FriendsOverview
 import dev.trashpanda.ytmp.protocol.FriendRequest
 import dev.trashpanda.ytmp.protocol.GroupRequest
@@ -263,6 +264,7 @@ fun main(args: Array<String>) {
     generator.addRoot(RoleTemplate.serializer().descriptor)
     generator.addRoot(HistoryPage.serializer().descriptor)
     generator.addRoot(PlayedOften.serializer().descriptor)
+    generator.addRoot(Recap.serializer().descriptor)
     generator.addRoot(FriendsOverview.serializer().descriptor)
     generator.addRoot(FriendRequest.serializer().descriptor)
     generator.addRoot(GroupRequest.serializer().descriptor)

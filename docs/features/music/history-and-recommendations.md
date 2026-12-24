@@ -11,7 +11,7 @@ account's **auth server**.
 > or a checkbox for guests), recording every song heard with the fields below, **History in
 > the room's Library** (below), and a page on your server's account page with search, delete
 > (one entry, a range of days, everything) and export (JSON). The song graph is built and mixed
-> into radio and find similar (below). Recap is not built yet.
+> into radio and find similar (below), and your **Recap** (below).
 
 When tracking is on, YTMP keeps a **full history of every song played** for the account,
 **in order**.
@@ -81,16 +81,51 @@ song: when, in which room, who you listened with, who added it and whether you s
 
 ## Recap
 
-> Not built yet.
+> Built: your own recap as cards to swipe through, from *Library → Recap* and the card at the
+> top of History, with Custom (period, what counts, which cards, songs and artists left
+> out). Not yet: a recap of a party that every guest sees (rooms would have to keep every song
+> played), plays on the phone while your server can't be reached (they're lost now), a
+> picture to share (Share gives a short text), a card on Home in December.
 
-A personal overview built from the history, in the style of Spotify Wrapped:
+Like Spotify Wrapped and YouTube Music's Recap: your listening over a period, made from your
+history (so only with tracking on, or an import from Google Takeout), as full-screen cards.
+Tap the right side or swipe left for the next card, the left side for the one before.
 
-- top songs, artists and albums
-- total listening time
-- per period: week, month, year, or a custom range
-- per room, for example "what did we listen to at that party"
-- **listening together**: "you listened **x hours** with **X**", top listening buddies,
-  and the songs you played most with someone
+- **The default recap** is this year (in January: last year), counting everything. It's in
+  *Library → Recap*, and as a card at the top of *History*.
+- **Custom**: another year, a month or any dates; solo, parties or both; with or without plays
+  imported from Takeout; how long a skipped song must have played to still count (10, 30 or
+  60 s); which cards show. *Leave out* on the top song and top artist cards keeps them out of
+  your recap, not out of your history (Custom lists them, tap to bring them back). All of this
+  is kept on your account, the period only while the recap is open.
+- **Cards** (each left out when there's too little for it):
+  - Start: days with music and different songs
+  - Minutes and months: minutes, songs, artists, podcast hours, how much you skipped, month by
+    month with each month's song (several tiles on one card)
+  - Top song (with when you first heard it), top songs (*Play your top 50*), top artists, genres
+  - Obsession of the year: the song you played most in one day
+  - Longest streak: the most days in a row with music
+  - Night owl or early bird: listening by hour, your night song and your morning song
+  - Comeback: a song you hadn't played for at least 3 months, then played again (3 times or more)
+  - First song of the year
+  - Loyal or explorer: how much was new to you. Only when your history reaches back before the
+    period, or everything would be new.
+  - Compared with the period before (last year): minutes, artists that went up, artists that
+    dropped out. Only with at least 50 plays then.
+  - Podcasts: hours and your shows
+  - Party cards, only with at least an hour of parties: solo you and party you (your top 5 of
+    each), your biggest party (the longest night in one room, *Play its songs*), listening
+    together (hours with each person, your song and artist together), found through friends
+    (songs someone else added that were new to you, and that you then played on your own at
+    least twice)
+  - Your year as one type: party starter, night owl, early bird, skipper, explorer, loyal fan or
+    all-rounder, whichever stands out first
+  - Summary, with *Share*
+- Days and hours are in the time zone of the device you look on.
+- **Privacy**: a recap only ever shows your own history. People in it are named only when they
+  didn't opt out of being named (as in your history), and guests by the name they used.
+- Genres: a song heard before songs had genres (or imported) gets the genre the server knows
+  for it now, if any.
 
 ## Song graph
 

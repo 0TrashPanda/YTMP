@@ -345,7 +345,7 @@ says "Added … in your next turn"), unless you have the *Reorder* permission.
 - **Room management** screens ✅ for admins (permissions, roles, kicking, settings)
 - **Room switcher** for multiple solo rooms ✅ (the room list)
 - **Output picker** ✅ (host outputs) and a "play on this device" toggle
-- **Recap** pages from your listening history (planned)
+- **Recap** ✅: your listening over a year (or any period) as cards to swipe through (see [history](../music/history-and-recommendations.md#recap))
 - **Song menu** settings (order, show/hide, dividers, big buttons) ✅
 - **Party screen** ✅ for a TV, laptop or tablet (see [party screen](party-screen.md))
 
