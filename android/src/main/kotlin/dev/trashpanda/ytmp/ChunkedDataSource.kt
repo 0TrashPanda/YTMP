@@ -10,7 +10,7 @@ import androidx.media3.datasource.TransferListener
 import dev.trashpanda.ytmp.host.ByteRange
 
 /**
- * Reads YouTube's stream links in [CHUNK_SIZE] pieces, each asked for with its own byte range,
+ * Reads YouTube's stream links in pieces ([CHUNK_SIZE], then [LATER_CHUNK_SIZE]), each asked for with its own byte range,
  * passed on to the player as one stream.
  *
  * ExoPlayer asks for the whole rest of the file, and YouTube sends such a request only about as
@@ -28,6 +28,7 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
         readPiece = upstream::read,
         closePiece = upstream::close,
         totalSize = { contentRange(upstream.responseHeaders) },
+        laterChunkSize = LATER_CHUNK_SIZE,
     )
 
     override fun addTransferListener(transferListener: TransferListener) = upstream.addTransferListener(transferListener)
@@ -68,16 +69,21 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
         private val closePiece: () -> Unit,
         /** The file's size, as the last opened piece says; null when unknown. */
         private val totalSize: () -> Long?,
+        /** The first piece after [open] (where playing starts or a seek lands). */
         private val chunkSize: Long = CHUNK_SIZE,
+        /** Every piece after it. */
+        private val laterChunkSize: Long = chunkSize,
     ) {
         private var position = 0L
         /** Where the request ends (exclusive), or [UNSET] while not known. */
         private var end = UNSET
         private var pieceLeft = 0L
         private var pieceOpen = false
+        private var firstPiece = true
 
         fun open(start: Long, length: Long): Long {
             position = start
+            firstPiece = true
             end = if (length == UNSET) UNSET else start + length
             openPiece()
             if (end == UNSET) end = totalSize() ?: UNSET
@@ -113,7 +119,9 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
         }
 
         private fun openPiece() {
-            val length = if (end == UNSET) chunkSize else minOf(chunkSize, end - position)
+            val size = if (firstPiece) chunkSize else laterChunkSize
+            firstPiece = false
+            val length = if (end == UNSET) size else minOf(size, end - position)
             pieceOpen = true
             val opened = openRange(position, length)
             pieceLeft = if (opened == UNSET) length else opened
@@ -126,8 +134,12 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
     class CutShort(at: Long, end: Long) : java.net.SocketException("The connection ended at byte $at of $end")
 
     companion object {
-        /** Like the audio proxies: 1 MB, about a minute of music. */
+        /**
+         * Like the audio proxies: the first piece 1 MB (about a minute of music, there quickly),
+         * the rest 10 MB like yt-dlp: 1 MB all the way took 10x the requests (see core.py's CHUNK_SIZE).
+         */
         const val CHUNK_SIZE = 1024L * 1024
+        const val LATER_CHUNK_SIZE = 10L * 1024 * 1024
         private const val UNSET = C.LENGTH_UNSET.toLong()
 
         fun isYoutube(uri: Uri): Boolean = uri.host?.endsWith(".googlevideo.com") == true

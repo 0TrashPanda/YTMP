@@ -19,8 +19,9 @@ import java.net.URL
  * Cast devices, which always fetch from the host.
  *
  * YouTube answers requests without a range (or with a huge one) very slowly, and Cast devices
- * ask without a range, so YouTube is always asked for [CHUNK_SIZE] pieces with an explicit
- * range (like yt-dlp does), passed on as one stream. Downloads get the whole file the same way.
+ * ask without a range, so YouTube is always asked for pieces with an explicit range (the
+ * first [CHUNK_SIZE], the rest [LATER_CHUNK_SIZE] like yt-dlp), passed on as one stream.
+ * Downloads get the whole file the same way.
  */
 class OnDeviceAudioProxy(
     private val stream: suspend (songId: String, fresh: Boolean) -> OnDeviceYtm.Stream,
@@ -56,22 +57,25 @@ class OnDeviceAudioProxy(
             var position = start
             var pieceStarted = System.nanoTime()
             var refreshed = false
+            var slowMs = SLOW_PIECE_MS
             try {
                 while (true) {
                     position += connection.inputStream.use { it.copyTo(this) }
                     connection.disconnect()
                     val took = (System.nanoTime() - pieceStarted) / 1_000_000
-                    if (took > SLOW_PIECE_MS) Log.w(TAG, "audio $songId: a 1 MB piece took $took ms (at byte $position)")
+                    if (took > slowMs) Log.w(TAG, "audio $songId: a piece took $took ms (at byte $position)")
+                    // The later pieces are bigger: as slow per MB.
+                    slowMs = SLOW_PIECE_MS * (LATER_CHUNK_SIZE / CHUNK_SIZE)
                     if (total == null || position > end) break
                     pieceStarted = System.nanoTime()
-                    connection = open(source, position, minOf(end, position + CHUNK_SIZE - 1))
+                    connection = open(source, position, minOf(end, position + LATER_CHUNK_SIZE - 1))
                     if (connection.responseCode == HttpURLConnection.HTTP_FORBIDDEN && !refreshed) {
                         // YouTube sometimes stops a link after its first MB: a fresh one may go on.
                         Log.w(TAG, "audio $songId: YouTube answered 403 at byte $position of $total, resolving again")
                         refreshed = true
                         connection.disconnect()
                         source = stream(songId, true)
-                        connection = open(source, position, minOf(end, position + CHUNK_SIZE - 1))
+                        connection = open(source, position, minOf(end, position + LATER_CHUNK_SIZE - 1))
                     }
                     if (connection.responseCode >= 400) {
                         Log.w(TAG, "audio $songId: YouTube answered ${connection.responseCode} at byte $position of $total, the stream stops here")
@@ -102,14 +106,15 @@ class OnDeviceAudioProxy(
         var type: String? = null
         to.outputStream().use { out ->
             while (total == null || position < total!!) {
-                var connection = open(source, position, position + CHUNK_SIZE - 1)
+                val size = if (position == 0L) CHUNK_SIZE else LATER_CHUNK_SIZE
+                var connection = open(source, position, position + size - 1)
                 if (connection.responseCode == HttpURLConnection.HTTP_FORBIDDEN && !refreshed) {
                     // The link went bad (or YouTube stopped it after a piece): a fresh one may go on.
                     Log.w(TAG, "download $songId: YouTube answered 403 at byte $position, resolving again")
                     refreshed = true
                     connection.disconnect()
                     source = stream(songId, true)
-                    connection = open(source, position, position + CHUNK_SIZE - 1)
+                    connection = open(source, position, position + size - 1)
                 }
                 try {
                     val status = connection.responseCode
@@ -155,7 +160,9 @@ class OnDeviceAudioProxy(
 
     private companion object {
         const val TAG = "YtmpAudio"
+        /** The first piece 1 MB, there quickly; the rest 10 MB like yt-dlp (see core.py's CHUNK_SIZE). */
         const val CHUNK_SIZE = 1024L * 1024
+        const val LATER_CHUNK_SIZE = 10L * 1024 * 1024
         /** A piece taking longer than this (ms) is what a listener hears as buffering. */
         const val SLOW_PIECE_MS = 5000L
     }

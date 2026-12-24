@@ -1166,8 +1166,14 @@ def _account(user: YTMusic) -> dict:
     return {"name": info.get("accountName") or "", "handle": info.get("channelHandle"), "photoUrl": info.get("accountPhotoUrl")}
 
 
-# Fetch YouTube audio in pieces this big: requests without a range are throttled.
+# Fetch YouTube audio in pieces with an explicit range: requests without one (or with a huge
+# one) are throttled. The first piece is 1 MB (about a minute of music, there quickly, and
+# what YouTube still serves when it stops a link after its first MB); the rest 10 MB, what
+# yt-dlp asks for. 1 MB pieces all the way took 10x the requests, each waiting for its first
+# byte: a 4 MB song came in 1.4 s instead of 1.0 s, a 40 MB episode in 14.5 s instead of 9.1 s
+# (measured against a local server with a 150 ms wait per request at 5 MB/s).
 CHUNK_SIZE = 1024 * 1024
+LATER_CHUNK_SIZE = 10 * 1024 * 1024
 _OPEN_END = 1 << 62
 
 

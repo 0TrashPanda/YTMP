@@ -40,8 +40,8 @@ simulated device (`host/src/test/.../FakeCastDevice.kt`).
   arrive as status messages and update the room's slider (rounded to 1%).
 - The **song info** (title, artist, album art) is sent with the load command, so TVs and
   displays show it whether the audio is direct or proxied.
-- Both proxies fetch YouTube in 1 MB ranged pieces: Cast devices ask without a range, and
-  YouTube throttles un-ranged requests.
+- Both proxies fetch YouTube in ranged pieces (the first 1 MB, the rest 10 MB): Cast devices
+  ask without a range, and YouTube throttles un-ranged requests.
 
 ## Another app takes the device
 

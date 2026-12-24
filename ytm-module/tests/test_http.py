@@ -83,6 +83,7 @@ def test_audio_goes_on_with_a_fresh_link_when_youtube_stops_the_old_one(monkeypa
     # YouTube sometimes serves a link's first MB and then answers 403: the proxy resolves the
     # song again and goes on from where it was, instead of ending the stream there.
     monkeypatch.setattr(core, "CHUNK_SIZE", 100)
+    monkeypatch.setattr(core, "LATER_CHUNK_SIZE", 100)
     data = bytes(i % 256 for i in range(250))
 
     def youtube(request: httpx.Request) -> httpx.Response:

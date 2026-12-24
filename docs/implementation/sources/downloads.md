@@ -9,7 +9,7 @@ Feature: *Download* in the [song menu](../../features/ui/menus.md#song-menu).
 
 | Step | Done by |
 |------|---------|
-| Get the audio | The host's `AudioFiles`: on a server the module's `/songs/{id}/audio` (the whole file), on a phone straight from YouTube in 1 MB pieces (`OnDeviceAudioProxy`) |
+| Get the audio | The host's `AudioFiles`: on a server the module's `/songs/{id}/audio` (the whole file), on a phone straight from YouTube in ranged pieces, the first 1 MB and the rest 10 MB (`OnDeviceAudioProxy`) |
 | Make it a proper file: tags and album art | The host (`SongFiles`, `M4aTags` in `host/`) |
 | Save it | **A browser**: `POST /api/download` on the room's host, saved like any download. **The app**: the bridge's `downloadSong`, saved in the phone's `Music/YTMP` folder |
 

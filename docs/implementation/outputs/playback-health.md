@@ -45,12 +45,12 @@ downloads) load as before.
 
 **Network switches** (`Loading.errors`): when Wi-Fi drops or mobile data comes back, the
 connection breaks (`SocketException`, `UnknownHostException`, a timeout). ExoPlayer keeps what
-it loaded and, on a retry, goes on from the byte where it stopped (a range request, in 1 MB
+it loaded and, on a retry, goes on from the byte where it stopped (a range request, in
 pieces as before: `ChunkedDataSource`). Before, three failures in a row became a player error,
 and the app's fallback loaded the song from scratch from another source. Now connection
 trouble is tried again 1 s, 2 s, … then every 5 s, up to 40 times in a row (counting starts
 over once loading got further): about 3 minutes without any network before the fallback. A
-refused link (403 and the like) is tried 3 times as before, then the fallback. A 1 MB piece
+refused link (403 and the like) is tried 3 times as before, then the fallback. A piece
 that ends before the file's known end is a broken connection too (`ChunkedDataSource.CutShort`),
 tried again from that byte; before, it was taken as the end of the file, and the player had a
 broken song. Checked on the emulator: Wi-Fi off a second into loading (to slowed mobile data),

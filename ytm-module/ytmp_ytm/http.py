@@ -193,7 +193,7 @@ def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastA
             return await http.send(http.build_request("GET", info.url, headers=headers), stream=True)
 
         # YouTube answers requests without a range (or with a huge one) very slowly, so always
-        # fetch it in chunks with an explicit range, like yt-dlp does, and pass them on as one stream.
+        # fetch it in pieces with an explicit range (core.CHUNK_SIZE), and pass them on as one stream.
         start, end = core.parse_range(range)
         first = await fetch(info, start, min(end, start + core.CHUNK_SIZE - 1))
         if first.status_code == 403:
@@ -222,6 +222,7 @@ def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastA
             position = start
             refreshed = False
             chunk_started = time.monotonic()
+            slow = _SLOW_CHUNK_S
             try:
                 while True:
                     async for chunk in response.aiter_raw():
@@ -229,19 +230,21 @@ def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastA
                         yield chunk
                     await response.aclose()
                     took = time.monotonic() - chunk_started
-                    if took > _SLOW_CHUNK_S:
-                        log.warning("audio %s: a 1 MB piece took %.1f s (at byte %d)", song_id, took, position)
+                    if took > slow:
+                        log.warning("audio %s: a piece took %.1f s (at byte %d)", song_id, took, position)
+                    # The later pieces are bigger: as slow per MB.
+                    slow = _SLOW_CHUNK_S * core.LATER_CHUNK_SIZE / core.CHUNK_SIZE
                     if total is None or position > end:
                         return
                     chunk_started = time.monotonic()
-                    response = await fetch(info, position, min(end, position + core.CHUNK_SIZE - 1))
+                    response = await fetch(info, position, min(end, position + core.LATER_CHUNK_SIZE - 1))
                     if response.status_code == 403 and not refreshed:
                         # YouTube sometimes stops a link after its first MB: a fresh one may go on.
                         log.warning("audio %s: YouTube answered 403 at byte %d of %s, resolving again", song_id, position, total)
                         refreshed = True
                         await response.aclose()
                         info = await run_in_threadpool(ytm.stream, song_id, True, level)
-                        response = await fetch(info, position, min(end, position + core.CHUNK_SIZE - 1))
+                        response = await fetch(info, position, min(end, position + core.LATER_CHUNK_SIZE - 1))
                     if response.status_code >= 400:
                         log.warning("audio %s: YouTube answered %d at byte %d of %s, the stream stops here",
                                     song_id, response.status_code, position, total)

@@ -105,7 +105,11 @@ uses the room's link or the proxy for a song whose own link fails. Songs that ar
 `Range`) only about as fast as the song plays, so a player's buffer runs dry: short pauses
 (seen on 2026-10-15 with only 1–2 s buffered ahead). Both proxies (`OnDeviceAudioProxy`, the
 module's `/songs/{id}/audio`) and the app's own player (`ChunkedDataSource` for
-`*.googlevideo.com`) ask for 1 MB pieces with an explicit end, like yt-dlp does.
+`*.googlevideo.com`) ask for pieces with an explicit end: the first 1 MB (about a minute of
+music, there quickly), the rest 10 MB like yt-dlp. With 1 MB pieces all the way a song took
+10x the requests, each waiting for its first byte: a 4 MB song came in 1.4 s instead of 1.0 s
+and a 40 MB episode in 14.5 s instead of 9.1 s (measured against a local server with a 150 ms
+wait per request at 5 MB/s; 2.4x at 300 ms and 12 MB/s). The start of a song is the same.
 
 **When YouTube refuses a song** ✅: at times YouTube serves a link's first MB and then answers
 403, for every connection (the phone's own link and the server's alike), for minutes. The
