@@ -35,7 +35,7 @@ and you can check the songs it wasn't sure about.
 
 ## How it goes
 
-1. **Library → Import → From Spotify** (signed in to YouTube Music), and pick the zip (or
+1. **Library → Import playlists** (under your playlists) **→ From Spotify** (signed in to YouTube Music), and pick the zip (or
    `Playlist1.json` from it). A short how-to says how to get it from Spotify. The zip is
    better: only it has *Liked songs* and the podcasts (`YourLibrary.json`). A big file is sent
    in parts, so a server behind a reverse proxy takes it too.

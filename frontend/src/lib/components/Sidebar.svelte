@@ -10,7 +10,6 @@
 	import type { SearchItemPlaylist } from '../protocol.gen';
 	import { local } from '../local.svelte';
 	import { youtube } from '../youtube.svelte';
-	import { listening } from '../listening.svelte';
 	import Icon from './Icon.svelte';
 	import Picture from './Picture.svelte';
 
@@ -53,7 +52,7 @@
 
 	const sections = $derived(
 		(['home', 'library', 'local', 'room'] as const).filter((s) =>
-			s === 'home' ? true : s === 'room' ? party : s === 'library' ? youtube.available || listening.available : !!local.libraries?.length
+			s === 'home' ? true : s === 'room' ? party : s === 'library' ? youtube.available : !!local.libraries?.length
 		)
 	);
 	const labels = { home: 'Home', library: 'Library', local: 'Local', room: 'Room' };

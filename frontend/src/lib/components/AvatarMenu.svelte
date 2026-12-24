@@ -2,7 +2,8 @@
 	import { modal } from '../modal';
 	import { swipeDown } from '../swipeDown';
 	// The avatar (top right): who you are, what you do often in this room (share, play on,
-	// clone, its settings, leave), and Settings for the rest. Like YouTube Music's account menu.
+	// clone, its settings, leave), your history and Recap, and Settings for the rest. Like YouTube
+	// Music's account menu.
 	import { identity } from '../account';
 	import type { HostInfo } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
@@ -15,6 +16,8 @@
 		room = null,
 		onClose,
 		onSettings,
+		onHistory,
+		onRecap,
 		onShare,
 		onPlayOn,
 		onClone,
@@ -29,6 +32,9 @@
 		onClose: () => void;
 		/** Opens Settings (at the Account section when [account]). */
 		onSettings: (section?: 'account' | 'youtube') => void;
+		/** Your listening history and your Recap: with a YTMP account, in a room. */
+		onHistory?: () => void;
+		onRecap?: () => void;
 		onShare?: () => void;
 		onPlayOn?: () => void;
 		onClone?: () => void;
@@ -86,6 +92,12 @@
 				</span>
 			</span>
 		</button>
+
+		{#if onHistory || onRecap}
+			<div class="my-1 h-px bg-line"></div>
+			{@render item('history', 'History', onHistory)}
+			{@render item('recap', 'Your Recap', onRecap)}
+		{/if}
 
 		{#if room && info}
 			<div class="my-1 h-px bg-line"></div>

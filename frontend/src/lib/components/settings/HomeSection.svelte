@@ -81,7 +81,7 @@
 
 	<Choice
 		label="Your Recap"
-		hint="A card at the top of Home in December and January that opens your Recap of the year, when your history has enough for one. It's always in Library → Recap."
+		hint="A card at the top of Home in December and January that opens your Recap of the year, when your history has enough for one. It's always in the menu behind your picture."
 		options={[
 			['show', 'Show'],
 			['hide', 'Hide']

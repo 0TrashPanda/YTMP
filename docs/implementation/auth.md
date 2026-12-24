@@ -110,7 +110,7 @@ auth server can't be reached when a song ends (a phone without internet), that p
 
 ### Your history on other pages
 
-The room's *Library → History* reads the history from the account's auth server, with CORS
+The room's *History* reads the history from the account's auth server, with CORS
 (`GET /api/account/history`, `DELETE /api/account/history/{id}`; export and deleting days need
 a login there). A host token alone isn't enough: every host you join has one. What works
 (`historyAccount` in `AccountApi.kt`, `frontend/src/lib/listening.svelte.ts`):

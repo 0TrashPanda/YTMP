@@ -182,7 +182,7 @@
 	const HAD_LIBRARY = 'ytmp.hadLibrary';
 	let hadLibrary = $state(localStorage.getItem(HAD_LIBRARY) === '1');
 
-	// Home, Library (in the app with YouTube Music sign-in, or with your YTMP history) and Local
+	// Home, Library (where you can sign in to YouTube Music) and Local
 	// (when there's local music): the bottom bar, under the pages above.
 	/** A party room (not solo): the bottom bar's Room tab in place of Queue. */
 	const party = $derived(!!room?.state && room.state.room.visibility !== 'private');
@@ -195,7 +195,7 @@
 			['home', 'Home'],
 			['library', 'Library'],
 			['local', 'Local']
-		] as const).filter(([value]) => value === 'home' || (value === 'library' ? youtube.available || listening.available || hadLibrary : !!local.libraries?.length))
+		] as const).filter(([value]) => value === 'home' || (value === 'library' ? youtube.available || hadLibrary : !!local.libraries?.length))
 	);
 	$effect(() => {
 		void loadLocal();
@@ -308,7 +308,7 @@
 		room.connect();
 		void Promise.allSettled([youtube.load(), listening.load()]).then(() => {
 			hadLibrary = false;
-			if (youtube.available || listening.available) localStorage.setItem(HAD_LIBRARY, '1');
+			if (youtube.available) localStorage.setItem(HAD_LIBRARY, '1');
 			else localStorage.removeItem(HAD_LIBRARY);
 		});
 		void loadSettings();
@@ -1029,8 +1029,6 @@
 							{#key libraryVersion}
 							<LibraryView
 								onToast={toast}
-								onHistory={() => show({ kind: 'history' })}
-								onRecap={() => (sheet = { kind: 'recap' })}
 								onImport={() => show({ kind: 'import' })}
 								onSearch={searchFills(room) ? undefined : () => searchBox?.open()}
 								onArtist={openArtist}
@@ -1176,6 +1174,8 @@
 			{room}
 			onClose={() => close('avatar')}
 			onSettings={(section) => (sheet = { kind: 'settings', start: section ?? null })}
+			onHistory={listening.available ? () => top.kind !== 'history' && show({ kind: 'history' }) : undefined}
+			onRecap={listening.available ? () => (sheet = { kind: 'recap' }) : undefined}
 			onShare={() => (sheet = { kind: 'share' })}
 			onPlayOn={player ? () => (sheet = { kind: 'playOn' }) : undefined}
 			onClone={() => (sheet = { kind: 'clone' })}

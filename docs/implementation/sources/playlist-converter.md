@@ -181,7 +181,7 @@ someone else's import).
 ## Web app
 
 `ImportView.svelte`, a page of the room (`{ kind: 'import', jobId? }`), reached from
-*Library → Import* when signed in to YouTube Music: *Your imports*, a new import (the how-to,
+*Library → Import playlists* when signed in to YouTube Music: *Your imports*, a new import (the how-to,
 the file, *What to import* with a target per list, the settings) and an import's page (its
 lists with *Open*, *Pause / Go on / Cancel*, *Accept all*, and *Checking songs* by filter: the
 the song on Spotify, its match now, the candidates, a search of your own, *Leave it out*).

@@ -128,7 +128,8 @@ Like YTM:
   them; *Start the party* or *Start solo*, with a line on what each is), and one field to join
   with a code. Computers: the logo, Join and Start a room side by side, your rooms as covers.
 - The **avatar** (top right, in rooms and on the room list) opens a short menu, like YTM's:
-  who you are (your YTMP account and YouTube Music), then in a room its actions (**Share
+  who you are (your YTMP account and YouTube Music), then in a room **History** and **Your
+  Recap** (with a YTMP account) and its actions (**Share
   room**, **Play on…**, **Clone room**, **Room settings** (Settings at *This room*) for those who may change them,
   **Leave room**), and **Settings**. The people icon is hidden in solo rooms.
 - **Home and Library** show what they had right away (also after the app was closed) and only

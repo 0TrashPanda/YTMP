@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Your YTMP listening history in the room (Library → History), newest first and by day, like
+	// Your YTMP listening history in the room (the avatar's menu → History), newest first and by day, like
 	// YouTube Music's. Its songs work like any other list: tap, swipe, hold and the song menu,
 	// which can also remove a song from your history. Exporting it and deleting days of it is
 	// on your account page on your server.

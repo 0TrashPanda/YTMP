@@ -61,14 +61,13 @@ The user can:
 
 ### History in the room
 
-Like YouTube Music's, your history is in the **Library**: the *History* button at the top
-opens it, newest first and grouped by day (*Today*, *Yesterday*, then the date). Under each
+Like YouTube Music's, your history is in the **avatar's menu** (top right): *History* opens it, newest first and grouped by day (*Today*, *Yesterday*, then the date). Under each
 song: when, in which room, who you listened with, who added it and whether you skipped it.
 
 - It's there wherever you're logged in with your YTMP account: on your server's pages, in the
   app (also in rooms on the phone itself), and in rooms on other hosts when you let them use
-  your YouTube Music and history (the question when you log in there). The Library shows
-  then, also without a YouTube Music sign-in.
+  your YouTube Music and history (the question when you log in there), also without a
+  YouTube Music sign-in.
 - Its songs work like any other list: **tap, swipe and hold** do what *Settings → Taps and
   swipes* says (play next, add to queue, play now, start radio, the song menu), and the song
   menu has everything it has elsewhere, plus **Remove from your history**.
@@ -81,7 +80,7 @@ song: when, in which room, who you listened with, who added it and whether you s
 
 ## Recap
 
-> Built: your own recap as cards to swipe through, from *Library → Recap* and the card at the
+> Built: your own recap as cards to swipe through, from *Your Recap* in the avatar's menu and the card at the
 > top of History, with Custom (period, what counts, which cards, songs and artists left
 > out). Not yet: a recap of a party that every guest sees (rooms would have to keep every song
 > played), plays on the phone while your server can't be reached (they're lost now), a
@@ -92,7 +91,7 @@ history (so only with tracking on, or an import from Google Takeout), as full-sc
 Tap the right side or swipe left for the next card, the left side for the one before.
 
 - **The default recap** is this year (in January: last year), counting everything. It's in
-  *Library → Recap*, and as a card at the top of *History*. In December and January a card at
+  the avatar's menu (*Your Recap*), and as a card at the top of *History*. In December and January a card at
   the top of **Home** opens it too (with your minutes and top song), when the year has at least
   50 plays; *Settings → Home → Your Recap* hides it.
 - **Custom**: another year, a month or any dates; solo, parties or both; with or without plays

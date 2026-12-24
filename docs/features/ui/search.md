@@ -67,7 +67,7 @@ setting off the search bar works as on any other page, and the Library page has 
 
 - **Search history** ✅: recent searches are shown when you open the search bar, and can
   be removed one by one.
-- **Listening history** ✅: *Library → History* (with a YTMP account), see
+- **Listening history** ✅: *History* in the avatar's menu (with a YTMP account), see
   [history in the room](../music/history-and-recommendations.md#history-in-the-room).
 - **Recently played** (planned): a list of songs, albums, playlists and rooms you played
   recently.

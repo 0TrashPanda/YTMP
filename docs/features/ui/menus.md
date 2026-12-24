@@ -38,7 +38,7 @@ song's menu on an album's or artist's page has no *Go to* that same page.
 > the start), Start radio, Autoplay from here, Find similar, Go to artist / album / podcast
 > (their pages; a search when the source gives no ID), Like and Save to playlist (with a
 > linked YouTube Music account), Open in YouTube Music, and Remove (from the queue, the
-> history or the autoplay queue; in *Library → History*: from your listening history). Download ✅ (YouTube Music songs and episodes), Share ✅ ([sharing.md](../rooms/sharing.md), also with [friends and groups](../accounts/friends.md)). Planned: YTMP playlists. The
+> history or the autoplay queue; in *History*: from your listening history). Download ✅ (YouTube Music songs and episodes), Share ✅ ([sharing.md](../rooms/sharing.md), also with [friends and groups](../accounts/friends.md)). Planned: YTMP playlists. The
 > menu is customisable ✅ (below). The current song has the menu too: right-click
 > the album art in the full player or the player bar, or its ⋮.
 >
