@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { playingMark } from '../playingMark';
+	import { playingMark, queueMark } from '../playingMark';
 	// A list of songs (search, find similar, artist, album, playlist, history and Local pages). Tap,
 	// swipe right, swipe left and hold do what Settings → Taps and swipes says (play next, add
 	// to queue, play now, the song menu by default; in an empty room a tap on album and playlist
@@ -214,7 +214,7 @@
 			<div class="min-w-0 flex-1">
 				<div class="truncate font-medium">{song.title}</div>
 				<div class="truncate text-sm text-muted">
-					{artistNames(song)}{showAlbum && song.album ? ` • ${song.album.name}` : ''}
+					{#if queueMark(room, song.id)}<span class="font-medium text-white">{queueMark(room, song.id)}</span>{" • "}{/if}{artistNames(song)}{showAlbum && song.album ? ` • ${song.album.name}` : ''}
 				</div>
 				{#if details?.[i]}
 					<div class="truncate text-xs text-muted">{details[i]}</div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { playingMark } from '../playingMark';
+	import { playingMark, queueMark } from '../playingMark';
 	// Songs in a grid of (up to) four rows that scrolls sideways, like YTM's quick picks (Home): tap = what
 	// Tap does in song lists, ⋮ or right-click = song menu.
 	import { artistNames } from '../format';
@@ -61,7 +61,7 @@
 				<Art {song} size={96} class="h-12 w-12" playing={playingMark(room, song.id)} />
 				<div class="min-w-0 flex-1">
 					<div class="truncate font-medium">{song.title}</div>
-					<div class="truncate text-sm text-muted">{artistNames(song)}{song.album ? ` • ${song.album.name}` : ''}</div>
+					<div class="truncate text-sm text-muted">{#if queueMark(room, song.id)}<span class="font-medium text-white">{queueMark(room, song.id)}</span>{" • "}{/if}{artistNames(song)}{song.album ? ` • ${song.album.name}` : ''}</div>
 				</div>
 			</button>
 			<button class="tap shrink-0 rounded-full p-2 text-muted hover:bg-line hover:text-white {moreButtonClass(true)}" aria-label="More for {song.title}" onclick={(e) => menu(e, song, false)}>

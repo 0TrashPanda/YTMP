@@ -286,6 +286,10 @@ player goes **back 10 seconds**, the **right half ahead 10 seconds**, like YouTu
 right after adds another 10 seconds; the tapped side shows how far for a moment. Needs the
 *Seek* permission. Swipes on the art work as before.
 
+✅ **Already queued**: songs in lists (Home's quick picks, search, albums, playlists, artists)
+that are in the queue say so under their title: **Next** for the first one, **In queue** for
+the others, so a tap that adds it again isn't a surprise.
+
 ✅ **Play from here**: in an empty room (no song on, playing or paused, and nothing queued),
 **tapping a song on an album or playlist page plays it from that song**, like YouTube Music:
 that song plays now and the ones after it go into **autoplay** (Up next's *Autoplay* part), so
