@@ -152,13 +152,32 @@ class TrustedAuthServers(
         Unit
     }
 
+    /** Each account's role template as last fetched: used while its server can't be reached. */
+    private val lastTemplates = ConcurrentHashMap<String, RoleTemplate>()
+
+    /**
+     * A new room waits for this. A server that can't be reached (no internet, down) isn't asked
+     * again for a while ([unreachable]): the room starts at once, with the template from before,
+     * instead of after up to 10 s of timeouts each time.
+     */
     override suspend fun roleTemplate(token: String): RoleTemplate? = withContext(Dispatchers.IO) {
         val claims = AccountTokens.verify(token, { trusted[it]?.key }, clock() / 1000) ?: return@withContext null
         val server = trusted[claims.iss]?.ref ?: return@withContext null
-        runCatching {
-            val url = server.url
-            if (url == null) ownTemplates?.invoke(claims.sub) else fetchRoleTemplate(url, token)
-        }.onFailure { log.warn("Couldn't get the role template of {}: {}", claims.accountId, it.message) }.getOrNull()
+        val url = server.url ?: return@withContext runCatching { ownTemplates?.invoke(claims.sub) }
+            .onFailure { log.warn("Couldn't get the role template of {}: {}", claims.accountId, it.message) }.getOrNull()
+        val key = "${claims.iss}\n${claims.sub}"
+        if ((unreachable[claims.iss] ?: 0) > clock()) return@withContext lastTemplates[key]
+        runCatching { fetchRoleTemplate(url, token) }
+            .onSuccess {
+                unreachable.remove(claims.iss)
+                lastTemplates[key] = it
+            }
+            .onFailure { e ->
+                if (e is IOException) unreachable[claims.iss] = clock() + UNREACHABLE_MS
+                log.warn("Couldn't get the role template of {}: {}", claims.accountId, e.message)
+            }
+            // Not reached: the one from before. An answer (none saved, say) is the answer.
+            .getOrElse { e -> if (e is IOException) lastTemplates[key] else null }
     }
 
     override suspend fun similar(token: String, seedSongId: String): List<Song> = withContext(Dispatchers.IO) {
