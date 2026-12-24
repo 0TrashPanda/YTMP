@@ -650,15 +650,15 @@
 					<p class="flex items-center gap-1 text-xs text-muted">
 						<Icon name={hero.visibility === 'private' ? 'headphones' : 'people'} size={14} />{hero.visibility === 'private' ? 'Solo' : `Party · code ${hero.code}`}
 					</p>
-					<p class="truncate text-xl font-bold">{title}</p>
+					<p class="line-clamp-2 text-xl leading-tight font-bold">{title}</p>
 					{#if line}<p class="truncate text-sm text-muted">{line}</p>{/if}
 				</div>
 				<button class="tap flex shrink-0 self-start rounded-full p-1.5 text-muted hover:bg-line hover:text-white" aria-label="Close {hero.name}" title="Close room" onclick={() => startClose(hero)}>
 					<Icon name="close" size={18} />
 				</button>
 			</div>
-			<a href="/room/{hero.code}" class="flex items-center justify-center gap-2 rounded-full bg-white py-3 font-medium text-black">
-				<Icon name="play" size={22} /><span class="truncate">Open {title}</span>
+			<a href="/room/{hero.code}" aria-label="Open {title}" class="flex items-center justify-center gap-2 rounded-full bg-white py-3 font-medium text-black">
+				<Icon name="play" size={22} />Open
 			</a>
 		</section>
 	{/if}
@@ -829,9 +829,7 @@
 								spellcheck="false"
 							/>
 						</label>
-						<button class="grid h-11 w-11 shrink-0 place-items-center rounded-full {code.trim() ? 'bg-white text-black' : 'bg-raised'} disabled:opacity-40" aria-label="Join" disabled={busy}>
-							<Icon name="chevron" size={24} />
-						</button>
+						<button class="h-11 shrink-0 rounded-full px-5 font-medium {code.trim() ? 'bg-white text-black' : 'bg-raised'} disabled:opacity-40" disabled={busy}>Join</button>
 					</div>
 					{#if missing?.field === 'joinCode'}
 						<span class="px-4 text-sm text-accent" role="alert">{missing.text}</span>
