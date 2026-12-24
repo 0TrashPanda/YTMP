@@ -2195,9 +2195,11 @@ class Room(
         if (removed.songs.isEmpty()) return notFound()
         removed.songs.firstNotNullOfOrNull { need(member, if (it.addedBy == member.id) Permission.REMOVE_OWN else Permission.REMOVE_OTHERS) }?.let { return it }
         removedItems = removed
-        for (list in lists.keys) {
+        for ((list, taken) in lists) {
             listOf(list).removeAll { it.itemId in ids }
-            emitList(list)
+            // A few songs out of the queue: just those, not the whole queue again to everyone.
+            if (list == ItemList.QUEUE && taken.size <= FEW_REMOVED) taken.forEach { emit(Event.QueueItemRemoved(it.value.itemId)) }
+            else emitList(list)
         }
         refillAutoplay()
         return null
@@ -2601,6 +2603,8 @@ class Room(
         const val GONE_PAUSE_MS = 60_000L
         const val PREVIOUS_RESTART_MS = 3_000L
         const val SNAPSHOT_HISTORY = 200
+        /** Up to this many songs taken out of the queue at once are sent one by one; more: the whole queue. */
+        private const val FEW_REMOVED = 20
         const val SAVED_HISTORY = 500
         /** A speaker moving to the next song this close to the end means the song finished. */
         const val END_GRACE_MS = 5_000L
