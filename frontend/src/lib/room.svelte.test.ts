@@ -68,6 +68,17 @@ function connected(party = false, history: QueueItem[] = []) {
 }
 
 describe('RoomConnection', () => {
+	it('sends songs that come from a page (reactive state), and shows them right away', () => {
+		const { room, lastCommand } = connected();
+		// These tests run without Svelte's reactive objects: a proxy, as they are in the app (structuredClone refuses those).
+		const page = { songs: new Proxy([item('a'), item('b')].map((i) => new Proxy(i.song, {})), {}) };
+		void room.run({ kind: 'AddSongs', songs: page.songs, position: 'end' });
+		expect(lastCommand().command).toMatchObject({ kind: 'AddSongs', songs: [{ id: 'a' }, { id: 'b' }] });
+		expect(room.state!.queue.map((i) => i.song.id)).toEqual(['q1', 'q2', 'a', 'b']);
+		void room.run({ kind: 'PlayNow', song: page.songs[0] });
+		expect(lastCommand().command).toMatchObject({ kind: 'PlayNow', song: { id: 'a' } });
+	});
+
 	it('asks before pausing for the others in a party room', async () => {
 		const { room, socket } = connected(true);
 		const commands = () => socket.sent.filter((m) => m.type === 'command').length;

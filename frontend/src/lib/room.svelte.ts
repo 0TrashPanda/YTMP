@@ -367,6 +367,8 @@ export class RoomConnection {
 	 * waiting for the host. When the host says no, that's undone and a notice says why.
 	 */
 	send(command: Command): { shown: boolean; done: Promise<ErrorInfo | null> } {
+		// Songs from a page are its reactive state, which structuredClone (in show) refuses: a plain copy.
+		command = $state.snapshot(command) as Command;
 		const undo = this.undoFor(command);
 		const id = `c${this.nextCommandId++}`;
 		if (this.socket?.readyState !== WebSocket.OPEN) {

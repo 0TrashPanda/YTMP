@@ -139,6 +139,13 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A tap that showed, but was never sent** (Dec 2026, never released). Playing or adding a song
+  from a page or search showed at once, but the room never got it. A speed-up had made the room
+  keep a plain copy with `structuredClone`, which refuses Svelte's reactive objects, and the
+  songs of a page are those. It threw after the change was shown and before it was sent. The
+  tests passed because they used plain songs. Now a command is copied with `$state.snapshot`
+  first. Lesson: test what a page really hands over (`$state`), and check what was *sent*, not
+  only what shows: showing it early hides that nothing left.
 - **A cache that two callers key differently** (Dec 2026). Song lookups on the phone went from
   ~3.5 s to ~8.5 s (picking a song waited that long). The log showed BotGuard running twice
   in every lookup although it said "for 714 min": once the TV player stood in for the usual
