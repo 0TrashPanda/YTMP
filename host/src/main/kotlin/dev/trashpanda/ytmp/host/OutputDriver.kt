@@ -7,6 +7,9 @@ import dev.trashpanda.ytmp.core.RoomView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -207,6 +210,7 @@ abstract class DeviceDriver(scope: CoroutineScope, private val kind: String) : R
                 }
                 // Switched off here: turning it on again takes it, also from another app.
                 playedOn.retainAll(view.activeOutputs.keys)
+                val toSync = ArrayList<Triple<String, Double?, DeviceSession>>()
                 for ((id, volume) in view.activeOutputs) {
                     if (!has(id)) continue
                     val session = sessions.getOrPut(id) { session(id, resuming = id in playedOn) }
@@ -220,8 +224,29 @@ abstract class DeviceDriver(scope: CoroutineScope, private val kind: String) : R
                         continue
                     }
                     sittingOut -= id
+                    toSync += Triple(id, volume, session)
+                }
+                // All devices at once: one after another, the last of three speakers started
+                // seconds late, and one that didn't answer held the others up (LOAD_TIMEOUT_MS).
+                // What each sync led to is handled below, in order, as before.
+                val outcomes = coroutineScope {
+                    toSync.map { (id, volume, session) ->
+                        async {
+                            try {
+                                session.sync(view, volume, room, id)
+                                null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                e
+                            }
+                        }
+                    }.awaitAll()
+                }
+                for ((i, synced) in toSync.withIndex()) {
+                    val (id, _, session) = synced
                     try {
-                        session.sync(view, volume, room, id)
+                        outcomes[i]?.let { throw it }
                         if (session.loadedSomething) playedOn += id
                         if (reachedHere.add(id)) reaches(id, true)
                     } catch (e: CancellationException) {
