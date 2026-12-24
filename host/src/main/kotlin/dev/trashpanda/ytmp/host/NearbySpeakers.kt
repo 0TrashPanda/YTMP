@@ -102,6 +102,9 @@ class NearbySpeakers(
         private var readyItem: String? = null
         private val readySpeakers = HashSet<String>()
 
+        /** [Participant.speakersVolumeChanges] as last seen: null until the first state after (re)connecting. */
+        private var seenVolumeChanges: Int? = null
+
         /** The room's last known state (kept while the connection is briefly down), with host clock minus ours. */
         @Volatile
         private var last: Pair<RoomState, Double>? = null
@@ -109,7 +112,8 @@ class NearbySpeakers(
         init {
             jobs += scope.launch {
                 source.room.collect { followed ->
-                    if (followed != null) last = followed
+                    if (followed != null) last = followed else seenVolumeChanges = null
+                    followed?.let { followRoomVolume(it.first) }
                     changed()
                 }
             }
@@ -117,6 +121,11 @@ class NearbySpeakers(
             jobs += scope.launch {
                 combine(source.room.map { it != null }.distinctUntilChanged(), speakers.map { all -> all.values.map { it.first } }.distinctUntilChanged()) { connected, names -> connected to names }
                     .collect { (connected, names) -> if (connected) source.command(Command.SetSpeakers(names, startsTogether = true)) }
+            }
+            // And how loud they play (the loudest), so the room volume reaches them too.
+            jobs += scope.launch {
+                combine(source.room.map { it != null }.distinctUntilChanged(), speakers.map { loudest(it) }.distinctUntilChanged()) { connected, volume -> connected to volume }
+                    .collect { (connected, volume) -> if (connected && volume != null) source.command(Command.SetSpeakersVolume(volume)) }
             }
             for (driver in drivers) jobs += driver.play(this)
         }
@@ -142,6 +151,27 @@ class NearbySpeakers(
         }
 
         fun speakerIds() = speakers.value.keys
+
+        private fun loudest(all: Map<String, Pair<String, Double?>>): Double? = all.values.mapNotNull { it.second }.maxOrNull()
+
+        /**
+         * Someone in the room set these speakers' volume (the room volume, docs/features/playback-and-outputs.md):
+         * each speaker moves by the same factor, so the loudest ends up there and they stay as
+         * loud next to each other as before.
+         */
+        private fun followRoomVolume(state: RoomState) {
+            val me = state.participants.firstOrNull { it.id == source.participantId() } ?: return
+            val seen = seenVolumeChanges
+            seenVolumeChanges = me.speakersVolumeChanges
+            if (seen == null || me.speakersVolumeChanges == seen) return
+            val target = me.speakersVolume ?: return
+            val all = speakers.value
+            val top = loudest(all) ?: 0.0
+            for ((id, speaker) in all) {
+                val volume = if (top > 0.0) (speaker.second ?: top) * target / top else target
+                setVolume(id, volume.coerceIn(0.0, 1.0))
+            }
+        }
 
         fun setVolume(deviceId: String, volume: Double) {
             speakers.update { all -> all[deviceId]?.let { all + (deviceId to (it.first to volume)) } ?: all }
@@ -232,6 +262,9 @@ interface RoomSource {
 
     /** Sends a command; false when not connected. */
     fun command(command: Command): Boolean
+
+    /** Who this connection is in the room (null while not connected, or not known). */
+    fun participantId(): String? = null
 
     fun close()
 }

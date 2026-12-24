@@ -332,6 +332,12 @@ export interface CommandSetSpeakers {
   startsTogether: boolean;
 }
 
+export interface CommandSetSpeakersVolume {
+  kind: "SetSpeakersVolume";
+  volume: number;
+  participantId: string | null;
+}
+
 export interface CommandSetSpeed {
   kind: "SetSpeed";
   speed: number;
@@ -465,6 +471,7 @@ export type Command =
   | CommandSetRepeat
   | CommandSetRoomCode
   | CommandSetSpeakers
+  | CommandSetSpeakersVolume
   | CommandSetSpeed
   | CommandSetVisibility
   | CommandShuffleAutoplay
@@ -617,6 +624,8 @@ export interface Participant {
   tag: string;
   screen: boolean;
   speakers: string[];
+  speakersVolume: number | null;
+  speakersVolumeChanges: number;
   device: string;
   volume: number | null;
   volumeChanges: number;

@@ -26,6 +26,9 @@ internal class Member(
     /** Speakers near their phone that they play the room on (Command.SetSpeakers). */
     var speakers: List<String> = emptyList(),
     var speakersStartTogether: Boolean = false,
+    /** How loud those speakers play, and how often someone else set it (Participant.speakersVolume, speakersVolumeChanges). */
+    var speakersVolume: Double? = null,
+    var speakersVolumeChanges: Int = 0,
     var offlineSince: Long? = null,
     /**
      * Their connection dropped while they played (listening or speakers): that's kept until
@@ -90,6 +93,7 @@ internal class Member(
     fun toParticipant() = Participant(
         id, name, isOwner, online = online, listening = listening, accountId = accountId,
         roleId = roleId, allow = allow.sorted(), deny = deny.sorted(), tag = tag, screen = screen, speakers = speakers,
+        speakersVolume = speakersVolume, speakersVolumeChanges = speakersVolumeChanges,
         device = device, volume = volume, volumeChanges = volumeChanges,
         remotePlay = remotePlay, canStartSound = canStartSound, listenRequest = listenRequest, listenRequests = listenRequests,
     )

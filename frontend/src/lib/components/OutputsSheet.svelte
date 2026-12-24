@@ -5,7 +5,7 @@
 	// "Play on": this device (with its sync adjustment and volume) and the speakers and TVs the host found.
 	import { MediaQuery } from 'svelte/reactivity';
 	import { rememberOutput } from '../playOn';
-	import { playingOutputs, roomVolumeOf, setRoomVolume } from '../roomVolume';
+	import { mayMoveAll, roomLevels, roomVolumeOf, setRoomVolume } from '../roomVolume';
 	import { castScreen, unlinkScreen } from '../api';
 	import { nativeBridge, type CastScreenState, type NearbyState } from '../native';
 	import {
@@ -43,7 +43,8 @@
 
 
 	// Room volume (2 or more speakers playing): one slider over each speaker's own (roomVolume.ts).
-	const playing = $derived(playingOutputs(outputs));
+	const playing = $derived(roomLevels(room));
+	const mayChange = $derived(mayMoveAll(room, playing));
 	const roomVolume = $derived(playing.length > 1 ? roomVolumeOf(playing) : null);
 
 	function setVolume(outputId: string, volume: number) {
@@ -379,12 +380,12 @@
 					max="1"
 					step="0.02"
 					value={roomVolume}
-					disabled={!room.can('output_volume')}
+					disabled={!mayChange}
 					aria-label="Room volume: {playing.map((o) => o.name).join(', ')}"
 					use:wheelAdjust
-					onchange={(e) => setRoomVolume(room, playing, Number(e.currentTarget.value))}
+					onchange={(e) => setRoomVolume(playing, Number(e.currentTarget.value))}
 				/>
-				<p class="text-xs text-muted">{room.can('output_volume') ? `${playing.map((o) => o.name).join(', ')} together, as loud next to each other as now.` : 'Only people who may change the volume can.'}</p>
+				<p class="text-xs text-muted">{mayChange ? `${playing.map((o) => o.name).join(', ')} together, as loud next to each other as now.` : 'Only people who may change the volume can.'}</p>
 			</div>
 		{/if}
 		{#each outputs as output (output.id)}

@@ -324,6 +324,16 @@ sealed interface Command {
     data class SetSpeakers(val names: List<String>, val startsTogether: Boolean = false) : Command
 
     /**
+     * How loud the speakers near a phone play ([Participant.speakersVolume], 0–1): [participantId]
+     * null is the phone saying it, whenever it changes; with a [participantId] it sets them
+     * (the room volume; someone else's needs [Permission.OUTPUT_VOLUME], like the room's own
+     * speakers), and that phone turns its speakers to it ([Participant.speakersVolumeChanges]).
+     */
+    @Serializable
+    @SerialName("SetSpeakersVolume")
+    data class SetSpeakersVolume(val volume: Double, val participantId: String? = null) : Command
+
+    /**
      * This participant's player ([speakers]: its speakers, all of them) has loaded the song
      * [itemId] and can start it, or ([failed]) can't play it at all. Only sent while the song is
      * [PlaybackStatus.starting]. When every player failed, the room skips the song.

@@ -75,8 +75,10 @@ permissions say otherwise (permission: *Play audio locally*).
   moving it changes each by the same share, so their balance stays. Each speaker's own slider
   stays under it; with one speaker there's only that one. It needs the *Speaker Volume*
   permission (Admin and DJ by default); without it the slider shows but can't be moved.
-  Speakers a phone plays on itself keep their volume on that phone (sharing those with the room
-  would need a protocol change, not built).
+  Speakers someone's phone plays on itself (a room on a server) count too: the phone tells the
+  room how loud they play, and the room volume turns them up or down on that phone, keeping
+  their balance. That needs the app version that has it on that phone; an older app keeps its
+  speakers' volume to itself. The party **Room** tab shows the same room volume.
 - **Pause only stops it here** ✅ (*Settings → Playback*, on by default): in a party room
   while others listen along, YTMP's own Pause button stops the music on your device and it
   goes on for everyone else. When it isn't playing on your device, Pause pauses the room

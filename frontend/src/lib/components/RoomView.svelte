@@ -5,7 +5,7 @@
 	import type { HostInfo, Participant } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
 	import { DEFAULT_ROLE_COLOR } from '../permissions';
-	import { playingOutputs, roomVolumeOf, setRoomVolume } from '../roomVolume';
+	import { mayMoveAll, roomLevels, roomVolumeOf, setRoomVolume } from '../roomVolume';
 	import { wheelAdjust } from '../wheel';
 	import Icon from './Icon.svelte';
 
@@ -45,9 +45,9 @@
 
 	const outputs = $derived(room.state?.outputs ?? []);
 	const active = $derived(outputs.filter((o) => o.active));
-	const playing = $derived(playingOutputs(outputs));
+	const playing = $derived(roomLevels(room));
+	const mayChange = $derived(mayMoveAll(room, playing));
 	const volume = $derived(roomVolumeOf(playing));
-	const mayChange = $derived(room.can('output_volume'));
 	let showSpeakers = $state(false);
 
 	async function copy() {
@@ -135,7 +135,7 @@
 				disabled={!mayChange}
 				aria-label="Room volume: {playing.map((o) => o.name).join(', ')}"
 				use:wheelAdjust
-				onchange={(e) => setRoomVolume(room, playing, Number(e.currentTarget.value))}
+				onchange={(e) => setRoomVolume(playing, Number(e.currentTarget.value))}
 			/>
 			{#if !mayChange}<p class="text-xs text-muted">Only people who may change the volume can.</p>{/if}
 		{/if}

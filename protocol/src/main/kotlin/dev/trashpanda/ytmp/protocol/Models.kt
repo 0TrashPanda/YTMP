@@ -113,6 +113,16 @@ data class Participant(
     val screen: Boolean = false,
     /** Speakers near their phone that they play the room on ([Command.SetSpeakers]). */
     val speakers: List<String> = emptyList(),
+    /**
+     * How loud [speakers] play (0–1, the loudest of them), as the phone last said
+     * ([Command.SetSpeakersVolume]); null: none, or it didn't say (an older app).
+     */
+    val speakersVolume: Double? = null,
+    /**
+     * Counts the times someone else here set [speakersVolume] (the room volume): the phone turns
+     * its speakers to it when this goes up, keeping how loud they are next to each other.
+     */
+    val speakersVolumeChanges: Int = 0,
     /** Which device this is, e.g. "Pixel 8" or "Firefox on Windows" ([ClientMessage.Hello.device]); empty: it didn't say. */
     val device: String = "",
     /** This device's own volume (0–1), as it last said ([Command.SetDeviceVolume]); null: it didn't say. */

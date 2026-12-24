@@ -1087,6 +1087,7 @@ class Room(
                 member.heldUntil = null
                 if (names == member.speakers) return null
                 member.speakers = names
+                if (names.isEmpty()) member.speakersVolume = null
                 emit(Event.ParticipantUpdated(member.toParticipant()))
                 if (names.isNotEmpty()) emptyJob?.cancel() else pauseWhenNobodyHears(0)
             }
@@ -1115,6 +1116,22 @@ class Room(
                 if (command.outputId !in outputs.active) return ErrorInfo(ErrorCode.NOT_FOUND, "Not playing on that speaker")
                 outputs.active[command.outputId] = command.volume.coerceIn(0.0, 1.0)
                 emit(Event.OutputsChanged(outputs.infos()))
+            }
+            is Command.SetSpeakersVolume -> {
+                if (!command.volume.isFinite()) return invalid("Not a volume")
+                val volume = command.volume.coerceIn(0.0, 1.0)
+                val asked = command.participantId?.let { members[it] ?: return notFoundPerson() }
+                if (asked != null) {
+                    // Set (the room volume; your own too, from another screen): the phone follows the count.
+                    if (asked !== member) need(member, Permission.OUTPUT_VOLUME)?.let { return it }
+                    if (asked.speakers.isEmpty() || !asked.online) return ErrorInfo(ErrorCode.NOT_FOUND, "Not playing on those speakers")
+                    asked.speakersVolumeChanges++
+                } else if (member.speakersVolume == volume) {
+                    return null
+                }
+                val target = asked ?: member
+                target.speakersVolume = volume
+                emit(Event.ParticipantUpdated(target.toParticipant()))
             }
             is Command.SetDeviceVolume -> {
                 if (!command.volume.isFinite()) return invalid("Not a volume")

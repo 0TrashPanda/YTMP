@@ -149,7 +149,7 @@ const ROLES = [
 	{ id: 'listener', name: 'Listener', color: '#3ea6ff', permissions: ['listen_locally'] }
 ];
 
-const person = (id, name, extra = {}) => ({ id, name, isOwner: false, online: true, listening: false, accountId: null, roleId: 'listener', allow: [], deny: [], tag: '', screen: false, speakers: [], device: 'Phone', volume: null, volumeChanges: 0, remotePlay: false, canStartSound: false, listenRequest: false, listenRequests: 0, ...extra });
+const person = (id, name, extra = {}) => ({ id, name, isOwner: false, online: true, listening: false, accountId: null, roleId: 'listener', allow: [], deny: [], tag: '', screen: false, speakers: [], speakersVolume: null, speakersVolumeChanges: 0, device: 'Phone', volume: null, volumeChanges: 0, remotePlay: false, canStartSound: false, listenRequest: false, listenRequests: 0, ...extra });
 
 const item = (s, i, by, origin = 'manual') => ({ itemId: `item${i}`, song: s, addedBy: by.id, addedByName: by.name, addedAt: NOW - 600_000 + i * 1000, result: null, origin });
 

@@ -119,8 +119,12 @@ interface `Room` implements for its host's drivers.
 - On every (re)connection and change the app sends `SetSpeakers { names }`: the room counts
   that participant as playing (it doesn't pause because nobody hears) and shows the names.
   A participant going offline loses them.
-- Volume and *another app took it* stay on the phone (`NearbySpeakers.playing`, notices to
-  the page); the device's own skip buttons send `Skip` / `Previous`.
+- Volume: the phone sends `SetSpeakersVolume { volume }` (the loudest of its speakers) on every
+  (re)connection and change; the room shows it as `Participant.speakersVolume`. The room volume
+  sends `SetSpeakersVolume { volume, participantId }` (someone else's needs `output_volume`),
+  which bumps `speakersVolumeChanges`; the phone then scales each of its speakers by the same
+  factor (`NearbySpeakers.followRoomVolume`). *Another app took it* stays on the phone (notices
+  to the page); the device's own skip buttons send `Skip` / `Previous`.
 - Bridge v8: `nearby()` / `onNearby` (devices with their kind, party screens, what plays),
   `playNearby(deviceId, { hostUrl, code, guestToken })` (only the page's own site),
   `stopNearby`, `setNearbyVolume`, `onNearbyNotice`. While speakers play, the app keeps its

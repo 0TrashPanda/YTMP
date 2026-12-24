@@ -284,6 +284,8 @@ class FollowerSource(link: RoomLink) : RoomSource {
 
     override fun command(command: Command): Boolean = follower.command(ProtocolJson.encodeToString(Command.serializer(), command))
 
+    override fun participantId(): String? = follower.room.value?.participantId
+
     override fun close() {
         follower.close()
         scope.cancel()
