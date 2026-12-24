@@ -370,9 +370,19 @@ class LocalMusic {
             Album(id, first.album, artist, artistId(lib, artist), year, sorted.map { songOf.getValue(it) }, AlbumSummary(id, first.album, "Album", year, art(library, first.key)))
         }
         val names = (ordered.map { it.albumArtist } + ordered.map { it.artist }).filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        // Albums and songs by artist name, worked out once: looking them up per artist was
+        // artists × songs (10,000 songs: 0.4 s on a PC, seconds on a phone). The same
+        // comparison as equals(ignoreCase = true), in the same order.
+        val albumsOf = java.util.TreeMap<String, MutableList<Album>>(String.CASE_INSENSITIVE_ORDER)
+        for (a in albums) albumsOf.getOrPut(a.artist) { ArrayList() }.add(a)
+        val songsOf = java.util.TreeMap<String, MutableList<Song>>(String.CASE_INSENSITIVE_ORDER)
+        for (t in ordered) {
+            songsOf.getOrPut(t.artist) { ArrayList() }.add(songOf.getValue(t))
+            if (!t.albumArtist.equals(t.artist, ignoreCase = true)) songsOf.getOrPut(t.albumArtist) { ArrayList() }.add(songOf.getValue(t))
+        }
         val artists = names.sortedBy { it.lowercase() }.map { name ->
-            val own = albums.filter { it.artist.equals(name, ignoreCase = true) }
-            val songs = ordered.filter { it.artist.equals(name, ignoreCase = true) || it.albumArtist.equals(name, ignoreCase = true) }.map { songOf.getValue(it) }
+            val own: List<Album> = albumsOf[name].orEmpty()
+            val songs: List<Song> = songsOf[name].orEmpty()
             Artist(artistId(lib, name), name, own.firstOrNull()?.summary?.thumbnails ?: songs.firstOrNull()?.thumbnails.orEmpty(), own, songs)
         }.filter { it.songs.isNotEmpty() }
         val b = Built(ordered.map { songOf.getValue(it) }, trackOf, albums, albums.associateBy { it.id }, artists, artists.associateBy { it.id })

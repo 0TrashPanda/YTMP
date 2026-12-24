@@ -85,8 +85,8 @@ class OnDeviceYtm(context: Context, language: String = "en", location: String = 
     private val json: PyObject
 
     /**
-     * yt-dlp's JavaScript engine, set up on the first stream lookup: starting it waits for the
-     * main thread, so not in here (see [JsEngine]).
+     * yt-dlp's JavaScript engine, set up by [warmUp] (or the first stream lookup): starting it
+     * waits for the main thread, so not in here (see [JsEngine]).
      */
     private val jsEngine by lazy {
         JsEngine.create(context)?.also { python.getModule("ytmp_ytm.jsc").callAttr("use_engine", it) }
@@ -124,6 +124,10 @@ class OnDeviceYtm(context: Context, language: String = "en", location: String = 
      */
     suspend fun warmUp() {
         python { core }
+        // Then the JavaScript engine and BotGuard, which the first song's lookup started
+        // otherwise (~1.3 s and ~1 s more for the first song after the app starts). A song
+        // tapped meanwhile still goes first (playbackFirst).
+        python { botGuard }
     }
 
     override suspend fun search(query: String, type: SearchType): SearchPage = python {

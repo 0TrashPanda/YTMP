@@ -119,6 +119,31 @@ internal fun Route.roomRoutes(host: HostContext) = with(host) {
     }
 }
 
+/**
+ * A room hands the same message to every connection: its JSON is worked out once, not once per
+ * connection (a whole queue replaced, in a room of ten: ten times the work on the phone that
+ * hosts). The last few, by identity: comparing messages by value would read them all again.
+ */
+internal object EncodedMessages {
+    private const val KEEP = 8
+    private val messages = arrayOfNulls<ServerMessage>(KEEP)
+    private val texts = arrayOfNulls<String>(KEEP)
+    private var next = 0
+
+    fun json(message: ServerMessage): String {
+        synchronized(this) {
+            for (i in 0 until KEEP) if (messages[i] === message) return texts[i]!!
+        }
+        val text = ProtocolJson.encodeToString(ServerMessage.serializer(), message)
+        synchronized(this) {
+            messages[next] = message
+            texts[next] = text
+            next = (next + 1) % KEEP
+        }
+        return text
+    }
+}
+
 /** `/ws`: a connection to a room (docs/implementation/protocol/protocol.md). */
 internal fun Route.roomSocket(host: HostContext) = with(host) {
     webSocket("/ws") {
@@ -126,7 +151,7 @@ internal fun Route.roomSocket(host: HostContext) = with(host) {
         val outbox = Outbox { message -> if (outgoing.trySend(message).isFailure) outgoing.close() }
         val sender = launch {
             for (message in outgoing) {
-                send(Frame.Text(ProtocolJson.encodeToString(ServerMessage.serializer(), message)))
+                send(Frame.Text(EncodedMessages.json(message)))
                 if (message is ServerMessage.Rejected) break
             }
             close(CloseReason(CloseReason.Codes.NORMAL, "bye"))
