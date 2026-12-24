@@ -25,6 +25,7 @@
 	import { artistNames } from '../format';
 	import { smallUrl, thumbUrl } from '../images.svelte';
 	import Icon from './Icon.svelte';
+	import { gestures } from '../gestures.svelte';
 	import PinContents from './PinContents.svelte';
 	import SongCarousel from './SongCarousel.svelte';
 	import SongList from './SongList.svelte';
@@ -201,6 +202,16 @@
 			onToast(`“${block.title}” won't show on Home. Settings → Home brings it back.`);
 		}
 	}
+
+	// The first time: one line on what tapping a song does (it's a setting), until Got it. Per device.
+	const TAP_TIP = 'ytmp.tapTipSeen';
+	let tapTipSeen = $state(localStorage.getItem(TAP_TIP) === '1');
+	const TAP_TIPS: Partial<Record<string, string>> = { addToQueue: 'Tap a song to add it to the queue', playNext: 'Tap a song to play it next', playNow: 'Tap a song to play it now' };
+	const tapTip = $derived(tapTipSeen ? undefined : TAP_TIPS[gestures.list.tap]);
+	function seenTapTip() {
+		tapTipSeen = true;
+		localStorage.setItem(TAP_TIP, '1');
+	}
 </script>
 
 {#snippet header(block: Block, i: number)}
@@ -274,6 +285,16 @@
 	</div>
 {/if}
 <div class="flex flex-col gap-8 pb-4">
+	{#if tapTip && sections.length}
+		<div class="-mb-4 flex items-center gap-3 rounded-xl bg-raised py-2 pr-2 pl-4" role="note">
+			<Icon name="playlistAdd" size={24} class="shrink-0" />
+			<div class="min-w-0 flex-1">
+				<p class="text-sm font-medium">{tapTip}</p>
+				<p class="text-xs text-muted">Hold it (or right-click) for more. Change what a tap does in Settings.</p>
+			</div>
+			<button class="shrink-0 rounded-full px-3 py-2 text-sm font-medium hover:bg-line" onclick={seenTapTip}>Got it</button>
+		</div>
+	{/if}
 	{#each sections as block, i (block.key)}
 		<section class="flex flex-col gap-3">
 			{@render header(block, i)}

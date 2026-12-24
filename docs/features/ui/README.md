@@ -286,6 +286,11 @@ player goes **back 10 seconds**, the **right half ahead 10 seconds**, like YouTu
 right after adds another 10 seconds; the tapped side shows how far for a moment. Needs the
 *Seek* permission. Swipes on the art work as before.
 
+✅ **First-time tip** (Home): the first time, one line at the top of Home says what tapping a
+song does (*Tap a song to add it to the queue*, or play it next / now, as *Taps and swipes*
+says), that holding it gives more, and that a tap can be changed in Settings. *Got it* hides
+it for good on that device.
+
 ✅ **Already queued**: songs in lists (Home's quick picks, search, albums, playlists, artists)
 that are in the queue say so under their title: **Next** for the first one, **In queue** for
 the others, so a tap that adds it again isn't a surprise.
