@@ -152,18 +152,19 @@ Like YTM:
 - **Settings** ✅ is one full screen, the same in rooms, on the room list and at your server's
   `/account`, in YouTube Music's style: a short list of pages (desktop: the list on the left;
   phones: the list, then a page). Minimal, but nothing is trimmed: the pages people open most
-  are in the list, the rest is one tap further under **More**.
+  are in the list, the rest is one tap further under **More**. A search bar sits at the top
+  (it searches every page).
   - **For everyone in** *the room* (in a party room): **Overview** (name, code, roles when joining, autoplay,
     karaoke, starting a song, password, always on, opening it on your other device),
     **Queue** (fair order, vote to skip, limits) and **People** (members, roles and bans),
-    then *Clone room* and *Leave room*. A room's changes wait for **Save**. In a solo room the
-    same rows come first without a heading, and People is under More.
-  - **Only for you** (the heading shows in a party room): **Solo rooms** first in a solo room (what a solo room leaves out,
+    then *Clone room* (Leave room is in the avatar menu and on the Room tab). A room's changes wait for **Save**. In a solo room the
+    same rows come under *This room*, and People is under More.
+  - **Only for you** (*Playing* outside a party room): **Solo rooms** first in a solo room (what a solo room leaves out,
     below), **Adding songs** (long playlists, see [queue](../rooms/queue.md#long-playlists-); when to say what's going
     on, below), **Playback** (next while paused, start radio, asking before interrupting a
     party, pause only stops it here, press play to play here, your other devices, skip silence in podcasts),
     **Sound** (equalizer, headphones, playing next to other apps) and **Radio**.
-  - Then **Account** (logging in; on your server: listening history, your rooms on other
+  - Then, under *Account and look*, **Account** (logging in; on your server: listening history, your rooms on other
     devices, your roles, password, log out; on other hosts: who you're logged in as there) and
     **Look** (image quality, video pictures, songs per page).
   - **More** (its line names the first pages in it): **Taps and swipes**, **Song menu** and

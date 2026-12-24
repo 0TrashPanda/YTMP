@@ -50,7 +50,6 @@
 	import { fold, LABELS, mark, matches, rowsOf, searchWords } from '../../settingsSearch';
 	import { youtube } from '../../youtube.svelte';
 	import Icon, { type IconName } from '../Icon.svelte';
-	import LeaveRoomDialog from '../LeaveRoomDialog.svelte';
 	import NumberField from '../NumberField.svelte';
 	import AccountSection from './AccountSection.svelte';
 	import CacheSection from './CacheSection.svelte';
@@ -199,7 +198,7 @@
 		(
 			[
 				[
-					inRoom && !solo ? `For everyone in ${room!.state!.room.name}` : '',
+					inRoom ? (solo ? `This room · ${room!.state!.room.name}` : `For everyone in ${room!.state!.room.name}`) : '',
 					shown([
 						['room-overview', 'Overview', 'settings', inRoom && room!.can('change_settings')],
 						['room-queue', 'Queue', 'queue', inRoom && room!.can('change_settings')],
@@ -207,7 +206,7 @@
 					])
 				],
 				[
-					inRoom && !solo ? 'Only for you' : '',
+					inRoom && !solo ? 'Only for you' : 'Playing',
 					shown([
 						['solo', 'Solo rooms', 'person', solo],
 						['adding', 'Adding songs', 'playlistAdd', true],
@@ -217,7 +216,7 @@
 					])
 				],
 				[
-					'',
+					'Account and look',
 					shown([
 						['account', 'Account', 'person', true],
 						['look', 'Look', 'palette', true]
@@ -275,14 +274,9 @@
 	// svelte-ignore state_referenced_locally
 	let cameFromList = $state(start === null);
 	let roomSections = $state<RoomSections>();
-	let leaving = $state(false);
 
 	/** The phone's Back button: a step back in the room's pages, or from a page to the list. False: close the settings. */
 	export function back(): boolean {
-		if (leaving) {
-			leaving = false;
-			return true;
-		}
 		if (searching) {
 			closeSearch();
 			return true;
@@ -408,8 +402,7 @@
 
 	function onKey(event: KeyboardEvent) {
 		if (event.key !== 'Escape') return;
-		if (leaving) leaving = false;
-		else if (searching) closeSearch();
+		if (searching) closeSearch();
 		else if (section === 'friends' && friendPage) friendPage = null;
 		else if (fromMore && section !== 'more') open('more');
 		else if (!(section.startsWith('room-') && roomSections?.back())) onClose();
@@ -424,8 +417,11 @@
 		<div class="mb-2 flex items-center gap-2 px-2">
 			<button class="rounded-full p-1.5 hover:bg-raised" aria-label="Close settings" onclick={onClose}><Icon name="back" /></button>
 			<h1 class="flex-1 text-xl font-bold">Settings</h1>
-			<button class="rounded-full p-2 hover:bg-raised {searching ? 'md:bg-raised' : ''}" aria-label="Search settings" onclick={openSearch}><Icon name="search" /></button>
 		</div>
+		<!-- The search bar, always in sight (owner, after the before/after council, 2026-12-24); it opens the search. -->
+		<button class="mx-2 mb-1 flex shrink-0 items-center gap-3 rounded-full bg-raised px-4 py-2.5 text-left text-[15px] text-muted hover:bg-line {searching ? 'md:ring-2 md:ring-white/40' : ''}" onclick={openSearch}>
+			<Icon name="search" size={20} />Search settings
+		</button>
 		{#each groups as [heading, list], i (i)}
 			{#if heading}
 				<h2 class="mt-4 mb-1 shrink-0 truncate px-4 text-xs font-medium text-muted">{heading}</h2>
@@ -449,10 +445,6 @@
 						<span class="flex-1 text-[15px]">Clone room</span>
 					</button>
 				{/if}
-				<button class="flex shrink-0 items-center gap-4 rounded-lg px-4 py-3 text-left hover:bg-raised/60" onclick={() => (leaving = true)}>
-					<Icon name="logout" size={20} class="text-muted" />
-					<span class="flex-1 text-[15px]">Leave room</span>
-				</button>
 			{/if}
 		{/each}
 		{#if morePages.length}
@@ -573,10 +565,6 @@
 	</div>
 	{/if}
 </div>
-
-{#if leaving && room}
-	<LeaveRoomDialog {room} onClose={() => (leaving = false)} />
-{/if}
 
 <!-- A settings page's settings: the open page, or every page at once in the search. -->
 {#snippet body(id: SettingsSection)}
