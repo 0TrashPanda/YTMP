@@ -14,9 +14,9 @@ Like YTM:
   artist, album and podcast open their page), the position (click or drag to seek), previous,
   play/pause, next (and back 10 s / ahead 30 s for episodes), with **shuffle** and
   **repeat** on either side for music, like YTM. At the top: close (˅) and the song menu (⋮).
-  Below the controls it says where the music plays, which opens *Play on*, with **Radio**
+  Below the controls it says where the music plays, which opens *Play on*, with **Start radio** (an outlined button)
   beside it (starts a radio from the song). On phones the **next song** shows under that, in
-  the box with the tabs; tapping it opens Up next (not on a screen under 720 px high, where
+  the box with the tabs (each tab with its icon); tapping it opens Up next (not on a screen under 720 px high, where
   the cover gets that room). Who added the song shows only in party
   rooms. For example "Playing on this device and Kitchen", or *Not playing here. Tap to
   listen*; speakers this phone or computer plays the room on itself (*Near this phone*,

@@ -392,11 +392,15 @@
 	<div class="flex shrink-0 {bottom ? 'pb-2' : 'border-b border-white/10'}" role="tablist">
 		{#each TABS as [value, label] (value)}
 			<button
-				class="flex-1 {bottom ? 'py-2' : 'py-4'} text-sm font-bold {tab === value && (sheet || wide.current) ? 'border-b-2 border-white text-white' : 'text-muted'}"
+				class="flex flex-1 items-center justify-center gap-2 {bottom ? 'py-2' : 'py-4'} text-sm font-bold {tab === value && (sheet || wide.current) ? 'border-b-2 border-white text-white' : bottom ? 'text-white/90' : 'text-muted'}"
 				role="tab"
 				aria-selected={tab === value}
-				onclick={() => pickTab(value)}>{label}</button
+				onclick={() => pickTab(value)}
 			>
+				<!-- Phones: an icon each, so they read as buttons that open a sheet (the design, 2026-12-24). -->
+				{#if bottom}<Icon name={value === 'queue' ? 'queue' : value === 'lyrics' ? 'note' : 'similar'} size={20} class="shrink-0" />{/if}
+				{label}
+			</button>
 		{/each}
 	</div>
 {/snippet}
@@ -653,9 +657,9 @@
 							</button>
 						{/if}
 						{#if !song.podcast && room.can('start_radio')}
-							<button class="flex h-12 shrink-0 items-center justify-center gap-2 rounded-full px-4 text-sm text-white" aria-label="Start radio" title="Start radio: songs like this one" onclick={() => void startRadio(room, song, onToast)}>
+							<button class="flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-white/30 px-4 text-sm font-medium text-white hover:bg-white/10" title="Start radio: songs like this one" onclick={() => void startRadio(room, song, onToast)}>
 								<Icon name="radio" size={18} />
-								Radio
+								Start radio
 							</button>
 						{/if}
 					</div>
