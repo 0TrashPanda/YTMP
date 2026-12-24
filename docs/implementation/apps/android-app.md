@@ -257,8 +257,10 @@ In the browser, the frontend plays audio itself with HTML audio / the Web Audio 
 
 `LocalHost.start()` starts Python and the YTM module in the background (`OnDeviceYtm.warmUp()`:
 imports, `YtmCore`, YouTube Music's visitor ID), so the first search or page after the app
-starts doesn't wait for it: 2.2 s → 0.8 s for the first search on a Pixel 7. The phone's own
-music (with *Music on this phone* on) is read then too.
+starts doesn't wait for it: 2.2 s → 0.8 s for the first search on a Pixel 7. Then it starts
+yt-dlp's JavaScript engine and BotGuard (~1.3 s and ~1 s), which the first song's lookup
+started before (estimated; not measured on a phone yet). The phone's own music (with *Music on
+this phone* on) is read then too.
 
 ## Debug builds next to the real app ✅
 
