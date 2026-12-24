@@ -302,7 +302,6 @@ class OnDeviceYtm(context: Context, language: String = "en", location: String = 
             // Python's None arrives as null.
             Stream(info["url"].toString(), headers, info["duration_ms"]?.toLong())
         }
-    }
 
     /**
      * Python runs one thing at a time, so work goes by [Urgency]: a song someone waits for first,
