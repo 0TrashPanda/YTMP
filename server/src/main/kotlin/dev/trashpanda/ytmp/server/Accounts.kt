@@ -174,12 +174,26 @@ class Accounts(private val db: Database, private val clock: () -> Long = System:
         return token
     }
 
+    /**
+     * When each session's last_used was last written. Every logged-in request checks its session;
+     * writing last_used each time made that check ~30x slower (a disk write per request). It's
+     * written about once a minute instead: "last seen" is that precise, logins still end at once.
+     */
+    private val lastUsedWritten = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     fun sessionAccount(token: String): Account? = db.use { c ->
+        val hash = sha256(token)
         val accountId = c.prepareStatement("SELECT account_id FROM sessions WHERE token_hash = ?").use {
-            it.setString(1, sha256(token))
+            it.setString(1, hash)
             it.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
         } ?: return@use null
-        c.prepareStatement("UPDATE sessions SET last_used = ? WHERE token_hash = ?").use { it.setLong(1, clock()); it.setString(2, sha256(token)); it.executeUpdate() }
+        val now = clock()
+        val written = lastUsedWritten[hash]
+        if (written == null || now - written >= LAST_USED_EVERY_MS || now < written) {
+            c.prepareStatement("UPDATE sessions SET last_used = ? WHERE token_hash = ?").use { it.setLong(1, now); it.setString(2, hash); it.executeUpdate() }
+            if (lastUsedWritten.size > MAX_REMEMBERED_SESSIONS) lastUsedWritten.clear()
+            lastUsedWritten[hash] = now
+        }
         // A disabled account's sessions are gone already; this is for one disabled for a while that kept one.
         c.findBy("id", accountId)?.takeIf { !it.disabledAt(clock()) }
     }
@@ -324,6 +338,8 @@ class Accounts(private val db: Database, private val clock: () -> Long = System:
     companion object {
         /** [Account.disabledUntil] of an account disabled until an admin enables it. */
         const val FOREVER = -1L
+        private const val LAST_USED_EVERY_MS = 60_000L
+        private const val MAX_REMEMBERED_SESSIONS = 10_000
         private val USERNAME = Regex("[a-z0-9._-]{2,32}")
         private val DUMMY_HASH by lazy { Passwords.hash("not a real password") }
 
