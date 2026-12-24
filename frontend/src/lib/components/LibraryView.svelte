@@ -14,6 +14,7 @@
 	import { youtube } from '../youtube.svelte';
 	import { listening } from '../listening.svelte';
 	import CardGrid from './CardGrid.svelte';
+	import { screen } from '../screen.svelte';
 	import Icon from './Icon.svelte';
 
 	let {
@@ -130,7 +131,8 @@
 		{#each sections as section, i (section.title + i)}
 			<section class="flex flex-col gap-3">
 				<h2 class="px-2 text-xl font-bold sm:text-2xl">{section.title}</h2>
-				<CardGrid cards={section.cards} />
+				<!-- Phones: a list, like YouTube Music's library (more at a glance); computers: covers. -->
+				<CardGrid cards={section.cards} list={!screen.wide} />
 			</section>
 		{:else}
 			<p class="px-2 text-muted">{query.trim() ? `Nothing in your library matches “${query.trim()}”.` : 'Your library is empty.'}</p>

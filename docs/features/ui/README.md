@@ -90,7 +90,7 @@ Like YTM:
   of 4 on a wider screen), and a row of **playlists or albums** shows whole cards, never one
   cut off at the edge; a row with few gets bigger cards that fill it. The ‹ › buttons only
   show when a row scrolls.
-- **Library** ✅ (with a linked YouTube Music account): your playlists and podcasts. The
+- **Library** ✅ (with a linked YouTube Music account): your playlists and podcasts (phones: a list with small covers, like YTM; computers: covers). The
   search bar at the top searches only your library here ([search](search.md); *Settings →
   Search*). With that setting off, a search field on the page finds them by name or author as
   you type. It's forgiving: typos ("chlil"), letters in order or initials ("rdtrip", "rt"
