@@ -93,6 +93,8 @@
 	const loading = $derived(current !== null && (current.streamUrl === null || !!playback?.starting) && playing);
 	// Buffering only while the room plays: paused (a restored room), the player may still be looking the song up.
 	const status = $derived(loading ? ' • loading…' : player.buffering && playing ? ' • buffering…' : '');
+	/** In a solo room the mini player says what's next (you know who added it: you), like the design (2026-12-24). */
+	const nextUp = $derived(room.state?.room.visibility === 'private' ? (room.state.queue[0] ?? room.state.autoplay?.[0] ?? null) : null);
 	/**
 	 * Desktop: the room plays but not on this device ("here" is this device, also while speakers or
 	 * TVs play it): says so next to Play here. Settings → Solo rooms can hide it.
@@ -251,10 +253,10 @@
 
 <svelte:window onkeydown={shortcut} />
 
-<footer class="relative z-40 border-line sm:border-t bg-surface">
-	<!-- Phones: YTM's mini player. The song (tap or swipe up for the full player), play/pause, next. -->
+<footer class="relative z-40 border-line sm:border-t sm:bg-surface">
+	<!-- Phones: YTM's mini player, a card over the page. The song (tap or swipe up for the full player), play/pause, next. -->
 	<div
-		class="sm:hidden touch-none"
+		class="sm:hidden touch-none mx-2 mb-1 overflow-hidden rounded-xl bg-[#262626] shadow-lg shadow-black/40"
 		role="presentation"
 		bind:this={bar}
 		ontouchstart={(e) => {
@@ -301,7 +303,7 @@
 				<div class="min-w-0 flex-1">
 					<div class="truncate text-base {current ? '' : 'text-muted'}">{current?.item.song.title ?? 'Search for a song to start'}</div>
 					<div class="truncate text-sm text-muted">
-						{#if current}{artistNames(current.item.song)}{status}{/if}
+						{#if current && nextUp}<span class="text-white/90">Next:</span> {nextUp.song.title}{status}{:else if current}{artistNames(current.item.song)}{status}{/if}
 					</div>
 				</div>
 			</button>
@@ -333,7 +335,8 @@
 			<NextButton {room} size={26} class="tap shrink-0 p-1.5" />
 		</div>
 		<!-- At the bottom, between the mini player and the bottom bar, like YTM. -->
-		<div class="h-0.5 bg-white/15">
+		<!-- A solid track, so the line reads against the card (3:1). -->
+		<div class="h-0.5 bg-[#757575]">
 			<div class="h-full bg-accent" style:width="{duration ? Math.min(100, (positionMs / duration) * 100) : 0}%"></div>
 		</div>
 	</div>
