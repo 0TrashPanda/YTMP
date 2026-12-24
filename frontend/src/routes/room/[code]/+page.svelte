@@ -160,7 +160,10 @@
 		attempt();
 	}
 
-	/** The logo: always Home; on Home already, it loads new suggestions (like pulling down). */
+	/** Who's here now (not party screens). */
+	const online = $derived(room?.state?.participants.filter((p: Participant) => p.online && !p.screen).length ?? 0);
+
+	/** The logo (desktop) and Home in the bottom bar: always Home; on Home already, it loads new suggestions (like pulling down). */
 	function goHome() {
 		if (top.kind === 'home' && !expanded) {
 			scroller?.scrollTo({ top: 0 });
@@ -808,9 +811,13 @@
 						class="sticky top-0 z-20 flex items-center gap-3 lg:z-40 border-b border-line bg-bg/95 backdrop-blur px-3 py-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] max-[360px]:gap-0.5 max-[360px]:px-1.5 transition-transform duration-200 sm:h-14 sm:px-6 lg:translate-y-0
 							{headerHidden ? '-translate-y-full' : ''}"
 					>
-						<!-- Desktop: the logo is on the left side (Sidebar), so search starts where the page does, like YTM. -->
-						<button class="hit text-xl font-black tracking-tight sm:hidden" title="Home" onclick={goHome}>
-							YT<span class="text-accent">MP</span>
+						<!-- Phones: the room you're in, and a tap away the others (the room list). Desktop: the logo is on the left side (Sidebar). -->
+						<button class="hit flex max-w-[45%] min-w-0 shrink-0 flex-col text-left sm:hidden" aria-label="{room.state?.room.name ?? 'This room'}, {solo ? 'your solo room' : `${online} here`}. Switch room" onclick={() => goto('/')}>
+							<span class="flex min-w-0 items-center gap-0.5 text-[15px] leading-5 font-bold">
+								<span class="truncate">{room.state?.room.name ?? ''}</span>
+								<Icon name="collapse" size={18} class="shrink-0 text-muted" />
+							</span>
+							<span class="truncate text-xs leading-4 text-muted">{solo ? 'Solo room · just you' : `Party · ${online} here`}</span>
 						</button>
 						<SearchBox bind:this={searchBox} {query} fills={searchFills(room)} library={libraryBar} inBottomBar={sections.length > 1} onopen={() => (headerHidden = false)} onsearch={searchFor} onlink={openLink} onlisten={host?.canRecognize && canListen() ? () => (sheet = { kind: 'listen' }) : undefined} />
 						<!-- Phones: with the code, this side takes the rest of the bar, so the code sits in its middle without covering a button; without it, it stays at the right. -->
@@ -1086,7 +1093,7 @@
 					</button>
 				{/snippet}
 				{#each sections as [value, label] (value)}
-					{@render tab(value, label, section === value && !view, () => pickSection(value))}
+					{@render tab(value, label, section === value && !view, () => (value === 'home' ? goHome() : pickSection(value)))}
 					{#if value === 'home'}
 						<!-- Search where the thumb is. -->
 						{@render tab('search', 'Search', view?.kind === 'search', () => searchBox?.open(), libraryBar ? 'Search your library' : 'Search')}

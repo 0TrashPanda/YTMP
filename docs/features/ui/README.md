@@ -111,8 +111,10 @@ Like YTM:
   has its own Back), every page opened from Home, Library or Local has one too. In the desktop
   app the mouse's back button and Alt+← go back the same way.
 - The bottom bar starts over: **Home** is the root (the pages opened before are gone), and
-  **Library** and **Local** sit right on Home, so Back from them goes Home. The **YTMP logo**
-  goes Home too (on Home: new suggestions).
+  **Library** and **Local** sit right on Home, so Back from them goes Home. **Home** in the
+  bottom bar and the **YTMP logo** (desktop) go Home too (on Home: new suggestions).
+- Phones: the top bar starts with **the room you're in**: its name with a ˅, and under it
+  *Solo room · just you* or *Party · 4 here*. Tapping it opens the room list, to switch rooms.
 - The phone's **Back** button (app) closes what's open, then steps back through those pages
   in order, down to Home. On Home it either stops (the app goes to the background, like YTM) or goes on to the
   room list: a setting, separately for solo rooms (default: stop) and party rooms (default:
