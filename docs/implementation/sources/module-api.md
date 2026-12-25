@@ -129,6 +129,8 @@ So the operations below are the contract for both. HTTP is only the transport on
 For `all`, the YTM module runs YTM's mixed search (for the top result, albums, artists
 and playlists) plus a `songs` and a `videos` search at the same time: YTM's mixed results
 mostly lack song durations, and a song without a duration can't end on its own in a room.
+A video as the top result is replaced by its song from the `songs` search when one matches by
+title and main artist and isn't another version (`parse.song_of_video`).
 
 ## Endpoints
 

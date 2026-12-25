@@ -6,6 +6,7 @@ Plain functions without YouTube or HTTP, used by core.py. See docs/implementatio
 from __future__ import annotations
 
 import re
+import unicodedata
 
 MODULE_ID = "ytm"
 
@@ -229,6 +230,49 @@ def search_type(r: dict) -> str | None:
     }.get(kind)
 
 
+_BRACKETS = re.compile(r"\([^)]*\)|\[[^]]*]")
+_FEATURING = re.compile(r"\s(feat\.?|ft\.?|featuring)\s.*$")
+_OTHER = re.compile(r"[^\w]+|_")
+# Words that make a video another version than the song of the same name.
+_VERSIONS = re.compile(r"\b(live|remix|acoustic|cover|instrumental|karaoke|slowed|sped up|reverb|unplugged|session|demo)\b")
+
+
+def plain(text: str) -> str:
+    """Lowercase, without accents, brackets ("(Official Video)") and "feat." parts, like core's SongMatch."""
+    text = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+    return " ".join(_OTHER.sub(" ", _FEATURING.sub("", _BRACKETS.sub(" ", text))).split())
+
+
+def song_of_video(video: dict, songs: list[dict]) -> dict | None:
+    """The song (from the songs search) that [video] is the video of, if it's there.
+
+    YTM often makes a music video the top result where YTM's own app would show the song; the
+    song is what people want to queue (no talking intro, the album's art). Same title (also
+    "Artist - Title") and the song's main artist among the video's artists or in its title,
+    "ArtistVEVO" too, and not another version (live, remix, cover, …) the song isn't. Unsure
+    means the video stays: a wrong song as the top result costs more than a video.
+    """
+    title = plain(video.get("title") or "")
+    if not title:
+        return None
+    versions = set(_VERSIONS.findall((video.get("title") or "").lower()))
+    by = [plain(a.get("name") or "") for a in video.get("artists") or []]
+    for s in songs:
+        if s.get("resultType") != "song" or not s.get("videoId"):
+            continue
+        song_title = plain(s.get("title") or "")
+        artist = plain(((s.get("artists") or [{}])[0]).get("name") or "")
+        if not song_title or not artist:
+            continue
+        if title not in (song_title, f"{artist} {song_title}"):
+            continue
+        if versions - set(_VERSIONS.findall((s.get("title") or "").lower())):
+            continue
+        if title.startswith(f"{artist} ") or any(artist.replace(" ", "") in name.replace(" ", "") for name in by):
+            return s
+    return None
+
+
 def sections_from_all(results: list[dict], songs: list[dict], videos: list[dict]) -> list[dict]:
     """YTM's unfiltered search: the top result, then a few of each kind, in YTM's order.
 
@@ -240,6 +284,8 @@ def sections_from_all(results: list[dict], songs: list[dict], videos: list[dict]
     for r in results:
         if r.get("category") == TOP_RESULT:
             r = complete.get(r.get("videoId"), r) if r.get("videoId") else r
+            if r.get("resultType") == "video":
+                r = song_of_video(r, songs) or r
             if item := search_item(r):
                 sections.append({"title": TOP_RESULT, "type": None, "items": [item]})
             break

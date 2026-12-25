@@ -1033,3 +1033,38 @@ def test_without_the_tv_player_the_usual_one_still_plays(monkeypatch):
     ytm._cut_off.seen()
     assert ytm.stream("ytm:abc").client == "visionos"
     assert len(calls) == 2
+
+
+def test_a_video_as_top_result_becomes_its_song():
+    results = [{"category": "Top result", "resultType": "video", "videoId": "v1", "title": "Never Gonna Give You Up (Official Video)", "artists": [{"name": "RickAstleyVEVO"}]}]
+    songs = [
+        {"resultType": "song", "videoId": "s0", "title": "Something Else", "artists": [{"name": "Rick Astley"}]},
+        {"resultType": "song", "videoId": "s1", "title": "Never Gonna Give You Up", "artists": [{"name": "Rick Astley", "id": "UC1"}], "duration_seconds": 213},
+    ]
+    top = parse.sections_from_all(results, songs, [])[0]["items"][0]
+    assert (top["song"]["id"], top["video"], top["song"]["durationMs"]) == ("ytm:s1", False, 213_000)
+
+
+def test_an_artist_dash_title_video_matches_its_song():
+    video = {"resultType": "video", "videoId": "v1", "title": "Daft Punk - One More Time [Official Video]", "artists": [{"name": "Some Uploader"}]}
+    song = {"resultType": "song", "videoId": "s1", "title": "One More Time", "artists": [{"name": "Daft Punk"}]}
+    assert parse.song_of_video(video, [song]) is song
+
+
+def test_a_video_without_its_song_stays_the_top_result():
+    results = [{"category": "Top result", "resultType": "video", "videoId": "v1", "title": "Toxic (Official Video)", "artists": [{"name": "Britney Spears"}]}]
+    # Same title by someone else, and another song by the same artist: neither is this video's song.
+    songs = [
+        {"resultType": "song", "videoId": "s1", "title": "Toxic", "artists": [{"name": "Melanie Martinez"}]},
+        {"resultType": "song", "videoId": "s2", "title": "Circus", "artists": [{"name": "Britney Spears"}]},
+    ]
+    top = parse.sections_from_all(results, songs, [])[0]["items"][0]
+    assert (top["song"]["id"], top["video"]) == ("ytm:v1", True)
+
+
+def test_a_live_video_doesnt_become_the_studio_song():
+    video = {"resultType": "video", "videoId": "v1", "title": "One More Time (Live in Paris)", "artists": [{"name": "Daft Punk"}]}
+    song = {"resultType": "song", "videoId": "s1", "title": "One More Time", "artists": [{"name": "Daft Punk"}]}
+    assert parse.song_of_video(video, [song]) is None
+    live = {**song, "videoId": "s2", "title": "One More Time (Live)"}
+    assert parse.song_of_video(video, [song, live]) is live
