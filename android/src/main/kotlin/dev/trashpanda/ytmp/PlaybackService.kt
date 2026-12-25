@@ -46,8 +46,17 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.datasource.HttpDataSource
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -124,6 +133,9 @@ class PlaybackService : MediaSessionService() {
 
     /** This item goes through the host: its own link didn't work. */
     private var hostItemId: String? = null
+
+    /** The item whose YouTube link was refused while it played, and the host getting it meanwhile ([warmHost]). */
+    private var warming: Pair<String, Job>? = null
 
     /** The room [preferred] was learned in. */
     private var sourceRoom: RoomLink? = null
@@ -215,6 +227,13 @@ class PlaybackService : MediaSessionService() {
      */
     private var keepForeground = false
 
+    /**
+     * A song to play here is still being looked up and the player has nothing yet, so Media3
+     * shows no notification: [holdWhileLoading]'s own one keeps this service in the foreground.
+     */
+    private var loadingShown = false
+    private lateinit var openApp: PendingIntent
+
     override fun onCreate() {
         super.onCreate()
         // The speed is set on the AudioTrack, so a correction is heard at once (not only after
@@ -241,12 +260,13 @@ class PlaybackService : MediaSessionService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(cachingSources()).setLoadErrorHandlingPolicy(Loading.errors))
             .build()
         exo.addListener(listener)
+        exo.addAnalyticsListener(refusals)
         health = PlayerHealth(this, exo).also { it.start() }
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ytmp:playback").apply { setReferenceCounted(false) }
         @Suppress("DEPRECATION") // What ExoPlayer itself uses; the replacement only works with the screen on.
         wifiLock = getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "ytmp:playback").apply { setReferenceCounted(false) }
 
-        val openApp = PendingIntent.getActivity(
+        openApp = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java),
@@ -357,8 +377,62 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) =
-        super.onUpdateNotification(session, startInForegroundRequired || keepForeground)
+    override fun onUpdateNotificationAsync(session: MediaSession, startInForegroundRequired: Boolean): ListenableFuture<Void?> {
+        // With nothing loaded Media3 would take the notification away, and with it the foreground.
+        if (holdWhileLoading()) return Futures.immediateVoidFuture()
+        // Media3 1.11 reads this flag only here: the two-argument onUpdateNotification this used to
+        // override drops it, so [keepForeground] never did anything.
+        return super.onUpdateNotificationAsync(session, startInForegroundRequired || keepForeground)
+    }
+
+    /**
+     * A song was picked to play here but is still being looked up (a few seconds), and the player
+     * has nothing loaded yet, as right after the app starts. Media3 shows a notification (and
+     * keeps this service running in the foreground) only once a song is loaded, so if the screen
+     * went off now this service would stop with the app's page, and the song would wait until the
+     * app is opened again. So it comes to the foreground at once, while the app is still on screen
+     * (Android allows that only then), with a notification of its own under Media3's ID: Media3's
+     * replaces it as soon as the song is loaded. True while it is shown.
+     */
+    private fun holdWhileLoading(): Boolean {
+        val target = current
+        val nothingLoaded = exo.currentTimeline.isEmpty
+        // Once shown, also until the loaded song is prepared: Media3 shows nothing for it before.
+        val notYet = nothingLoaded || loadingShown && exo.playbackState == Player.STATE_IDLE
+        val waiting = notYet && session.player === roomPlayer && target != null && target.enabled && target.item != null && stoppedBy == null
+        if (waiting && !loadingShown && nothingLoaded && (application as YtmpApp).visible.value) {
+            val item = target.item
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID,
+                    getString(androidx.media3.session.R.string.default_notification_channel_name),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+            val notification = Notification.Builder(this, DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(item.title)
+                .setContentText(item.artist)
+                .setContentIntent(openApp)
+                .setOngoing(true)
+                .build()
+            try {
+                startForegroundService(Intent(this, PlaybackService::class.java))
+                ServiceCompat.startForeground(this, DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                loadingShown = true
+                Log.i(TAG, "${item.songId} is looked up: in the foreground already, so it plays with the screen off")
+            } catch (e: Exception) {
+                Log.w(TAG, "couldn't come to the foreground while ${item.songId} is looked up", e)
+            }
+        } else if (!waiting && loadingShown) {
+            loadingShown = false
+            // Not wanted after all (stopped, another song, failed): gone again. A loaded song's
+            // notification is Media3's from here on, under the same ID.
+            if (nothingLoaded) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
+        return loadingShown
+    }
 
     /**
      * A media button (headphones, Bluetooth, lock screen) while nothing plays here: Android starts
@@ -408,6 +482,7 @@ class PlaybackService : MediaSessionService() {
         // then, would load the song again from another source.
         exo.removeListener(listener)
         exo.removeListener(sessionListener)
+        exo.removeAnalyticsListener(refusals)
         exo.release()
         super.onDestroy()
     }
@@ -512,6 +587,7 @@ class PlaybackService : MediaSessionService() {
             exo.playWhenReady = false
             // Stopped by a pause that Play undoes: the song stays on the lock screen.
             if (target == null || item == null || !target.enabled && stoppedBy == null) unload()
+            holdWhileLoading()
             return
         }
 
@@ -896,6 +972,8 @@ class PlaybackService : MediaSessionService() {
 
     /** The player moves on: what it kept of the song is done (or dropped), and was it heard long enough to count. */
     private fun leaveSong() {
+        warming?.second?.cancel()
+        warming = null
         val item = loadedSong ?: return
         loadedSong = null
         copying.remove(item.songId)
@@ -918,6 +996,55 @@ class PlaybackService : MediaSessionService() {
         loadedUrl = null
         exo.stop()
         exo.clearMediaItems()
+    }
+
+    /**
+     * YouTube often refuses the rest of a song after its first MB (403, see
+     * docs/implementation/sources/ytm-module.md). The player has that first minute and plays it,
+     * and only fails once it has run out: then the host would only start getting the song, with
+     * the TV player's slower lookup, and the music stopped for ~10 s. So the host starts at the
+     * first refusal ([warmHost]), and when the player fails it continues from the host at once.
+     */
+    private val refusals = object : AnalyticsListener {
+        override fun onLoadError(eventTime: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData, error: IOException, wasCanceled: Boolean) {
+            val refused = generateSequence<Throwable>(error) { it.cause }.take(6)
+                .any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode == 403 }
+            if (refused && (source == Source.DIRECT || source == Source.OWN) && loadedUrl?.contains(".googlevideo.com/") == true) warmHost()
+        }
+    }
+
+    /**
+     * The host (the room's, or this phone's own) gets the song playing here now, from a link of its
+     * own, while the player still plays what it loaded. A request held open is enough: the host
+     * fetches the whole song for whoever listens and keeps it. Reading nothing more, nothing is
+     * downloaded twice. Once the player gives up on its link it continues from there.
+     */
+    private fun warmHost() {
+        val target = current ?: return
+        val item = target.item ?: return
+        val proxy = target.proxyUrl ?: return
+        if (warming?.first == item.itemId) return
+        warming?.second?.cancel()
+        Log.i(TAG, "YouTube refused the rest of ${item.songId}: the host gets it now, before what's loaded runs out")
+        report(target, "app: YouTube refused the rest of ${item.songId} past what's loaded, the host gets it now")
+        warming = item.itemId to scope.launch(Dispatchers.IO) {
+            val connection = runCatching { java.net.URL(proxy).openConnection() as java.net.HttpURLConnection }.getOrNull() ?: return@launch
+            try {
+                connection.connectTimeout = 5_000
+                connection.readTimeout = 30_000
+                connection.inputStream.use { input ->
+                    input.read()
+                    // Held open: the host goes on fetching for a listener. Closed when this song goes.
+                    delay(WARM_HOLD_MS)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.i(TAG, "the host couldn't get ${item.songId} ahead: ${e.message}")
+            } finally {
+                connection.disconnect()
+            }
+        }
     }
 
     private val listener = object : Player.Listener {
@@ -946,6 +1073,8 @@ class PlaybackService : MediaSessionService() {
                 // The file on the phone didn't play (gone, broken): as if it weren't there.
                 item != null && from == Source.SAVED -> Source.DIRECT.also { savedFailedItemId = item.itemId }
                 item == null || from == Source.HOST -> null
+                // YouTube refused its link and the host has been getting the song since: there.
+                warming?.first == item.itemId && target.proxyUrl != null -> Source.HOST.also { hostItemId = item.itemId }
                 // The direct URL is probably tied to the host's IP: look songs up here for the rest
                 // of the room, or stream through the host.
                 from == Source.DIRECT && canLookUp(target, item.songId) -> Source.OWN.also { preferred = it }
@@ -1354,6 +1483,12 @@ class PlaybackService : MediaSessionService() {
         private const val CALL_CHECK_MS = 500L
         private const val BUTTON_CHANNEL = "media_buttons"
         private const val BUTTON_NOTIFICATION = 7
+        /**
+         * How long (ms) [warmHost] keeps its request open: longer than the host needs for a song
+         * (~10 s with the TV player, a long episode more), and the player usually fails within a
+         * minute of the refusal anyway.
+         */
+        private const val WARM_HOLD_MS = 120_000L
         private const val PAUSED_TOLERANCE_MS = 250L
         private const val PAUSE_WAIT_MS = 3000L
         /** After a pause stopped it here, Play plays here again for this long (ms). */

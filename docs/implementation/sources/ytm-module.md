@@ -112,9 +112,18 @@ urgency (the next song now has to play).
   kept (`_spares`): when the winner's is refused (a usual link cut off after its first MB),
   `stream(fresh=True)` takes it without a new lookup, so the song goes on.
 - What each wrong guess costs (2026-12): the TV player ~5 s on every song (its lookup and ad
-  wait); a usual-player link that's refused still plays its first MB (about a minute); a
-  refused try during the bot check one request. So: try the usual player again after 10
-  minutes, not an hour, and race rather than wait.
+  wait); a usual-player link that's refused still plays its first MB (about a minute), and the
+  phone has the host fetch the song from its first refusal on (android-app.md), so it goes on
+  without a gap (before that: ~10 s of silence a minute in); a refused try during the bot check
+  one request. So: try the usual player again after 10 minutes, not an hour, and race rather
+  than wait.
+- **New episodes** (`RDPN`, `NEW_EPISODES`): YouTube Music's automatic list of the newest
+  episodes. Its page isn't a playlist's (`get_playlist` fails on it), so `playlist("RDPN")`
+  reads it with `get_episodes_playlist`, as an account's list whatever was asked. Only the first
+  10 episodes get their podcast looked up (one request each, remembered); the rest are still
+  episodes, with the podcast unknown.
+- **Radio rows without a song**: YouTube sometimes puts a few in a radio; ytmusicapi failed the
+  whole radio on them (`KeyError: 'videoId'`). `_playable_rows` leaves them out first.
 
 - Not used: the linked YouTube account's cookies for yt-dlp (yt-dlp warns the account can be
   banned), and proxies.

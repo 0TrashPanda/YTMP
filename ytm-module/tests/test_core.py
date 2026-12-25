@@ -1068,3 +1068,56 @@ def test_a_live_video_doesnt_become_the_studio_song():
     assert parse.song_of_video(video, [song]) is None
     live = {**song, "videoId": "s2", "title": "One More Time (Live)"}
     assert parse.song_of_video(video, [song, live]) is live
+
+
+def _panel_row(video_id=None, title="A song"):
+    row = {
+        "title": {"runs": [{"text": title}]},
+        "menu": {"menuRenderer": {"items": []}},
+        "longBylineText": {"runs": [{"text": "Band"}]},
+    }
+    if video_id:
+        row["videoId"] = video_id
+    return {"playlistPanelVideoRenderer": row}
+
+
+def test_a_radio_leaves_out_rows_without_a_song():
+    # YouTube sometimes puts rows without a song in a radio: ytmusicapi failed the whole radio on them.
+    rows = [_panel_row("song1", "One"), _panel_row(None, "Nothing"), _panel_row("song2", "Two")]
+    tracks = core.ytmusicapi.mixins.watch.parse_watch_playlist(rows)
+    assert [t["videoId"] for t in tracks] == ["song1", "song2"]
+
+
+def test_the_radio_patch_loads_twice_without_wrapping_itself():
+    import importlib
+
+    importlib.reload(core)
+    assert core.ytmusicapi.mixins.watch.parse_watch_playlist._ytmp_original is core._parse_watch_playlist
+    assert core._parse_watch_playlist.__module__ == "ytmusicapi.parsers.watch"
+
+
+def test_new_episodes_open_as_a_list():
+    ytm = core.YtmCore()
+    ytm._user = FakeAccount()
+    ytm._ytm = FakeAnonymous()
+    core._podcast_of_episode.clear()
+    listed = ytm.playlist(core.NEW_EPISODES, personal=True)
+    assert listed["id"] == "RDPN"
+    assert listed["title"] == "New episodes"
+    assert [s["title"] for s in listed["songs"]] == ["Episode one", "Episode two"]
+    assert listed["songs"][0]["podcast"] == {"id": "MPSPtalk", "name": "Talk show"}
+    assert listed["songs"][1]["podcast"] == core._UNKNOWN_PODCAST
+    # Opened without the sign-in (the public request first): still the account's.
+    assert ytm.playlist(core.NEW_EPISODES)["songs"] == listed["songs"]
+
+
+def test_new_episodes_past_the_first_are_still_episodes_without_a_lookup(monkeypatch):
+    ytm = core.YtmCore()
+    ytm._user = FakeAccount()
+    ytm._ytm = FakeAnonymous()
+    core._podcast_of_episode.clear()
+    monkeypatch.setattr(core, "_NEW_EPISODES", 1)
+    lookups = FakeAnonymous.lookups
+    songs = ytm.playlist(core.NEW_EPISODES, personal=True)["songs"]
+    assert FakeAnonymous.lookups == lookups + 1
+    assert songs[1]["podcast"] == core._UNKNOWN_PODCAST

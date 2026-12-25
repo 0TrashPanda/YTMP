@@ -22,6 +22,7 @@ import requests
 import yt_dlp
 import ytmusicapi.mixins.browsing
 import ytmusicapi.mixins.playlists
+import ytmusicapi.mixins.watch
 from ytmusicapi import LikeStatus, YTMusic
 from ytmusicapi.continuations import CONTINUATION_ITEMS, get_continuation_token
 from ytmusicapi.helpers import initialize_headers
@@ -117,6 +118,8 @@ log = logging.getLogger("ytmp_ytm")
 _NEW_EPISODES = 10
 # The podcast of an episode whose podcast couldn't be looked up: still an episode (no music radio after it).
 _UNKNOWN_PODCAST = {"id": "", "name": "Podcast"}
+# YouTube Music's New episodes: an automatic list of the newest episodes of your podcasts.
+NEW_EPISODES = "RDPN"
 # What YouTube Music calls a podcast episode in a watch playlist.
 _EPISODE = "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
 # Albums as playlists (album links: music.youtube.com/playlist?list=OLAK5uy_…).
@@ -432,6 +435,8 @@ class YtmCore:
 
         It comes in parts: the first, then [more] (the page's "more") asks for the next songs only.
         """
+        if playlist_id == NEW_EPISODES:
+            return self._new_episodes_list()
         ytm = self._signed_in() if personal else self._ytm
         if more:
             return self._more_of_playlist(ytm, playlist_id, more, places=personal)
@@ -511,19 +516,53 @@ class YtmCore:
 
     def new_episodes(self, limit: int = _NEW_EPISODES) -> list[dict]:
         """The newest episodes of the podcasts in the account's library (YouTube Music's New episodes), as songs."""
+        return self._new_episodes_songs(self._new_episodes_page(), limit)
+
+    def _new_episodes_page(self) -> dict:
+        """YouTube Music's New episodes as ytmusicapi reads it, or with no episodes when there are none."""
         user = self._signed_in()
         try:
-            found = user.get_episodes_playlist("RDPN")
+            return user.get_episodes_playlist(NEW_EPISODES)
         except KeyError:
             # Without new episodes YouTube sends a page with no contents (and no header) at all.
-            if "contents" not in user._send_request("browse", {"browseId": "VLRDPN"}):
-                return []
+            if "contents" not in user._send_request("browse", {"browseId": "VL" + NEW_EPISODES}):
+                return {}
             raise
-        episodes = parse.once([e for e in found.get("episodes") or [] if e.get("videoId")], lambda e: e["videoId"])[:limit]
-        # That list doesn't say which podcast an episode is from; the episode's own page does.
+
+    def _new_episodes_songs(self, found: dict, limit: int) -> list[dict]:
+        """The episodes of a New episodes page as songs, each with its podcast for the first [limit]."""
+        episodes = parse.once([e for e in found.get("episodes") or [] if e.get("videoId")], lambda e: e["videoId"])
+        # That list doesn't say which podcast an episode is from; the episode's own page does
+        # (one request each, remembered). Past [limit] the songs are still episodes, with the
+        # podcast unknown: looking up 50 would keep a list waiting for seconds.
         with ThreadPoolExecutor(4) as pool:
-            podcasts = list(pool.map(self._podcast_of, [e.get("videoId") for e in episodes]))
+            podcasts = list(pool.map(self._podcast_of, [e.get("videoId") for e in episodes[:limit]]))
+        podcasts += [None] * (len(episodes) - len(podcasts))
         return [song for e, podcast in zip(episodes, podcasts) if (song := parse.episode_song(e, podcast or _UNKNOWN_PODCAST))]
+
+    def _new_episodes_list(self) -> dict:
+        """New episodes opened as a list (from the library, or kept offline): YouTube's page for it
+        isn't a playlist's, so get_playlist can't read it."""
+        try:
+            found = self._new_episodes_page()
+        except (NotSignedIn, requests.RequestException):
+            raise
+        except Exception as e:
+            log.info("new episodes: %s", e)
+            raise NotFound("Couldn't open New episodes") from e
+        songs = self._new_episodes_songs(found, _NEW_EPISODES)
+        return {
+            "id": NEW_EPISODES,
+            "title": found.get("title") or "New episodes",
+            "author": None,
+            "description": None,
+            "thumbnails": parse.thumbnails(found.get("thumbnails") or []),
+            "songs": songs,
+            "itemIds": [],
+            "owned": False,
+            "more": None,
+            "songCount": len(songs),
+        }
 
     def _podcast_of(self, video_id: str | None) -> dict | None:
         """The podcast an episode is from ({id, name}), looked up once."""
@@ -1154,6 +1193,24 @@ _parse_mixed_content = ytmusicapi.mixins.browsing.parse_mixed_content
 _parse_mixed_content = getattr(_parse_mixed_content, "_ytmp_original", _parse_mixed_content)
 _with_straplines._ytmp_original = _parse_mixed_content
 ytmusicapi.mixins.browsing.parse_mixed_content = _with_straplines
+
+
+def _playable_rows(results: list) -> list:
+    """ytmusicapi's parse_watch_playlist, leaving out the rows without a song in them: YouTube
+    sometimes puts a few in a radio (seen: 5 of 50, Dec 2026), and ytmusicapi then failed the
+    whole radio on the first one (KeyError 'videoId')."""
+    def playable(row: dict) -> bool:
+        if "playlistPanelVideoWrapperRenderer" in row:
+            row = row["playlistPanelVideoWrapperRenderer"].get("primaryRenderer") or {}
+        panel = row.get("playlistPanelVideoRenderer")
+        return panel is None or "unplayableText" in panel or bool(panel.get("videoId"))
+    return _parse_watch_playlist([row for row in results if not isinstance(row, dict) or playable(row)])
+
+
+_parse_watch_playlist = ytmusicapi.mixins.watch.parse_watch_playlist
+_parse_watch_playlist = getattr(_parse_watch_playlist, "_ytmp_original", _parse_watch_playlist)
+_playable_rows._ytmp_original = _parse_watch_playlist
+ytmusicapi.mixins.watch.parse_watch_playlist = _playable_rows
 
 
 def _account(user: YTMusic) -> dict:

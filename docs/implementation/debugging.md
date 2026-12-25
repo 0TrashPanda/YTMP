@@ -139,6 +139,24 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A library method that quietly stopped being called** (found Dec 2026). The phone's player
+  was meant to stay in the foreground while paused, by overriding Media3's
+  `onUpdateNotification(session, startInForegroundRequired)`. In Media3 1.11 that method only
+  calls the deprecated one-argument version and the flag is read elsewhere, so the override
+  compiled and never did anything. Lesson: when overriding a library hook to change a flag,
+  read that version's source for where the flag is used, and check the effect (a log line), not
+  only that it compiles.
+- **Waiting for the error instead of the first sign** (Dec 2026). Songs went quiet about a
+  minute in: YouTube refused the rest of a link after its first MB, but the player only failed
+  once its buffer ran dry, and only then started the fallback (~10 s). The refusal itself came
+  much earlier, in a load error. Lesson: start the fallback at the first sign, while what's
+  buffered still plays.
+- **A service alive only through the screen** (Dec 2026). A song tapped just before the screen
+  went off waited until the app was opened again: the player's service had nothing loaded yet,
+  so it had no notification and wasn't in the foreground, and it ended with the page. Lesson: a
+  service that must outlive the screen comes to the foreground when the work is *asked for*, not
+  when it starts producing.
+
 - **A tap that showed, but was never sent** (Dec 2026, never released). Playing or adding a song
   from a page or search showed at once, but the room never got it. A speed-up had made the room
   keep a plain copy with `structuredClone`, which refuses Svelte's reactive objects, and the

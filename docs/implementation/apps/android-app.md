@@ -52,8 +52,22 @@
 - Losing audio focus stops playback here at once and sends `SetListening off` over the
   player's own connection, since the page may be frozen.
 - **Between songs and while paused** (`PlaybackService`): while "Play here" is on and the room
-  has a song, the player stays in the foreground (`onUpdateNotification`), also paused, so it
-  stays on the lock screen and keeps network in deep sleep (Android cuts background apps off).
+  has a song, the player stays in the foreground (`onUpdateNotificationAsync`; Media3 1.11
+  ignores the flag in the older `onUpdateNotification`, so until Dec 2026 this did nothing), also
+  paused, so it stays on the lock screen and keeps network in deep sleep (Android cuts background
+  apps off).
+- **A song tapped, then the screen off** (`holdWhileLoading`): Media3 shows its notification
+  (and keeps the service in the foreground) only once a song is loaded. Right after the app
+  starts nothing is, and the service lives only by the page's connection to it: the screen
+  going off during the song's lookup (a few seconds) ended the service, and the song started
+  only when the app was opened again. Now, while the app is still on screen (Android allows a
+  foreground start only then), the service shows a notification of its own under Media3's ID as
+  soon as a song is picked to play here; Media3's replaces it once the song is loaded.
+- **A YouTube link refused past its first MB** (`refusals`, `warmHost`): the player plays what it
+  loaded (about a minute) and only fails once that runs out. At the first 403 the phone opens the
+  host's link for the song (`proxyUrl`) and holds it, so the host fetches the whole song with a
+  link of its own meanwhile; when the player fails it continues from the host at once, instead
+  of then waiting ~10 s for the host's TV-player lookup.
   While the room plays it also holds its own wake and Wi-Fi lock (high-performance, like
   ExoPlayer's): ExoPlayer's locks end with each song, and a Galaxy A20e (Android 11) dropped
   Wi-Fi within a second in deep sleep, so the next song never loaded. Play/Pause pressed while
