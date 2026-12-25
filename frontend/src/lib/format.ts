@@ -8,6 +8,15 @@ export function formatTime(ms: number): string {
 	return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
 
+/** Like [formatTime], with hours past an hour: "4:27", "1:05:09". */
+export function formatClock(ms: number): string {
+	const total = Math.max(0, Math.floor(ms / 1000));
+	const hours = Math.floor(total / 3600);
+	if (!hours) return formatTime(ms);
+	const minutes = Math.floor((total % 3600) / 60);
+	return `${hours}:${minutes.toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`;
+}
+
 /** How long a list of songs takes, rounded to minutes: "23 min", "1 hr 5 min", "2 hr". */
 export function formatLength(ms: number): string {
 	const minutes = Math.max(1, Math.round(ms / 60_000));

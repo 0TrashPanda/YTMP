@@ -272,6 +272,8 @@ export const settings = {
 	toastMerge: new Setting('toastMerge', true, bool),
 	toastPlace: new Setting('toastPlace', 'center' as ToastPlace, toastPlace),
 	upNextMenu: new Setting('upNextMenu', 'line' as UpNextMenu, upNextMenu),
+	/** Up next's ⋮ → Show time until: each song's time is how long until it's over / since it started. */
+	upNextTimeUntil: new Setting('upNextTimeUntil', false, bool),
 	/** The full player's song title slides along when it's too long, like YTM (Marquee.svelte). */
 	titleScroll: new Setting('titleScroll', true, bool),
 	/** Phones: the song playing, with play/pause, above Up next, Lyrics and Related, like YTM (Settings → Player). */

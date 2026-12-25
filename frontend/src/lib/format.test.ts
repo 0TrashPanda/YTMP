@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatLength, formatTime, fuzzyFind, fuzzyIndex, timeAgo, typedNumber } from './format';
+import { formatClock, formatLength, formatTime, fuzzyFind, fuzzyIndex, timeAgo, typedNumber } from './format';
 
 describe('formatLength', () => {
 	it('is minutes, and hours from an hour on', () => {
@@ -7,6 +7,15 @@ describe('formatLength', () => {
 		expect(formatLength(23 * 60_000 + 10_000)).toBe('23 min');
 		expect(formatLength(65 * 60_000)).toBe('1 hr 5 min');
 		expect(formatLength(120 * 60_000)).toBe('2 hr');
+	});
+});
+
+describe('formatClock', () => {
+	it('is minutes and seconds, with hours from an hour on', () => {
+		expect(formatClock(65_400)).toBe('1:05');
+		expect(formatClock(59 * 60_000 + 59_000)).toBe('59:59');
+		expect(formatClock(3_725_000)).toBe('1:02:05');
+		expect(formatClock(10 * 3_600_000)).toBe('10:00:00');
 	});
 });
 

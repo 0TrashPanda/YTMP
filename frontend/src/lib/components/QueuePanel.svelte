@@ -8,7 +8,7 @@
 	// left and hold do what Settings → Taps and swipes says (play, play next, remove like YTM,
 	// the song menu by default); right-click or ⋮ on hover with a mouse: the song menu.
 	import { tick } from 'svelte';
-	import { artistNames, formatLength, formatTime } from '../format';
+	import { artistNames, formatClock, formatLength, formatTime } from '../format';
 	import { keepInView } from '../keepInView';
 	import { ACTION_ICONS, ACTION_NAMES, moreButtonClass, RowGestures, type QueueAction } from '../gestures.svelte';
 	import { menuAt, startRadio } from '../songActions';
@@ -51,8 +51,41 @@
 		!!roomState?.history.length && room.can(roomState.history.every((i) => i.addedBy === room.participantId) ? 'remove_own' : 'remove_others')
 	);
 	let list = $state<HTMLElement>();
-	/** The ⋮ next to the song count: Remove played songs, Clear queue, Clear room. */
-	const hasMenu = $derived(canClearPlayed || canClear || canClearRoom);
+	/** Songs besides the current one, so Show time until has something to show. */
+	const hasOthers = $derived(!!(roomState?.history.length || roomState?.queue.length || roomState?.autoplay.length));
+	/** The ⋮ next to the song count: Show time until, Remove played songs, Clear queue, Clear room. */
+	const hasMenu = $derived(canClearPlayed || canClear || canClearRoom || hasOthers);
+	const running = $derived(settings.upNextTimeUntil.value);
+	/**
+	 * Show time until: by row key, the lengths added up outward from the current song, each
+	 * row's own length included: below it how long until that song is over (the queue, then
+	 * autoplay), above it how long ago it started. The current song's own length isn't in them.
+	 */
+	const runningTimes = $derived.by(() => {
+		const out = new Map<string, number>();
+		const s = roomState;
+		if (!running || !s) return out;
+		let total = 0;
+		for (let i = s.history.length - 1; i >= 0; i--) {
+			total += s.history[i].song.durationMs ?? 0;
+			out.set(`h:${s.history[i].itemId}`, -total);
+		}
+		total = 0;
+		for (const [place, items] of [['q', s.queue], ['a', s.autoplay]] as const) {
+			for (const item of items) {
+				total += item.song.durationMs ?? 0;
+				out.set(`${place}:${item.itemId}`, total);
+			}
+		}
+		return out;
+	});
+	/** The time on a row: the song's length, or with Show time until its running time ("+4:24", "−2:06"). */
+	function timeOf(slot: Exclude<Slot, { kind: 'header' }>): string {
+		const length = slot.item.song.durationMs;
+		if (!length) return '';
+		const at = running && slot.kind !== 'current' ? runningTimes.get(slot.key) : undefined;
+		return at === undefined ? formatTime(length) : `${at < 0 ? '−' : '+'}${formatClock(Math.abs(at))}`;
+	}
 	let queueMenu = $state(false);
 	const seed = $derived(roomState?.autoplaySeed && !roomState.autoplaySeed.podcast ? roomState.autoplaySeed : null);
 	const showChips = $derived(!!seed && room.can('autoplay_from_here') && chips.length > 1);
@@ -69,6 +102,11 @@
 	 * chips, if Settings → Player says so and they show; else on the line saying what plays.
 	 */
 	const menuOnChips = $derived(settings.upNextMenu.value === 'chips' && !summary && showChips);
+
+	function toggleTimeUntil() {
+		queueMenu = false;
+		settings.upNextTimeUntil.set(!running);
+	}
 
 	function menuAction(command: 'ClearHistory' | 'ClearQueue' | 'ClearRoom') {
 		queueMenu = false;
@@ -590,7 +628,7 @@
 </script>
 
 <aside class="flex h-full min-h-0 flex-col">
-	<!-- Up next's ⋮ (Remove played songs, Clear queue, Clear room), wherever it goes. -->
+	<!-- Up next's ⋮ (Show time until, Remove played songs, Clear queue, Clear room), wherever it goes. -->
 	{#snippet menuButton()}
 		<div class="relative shrink-0">
 			<button
@@ -612,6 +650,18 @@
 					tabindex="-1"
 					onkeydown={(e) => e.key === 'Escape' && (queueMenu = false)}
 				>
+					{#if hasOthers}
+						<!-- Each song's time becomes how long until it's over (below the current one) or since it started (above). -->
+						<button
+							class="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-line"
+							role="menuitemcheckbox"
+							aria-checked={running}
+							onclick={toggleTimeUntil}
+						>
+							<Icon name="schedule" size={20} class="text-muted" /><span class="flex-1">Show time until</span>
+							{#if running}<Icon name="check" size={20} />{/if}
+						</button>
+					{/if}
 					{#if canClearPlayed}
 						<button class="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-line" role="menuitem" onclick={() => menuAction('ClearHistory')}>
 							<Icon name="history" size={20} class="text-muted" />Remove played songs
@@ -768,10 +818,10 @@
 						<!-- The time, with ⋮ in its place, like YouTube Music: with a mouse on hover; touch
 							 screens hold the song for the menu, or (when Hold does something else, or the
 							 setting says so) have ⋮ there. -->
-						<div class="relative flex w-11 shrink-0 items-center justify-center" data-no-drag>
+						<div class="relative flex {running ? 'w-14' : 'w-11'} shrink-0 items-center justify-center" data-no-drag>
 							<span
-								class="text-xs text-muted tabular-nums group-focus-within:invisible group-hover:invisible {moreOnTouch ? 'pointer-coarse:invisible' : ''}"
-								>{slot.item.song.durationMs ? formatTime(slot.item.song.durationMs) : ''}</span
+								class="text-xs text-muted tabular-nums whitespace-nowrap group-focus-within:invisible group-hover:invisible {moreOnTouch ? 'pointer-coarse:invisible' : ''}"
+								>{timeOf(slot)}</span
 							>
 							<button
 								class="tap absolute rounded-full p-1.5 text-muted opacity-0 group-hover:opacity-100 hover:bg-line hover:text-white focus:opacity-100 pointer-coarse:opacity-100 {moreButtonClass(rows.of(slot).hold === 'menu')}"

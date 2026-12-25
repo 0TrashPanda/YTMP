@@ -58,11 +58,21 @@ Messages that follow each other combine (*Added 3 songs to the queue*), with one
 ## Above Up next ✅
 
 Like YouTube Music's line above the queue, Up next starts with how many songs are queued and
-how long they take (*4 songs · 23 min*), and a **⋮** with *Remove played songs*, *Clear queue*
-and *Clear room*, the ones you may do (all with Undo). With nothing queued the line says what
+how long they take (*4 songs · 23 min*), and a **⋮** with [*Show time until*](#show-time-until-),
+then *Remove played songs*, *Clear queue* and *Clear room*, the ones you may do (all with Undo). With nothing queued the line says what
 plays instead (*Playing from: Radio: songs like …*, or *Nothing queued*). *Settings → Player →
 Up next's ⋮ with nothing queued* can put the ⋮ at the end of the *Radio from* chips instead,
 without that line.
+
+## Show time until ✅
+
+*Show time until*, in the **⋮** above Up next, swaps each song's length for a running total
+counted out from the song playing, so you can see how long the music lasts and how long ago a
+song played. Below it, each song shows when it's over: the first song next shows its own length
+(*+1:42*), the one after both lengths added up (*+4:24*), on through autoplay. Above it, each
+played or skipped song shows how long before the current song it started (*−2:06*, *−4:27*). The
+current song keeps its own length and isn't counted. It's a setting of yours (it follows your
+account), and tapping it again goes back to song lengths.
 
 ## Remove played songs ✅
 
