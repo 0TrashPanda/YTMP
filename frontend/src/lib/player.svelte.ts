@@ -5,7 +5,7 @@ import { DeviceVolume } from './deviceVolume';
 import { artUrl, artistNames } from './format';
 import { EQ_BANDS, EQ_Q, eqHeadroom, equalizer, type EqSettings } from './equalizer.svelte';
 import { nativeBridge, type NativeBridge } from './native';
-import { forgetOwnStream, isYoutubeSong, moduleUsable, ownStreamUrl, prefetchOwnStream } from './ownModule.svelte';
+import { askYoutubeAgain, forgetOwnStream, isYoutubeSong, ModuleError, moduleUsable, ownStreamUrl, prefetchOwnStream } from './ownModule.svelte';
 import type { NowPlaying, OwnLookups } from './protocol.gen';
 import type { RoomConnection } from './room.svelte';
 import { settings } from './settings.svelte';
@@ -83,6 +83,9 @@ const LONG_BUFFERING_MS = 3000;
 /** Without data this long (ms) in the middle of a song, and alone, the room waits for this player. */
 const ROOM_WAITS_AFTER_MS = 600;
 
+/** YouTube's bot check, from a module that doesn't say when it tries again: after this long (like Room.BLOCK_RETRY_MS). */
+const BLOCK_RETRY_MS = 2 * 60_000;
+
 /** How often a Chromecast sums up its short buffering pauses for the host's log. */
 const STALL_REPORT_MS = 30_000;
 const MEDIA_ERRORS: Record<number, string> = { 1: 'aborted', 2: 'network error', 3: 'decode error', 4: 'not supported (link refused?)' };
@@ -115,6 +118,8 @@ export function pause(room: RoomConnection, player: RoomPlayer | null | undefine
  */
 export function play(room: RoomConnection, player: RoomPlayer | null | undefined): Promise<unknown> {
 	if (player && startsHere(room, player)) void player.enable();
+	// Paused by YouTube's bot check: pressing play is trying again now.
+	if (room.state?.sourceBlock) askYoutubeAgain();
 	return room.run({ kind: 'Play' });
 }
 
@@ -190,6 +195,12 @@ class WebPlayer implements RoomPlayer {
 	private computerFailed: string | null = null;
 	/** The item this computer got its second try for, after every other way failed too. */
 	private computerRetried: string | null = null;
+	/** The item this computer's host heard is playing: loading it again isn't another play. */
+	private toldStarted: string | null = null;
+	/** The item nothing here could play; [roomStopped]: the room has stopped on it since, so starting it again is a new try. */
+	private gaveUpOn: { itemId: string; roomStopped: boolean } | null = null;
+	/** YouTube's bot check stopped your module's lookup of this item: when lookups go again (epoch ms). */
+	private blocked: { itemId: string; until: number } | null = null;
 	/** The ways already tried for this item (the next one in the order comes after a failure). */
 	private tried: { itemId: string | null; sources: Set<Source> } = { itemId: null, sources: new Set() };
 	/** Counts loads, so a lookup that finishes after the song changed is ignored. */
@@ -366,6 +377,7 @@ class WebPlayer implements RoomPlayer {
 		if (navigator.mediaSession) navigator.mediaSession.playbackState = state.playback.playing ? 'playing' : 'paused';
 		// Made without a tap, the equalizer's sound path waits for one (browsers allow sound after a tap).
 		if (this.eq?.context.state === 'suspended' && state.playback.playing) this.eq.context.resume().catch(() => {});
+		this.tryAgainWithRoom(now, state.playback.playing || state.playback.starting);
 		if (this.loadedItemId !== now.item.itemId) {
 			// A new version of the page: between two songs is the moment, if the new page can play on by itself.
 			// Meanwhile the song before doesn't play on (a TV takes a few seconds to reload).
@@ -436,6 +448,27 @@ class WebPlayer implements RoomPlayer {
 				else if (name !== 'AbortError') this.error = `Couldn't play this song (${name || String(e)}).`;
 			});
 		}
+	}
+
+	/**
+	 * Nothing here could play this song and the room stopped on it; now it starts it again (someone
+	 * pressed play, or YouTube's bot check should be over): try every way again.
+	 */
+	private tryAgainWithRoom(now: NowPlaying, starts: boolean): void {
+		const gaveUp = this.gaveUpOn;
+		if (gaveUp?.itemId !== now.item.itemId) return;
+		if (!starts) {
+			gaveUp.roomStopped = true;
+			return;
+		}
+		if (!gaveUp.roomStopped) return;
+		this.gaveUpOn = null;
+		this.blocked = null;
+		this.tried = { itemId: null, sources: new Set() };
+		this.computerFailed = null;
+		this.computerRetried = null;
+		this.readySent = null;
+		this.loadedItemId = null;
 	}
 
 	private setEqualizer(settings: EqSettings): void {
@@ -515,7 +548,9 @@ class WebPlayer implements RoomPlayer {
 			this.audio.removeAttribute('src');
 			this.audio.load();
 			// A second try isn't another play.
-			void tellComputer(now.item.song, this.computerRetried === now.item.itemId ? 'known' : 'started').then((has) => {
+			const again = this.toldStarted === now.item.itemId;
+			this.toldStarted = now.item.itemId;
+			void tellComputer(now.item.song, again ? 'known' : 'started').then((has) => {
 				if (load !== this.loads) return;
 				this.computerHas = has !== false;
 				this.audio.src = here;
@@ -551,6 +586,7 @@ class WebPlayer implements RoomPlayer {
 			(e: Error) => {
 				if (load !== this.loads) return;
 				this.triedFor(now.item.itemId).add('own');
+				if (e instanceof ModuleError && e.code === 'blocked') this.blocked = { itemId: now.item.itemId, until: e.retryAt ?? Date.now() + BLOCK_RETRY_MS };
 				const next = this.sourceFor(now);
 				reportProblem(`browser: ${e.message} (${songId}), playing it from ${SOURCE_NAMES[next]}`, this.room.roomCode);
 				this.load(now, streamUrl);
@@ -715,13 +751,13 @@ class WebPlayer implements RoomPlayer {
 	}
 
 	/** The room waits for its players to load a new song (`playback.starting`): this one has it (or can't play it). */
-	private reportReady(itemId: string, failed = false): void {
+	private reportReady(itemId: string, failed = false, blockedForMs: number | null = null): void {
 		if (!this.room.state?.playback.starting || this.readySent === itemId) return;
 		this.readySent = itemId;
 		// Its length too: when the room didn't look the song up itself, that's the only exact one.
 		const length = this.audio.duration;
 		const durationMs = !failed && Number.isFinite(length) && length > 0 ? Math.round(length * 1000) : null;
-		this.room.run({ kind: 'PlayerReady', itemId, speakers: false, failed, durationMs });
+		this.room.run({ kind: 'PlayerReady', itemId, speakers: false, failed, durationMs, blockedForMs });
 	}
 
 	private onError(): void {
@@ -767,9 +803,13 @@ class WebPlayer implements RoomPlayer {
 	}
 
 	private giveUp(now: NowPlaying): void {
-		this.error = `Can't play "${now.item.song.title}" on this device.`;
-		// The room doesn't wait for it (and skips the song when no player can play it).
-		this.reportReady(now.item.itemId, true);
+		const blocked = this.blocked?.itemId === now.item.itemId ? this.blocked : null;
+		this.buffering = false;
+		this.gaveUpOn = { itemId: now.item.itemId, roomStopped: false };
+		this.error = blocked ? "YouTube wants to check this isn't a bot, so this song can't play here right now." : `Can't play "${now.item.song.title}" on this device.`;
+		// The room doesn't wait for it. When no player can play it, the room skips it, or (the
+		// bot check: the song is fine) waits on it and tries again once lookups go again.
+		this.reportReady(now.item.itemId, true, blocked && Math.max(0, blocked.until - Date.now()));
 		// Nothing worked (the host may not stream to this network): the next song tries the
 		// room's link again, which often works, instead of failing the same way.
 		this.directFails = false;

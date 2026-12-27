@@ -464,6 +464,40 @@ function nothingPlays(): Promise<Result[]> {
 }
 
 /**
+ * YouTube's bot check stops every way to play a song: the room hears for how long, and when it
+ * starts the same song again ([how]: waiting for its players, or just playing, as an older room
+ * does on play), the player tries again and plays it.
+ */
+function botCheck(how: 'starting' | 'playing'): Promise<Result[]> {
+	return withPlayer('own', async (room, player) => {
+		room.movesOn = false;
+		// Held here, as the room does: only a player that has the song starts it.
+		const a = item(4, 4000, '-block');
+		const { audio } = watchAudio(player);
+		const handle = room.run.bind(room);
+		room.run = async (command) => {
+			if (command.kind !== 'PlayerReady' || !command.failed) return handle(command);
+			room.sent.push({ at: room.now(), command });
+			setTimeout(() => room.apply({ kind: 'PlaybackChanged', playback: room.playback(false, 0) }), 0);
+			return null;
+		};
+		room.play(a, roomLink(a.song));
+		await waitFor(() => room.of('PlayerReady').length > 0, 8000);
+		await sleep(1200);
+		const first = room.of('PlayerReady').map((s) => s.command);
+		const said = player.error;
+		await fetch('/unblock');
+		room.apply({ kind: 'PlaybackChanged', playback: room.playback(how === 'playing', 0, how === 'starting') });
+		await waitFor(() => !audio.paused && audio.currentTime > 0.5, 6000);
+		return [
+			{ name: `bot check (${how}): the room hears once that it can't play, and for how long`, ok: first.length === 1 && first[0].failed && near(first[0].blockedForMs, 60_000, 5000), detail: JSON.stringify(first) },
+			{ name: `bot check (${how}): says so`, ok: !!said?.includes('bot'), detail: `says ${said}` },
+			{ name: `bot check (${how}): plays when the room starts the song again`, ok: !audio.paused && audio.currentTime > 0.5 && !player.error, detail: `paused ${audio.paused} at ${audio.currentTime} s, says ${player.error}` }
+		];
+	});
+}
+
+/**
  * The song plays to the very end of its audio, also when the room's state changes often near
  * the end (each change runs sync): it isn't stopped a moment before (it was, up to 100 ms).
  */
@@ -527,6 +561,8 @@ const TESTS: Record<string, () => Promise<Result[]>> = {
 	'link-fails': linkFails,
 	'computer-second-try': computerSecondTry,
 	'nothing-plays': nothingPlays,
+	'bot-check': () => botCheck('starting'),
+	'bot-check-play': () => botCheck('playing'),
 	'to-the-very-end': toTheVeryEnd,
 	'behind-plays-out': behindPlaysOut
 };

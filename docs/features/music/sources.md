@@ -146,7 +146,8 @@ focus** (see [future ideas](../future-ideas.md)).
 - **YouTube's bot check** ✅ ("confirm you're not a bot", for a whole home network at once)
   comes rarely: song lookups carry a token that says they come from a real YouTube player,
   on a server and in the app. When it comes anyway, the room pauses on the song instead of
-  skipping songs, and a yellow shield shows on the mini player. Tapping it says what happened
+  skipping songs, and a yellow shield shows on the mini player (also when it's your own
+  computer or phone that looks the songs up, not the server). Tapping it says what happened
   and when YTMP tries again (every 2 minutes, one song, until it works; then the music plays
   on by itself), with *Try again now* (asks YouTube once) and *Play saved songs meanwhile*
   (skips songs that aren't saved until it's over). Songs downloading in the background stop

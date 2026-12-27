@@ -201,6 +201,8 @@ class Room(
     /** The music was playing when the block came (or someone pressed play since): it plays once it's over. */
     private var resumeAfterBlock = false
     private var unblockJob: Job? = null
+    /** YouTube's bot check stopped a player's own lookup of the starting song: until then. Null: none said so. */
+    private var playersBlockedUntil: Long? = null
     /** Songs skipped in a row for not being saved ([SourceBlock.savedOnly]). */
     private var skippedUnsaved = 0
     private var adminSeenAt = clock()
@@ -1093,7 +1095,7 @@ class Room(
             }
             is Command.PlayerReady -> {
                 lengthFromPlayer(command.itemId, command.durationMs)
-                ready(command.itemId, if (command.speakers) "${member.id}:speakers" else member.id, command.failed)
+                ready(command.itemId, if (command.speakers) "${member.id}:speakers" else member.id, command.failed, command.blockedForMs)
             }
             is Command.PlayerStalled -> stalled(member, command.itemId, command.positionMs)
             is Command.PlayerEnded -> playerEnded(member, command.itemId, command.positionMs)
@@ -1789,12 +1791,16 @@ class Room(
      */
     private fun waitForPlayers() {
         startGate.reset()
+        playersBlockedUntil = null
         if (!wantPlaying || notReady().isEmpty()) return
         startGate.wait(scope, mutex) { if (startGate.waiting) startWhenReady() }
     }
 
-    private fun ready(itemId: String, who: String, failed: Boolean = false) {
+    private fun ready(itemId: String, who: String, failed: Boolean = false, blockedForMs: Long? = null) {
         if (!startGate.waiting || current?.itemId != itemId) return
+        if (failed && blockedForMs != null) {
+            playersBlockedUntil = maxOf(playersBlockedUntil ?: 0L, clock() + blockedForMs.coerceIn(0, MAX_PLAYER_BLOCK_MS))
+        }
         startGate.has(who, failed)
         startWhenReady()
     }
@@ -1818,7 +1824,10 @@ class Room(
     /** Everyone has the song (or it waited long enough for [late]): it starts now, for all of them. */
     private fun startTogether(late: List<String>) {
         log.info("Room {}: starts {} after {} ms{}", code, current?.song?.id, startGate.waitedMs, if (late.isEmpty()) "" else " without $late")
-        if (startGate.anyReady(players())) playersFailedInARow = 0
+        if (startGate.anyReady(players())) {
+            playersFailedInARow = 0
+            gotSong()
+        }
         startGate.stop()
         playback.resume()
         emitPlayback()
@@ -1829,8 +1838,15 @@ class Room(
         val item = current ?: return
         log.info("Room {}: no player can play {} after {} ms", code, item.song.id, startGate.waitedMs)
         startGate.stop()
+        playersBlockedUntil?.let { until ->
+            // The song is fine: wait on it, like when the host's own lookup is refused.
+            playersFailedInARow = 0
+            return refused(item, BLOCKED_PLAYERS, until)
+        }
         if (++playersFailedInARow >= MAX_FAILED_IN_A_ROW) {
             playersFailedInARow = 0
+            // Play gets it anew and waits for the players again.
+            streamUrl = null
             emit(Event.Notice("Couldn't play songs on the devices here. Paused: press play to try again."))
             pausePlayback()
             return
@@ -1982,37 +1998,22 @@ class Room(
                 }
                 usable.onSuccess {
                     failedInARow = 0
-                    skippedUnsaved = 0
-                    if (item.song.id == blockedSong) unblocked()
                     exactDuration(item, it.durationMs)
                     resumeFrom(saved, current ?: item)
                     streamUrl = it.url
                     playback.resume()
                     emit(Event.StreamReady(item.itemId, it.url))
                     waitForPlayers()
+                    // The listeners' own lookup still has to work: then it's theirs to say.
+                    if (!startGate.waiting || it.url != ownLookupLink(item.song.id)) gotSong()
                     emitPlayback()
                 }.onFailure { e ->
                     if (e is CancellationException) throw e
                     if (e is SourceBlocked) {
                         failedInARow = 0
-                        val new = sourceBlock == null
-                        if (new) resumeAfterBlock = wantPlaying
-                        blocked(item.song.id, e)
-                        if (sourceBlock?.savedOnly != true) {
-                            // Once (older apps show only this; newer ones the icon too).
-                            if (new) emit(Event.Notice("Paused: ${e.message}"))
-                            pausePlayback()
-                            return@withLock null
-                        }
-                        // Play saved songs meanwhile: on to the next, unless none comes up.
-                        if (++skippedUnsaved >= MAX_UNSAVED_SKIPS) {
-                            skippedUnsaved = 0
-                            emit(Event.Notice("No saved songs coming up: paused until YouTube lets songs through again"))
-                            pausePlayback()
-                            return@withLock null
-                        }
-                        retireCurrent(QueueItemResult.SKIPPED)
-                        playNextFromQueue()
+                        refused(item, e.message, e.retryAtMs)
+                        // Paused on it: nothing to warm up.
+                        if (current?.itemId == item.itemId) return@withLock null
                         return@withLock queue.firstOrNull()?.takeIf { !listenersLookUp(it.song, first = true) }
                     }
                     if (e !is NotOnDevice && ++failedInARow >= MAX_FAILED_IN_A_ROW) {
@@ -2526,10 +2527,44 @@ class Room(
         }
     }
 
-    /** YouTube's bot check refused [songId] ([e]): the icon, and another try at its retry time. */
-    private fun blocked(songId: String, e: SourceBlocked) {
+    /**
+     * YouTube's bot check refused the current [item], in the host's lookup or in those of
+     * everyone playing: the room pauses on it and tries again by itself, or skips it while only
+     * saved songs play ([SourceBlock.savedOnly]).
+     */
+    private fun refused(item: QueueItem, message: String?, retryAtMs: Long?) {
+        // The next try gets the song anew and waits for the players again.
+        streamUrl = null
+        val new = sourceBlock == null
+        if (new) resumeAfterBlock = wantPlaying
+        blocked(item.song.id, retryAtMs)
+        if (sourceBlock?.savedOnly != true) {
+            // Once (older apps show only this; newer ones the icon too).
+            if (new) emit(Event.Notice("Paused: $message"))
+            pausePlayback()
+            return
+        }
+        // Play saved songs meanwhile: on to the next, unless none comes up.
+        if (++skippedUnsaved >= MAX_UNSAVED_SKIPS) {
+            skippedUnsaved = 0
+            emit(Event.Notice("No saved songs coming up: paused until YouTube lets songs through again"))
+            pausePlayback()
+            return
+        }
+        retireCurrent(QueueItemResult.SKIPPED)
+        playNextFromQueue()
+    }
+
+    /** The current song really is there (its lookup worked): the one YouTube refused ends the block. */
+    private fun gotSong() {
+        skippedUnsaved = 0
+        if (current?.song?.id == blockedSong) unblocked()
+    }
+
+    /** YouTube's bot check refused [songId]: the icon, and another try at its retry time. */
+    private fun blocked(songId: String, retryAtMs: Long?) {
         blockedSong = songId
-        val retryAt = e.retryAtMs?.takeIf { it > clock() } ?: (clock() + BLOCK_RETRY_MS)
+        val retryAt = retryAtMs?.takeIf { it > clock() } ?: (clock() + BLOCK_RETRY_MS)
         sourceBlock = SourceBlock(retryAt, savedOnly = sourceBlock?.savedOnly == true)
         emit(Event.SourceBlockChanged(sourceBlock))
         unblockJob?.cancel()
@@ -2565,6 +2600,8 @@ class Room(
                     playback.resume()
                     emitPlayback()
                 }
+                // Paused, and the listeners look it up themselves: pressing play finds out.
+                if (!wantPlaying && listenersLookUp(item.song, first = true)) return unblocked()
                 resolve(item, tryNow = now)
                 return
             }
@@ -2575,7 +2612,7 @@ class Room(
             if (sourceBlock == null || blockedSong != songId) return
             when (val e = result.exceptionOrNull()) {
                 is CancellationException -> throw e
-                is SourceBlocked -> blocked(songId, e)
+                is SourceBlocked -> blocked(songId, e.retryAtMs)
                 // It plays, or fails for its own reasons: YouTube answers again.
                 else -> unblocked()
             }
@@ -2642,6 +2679,9 @@ class Room(
         const val MAX_FAILED_IN_A_ROW = 3
         /** YouTube's bot check without a time to try again: the room tries after this long. */
         const val BLOCK_RETRY_MS = 2 * 60_000L
+        /** A player's bot check pause ([Command.PlayerReady.blockedForMs]) is waited for at most this long. */
+        const val MAX_PLAYER_BLOCK_MS = 10 * 60_000L
+        private const val BLOCKED_PLAYERS = "YouTube is blocking requests from the network of the devices playing here (bot check)."
         /** Play saved songs meanwhile: songs skipped in a row (none saved) before the room pauses. */
         const val MAX_UNSAVED_SKIPS = 25
         /** Episodes resume from where they were left after this much... */

@@ -202,6 +202,7 @@ export interface CommandPlayerReady {
   speakers: boolean;
   failed: boolean;
   durationMs: number | null;
+  blockedForMs: number | null;
 }
 
 export interface CommandPlayerStalled {

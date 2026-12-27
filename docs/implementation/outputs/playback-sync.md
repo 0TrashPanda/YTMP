@@ -226,7 +226,17 @@ skipped, most on a TV. Now a new song waits for the players, like Sonos or Spoti
   started late came in seconds into the song (the clock had run without it).
 - **Nobody can play it** (every player answered `failed`): the song is skipped
   (`Room.playersFailed`), with a notice; after three such songs in a row the room pauses
-  instead, like when the host's own lookups fail.
+  instead, like when the host's own lookups fail. Play then gets the song anew and waits for
+  the players again.
+- **YouTube's bot check in the players' own lookups** ✅: a player whose module was refused
+  says for how long (`PlayerReady.blockedForMs`, a time from now, since clocks differ). When
+  no player has the song, the room does what it does when the host is refused
+  (`Room.refused`): it pauses on the song with the shield (`sourceBlock`), and starts it again
+  at that time by itself. The block ends once a player really has the song (`Room.gotSong`).
+  The players try every way again when the room starts a song they gave up on
+  (`tryAgainWithRoom` in `player.svelte.ts` and `PlaybackService`); *Try again now* and play
+  ask this browser's module with `retry=true` (`askYoutubeAgain`; the phone's own lookup
+  waits for its pause of at most 2 minutes).
 - **Who's waited for:** online participants listening with `SetListening(startsTogether =
   true)`, phones with `SetSpeakers(startsTogether = true)`, and the host's active outputs
   (not a TV showing the party screen: its page is a participant). Older apps don't send the

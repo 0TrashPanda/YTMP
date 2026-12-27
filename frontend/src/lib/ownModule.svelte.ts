@@ -25,12 +25,16 @@ const CATALOG_TIMEOUT_MS = 12_000;
 /** The module can't be used at all (not reachable, or it turns the key down), as opposed to one song failing. */
 class ModuleDown extends Error {}
 
-/** The module answered with an error: its HTTP [status] and error [code] (`not_found`, `blocked`, …). */
+/**
+ * The module answered with an error: its HTTP [status] and error [code] (`not_found`, `blocked`, …).
+ * [retryAt] (`blocked`, YouTube's bot check): when lookups go again (epoch ms), if it says.
+ */
 export class ModuleError extends Error {
 	constructor(
 		message: string,
 		readonly status: number,
-		readonly code: string | null
+		readonly code: string | null,
+		readonly retryAt: number | null = null
 	) {
 		super(message);
 	}
@@ -166,7 +170,7 @@ async function get<T>(module: OwnModule, path: string, timeoutMs = LOOKUP_TIMEOU
 	if (answer.status < 200 || answer.status > 299) {
 		const body = parse();
 		if (answer.status === 401) throw new ModuleDown('your module turned the key down');
-		throw new ModuleError(body?.error?.message ?? `your module answered ${answer.status}`, answer.status, body?.error?.code ?? null);
+		throw new ModuleError(body?.error?.message ?? `your module answered ${answer.status}`, answer.status, body?.error?.code ?? null, body?.error?.retryAt ?? null);
 	}
 	return JSON.parse(answer.body) as T;
 }
@@ -235,6 +239,14 @@ export function switchOffOwnModule(): void {
 	void checkOwnModule();
 }
 
+/** The next lookup that's waited for asks YouTube also during the module's bot check pause, until then (ms). */
+let askAnywayUntil = 0;
+
+/** *Try again now* after YouTube's bot check: the room asks this player for the song again, and it asks YouTube once. */
+export function askYoutubeAgain(): void {
+	askAnywayUntil = Date.now() + 10_000;
+}
+
 /** Lookups ahead of time still running: asking for one now asks the module again, as urgent. */
 const early = new Set<Promise<unknown>>();
 
@@ -253,7 +265,9 @@ export async function ownStreamUrl(songId: string, soon = false): Promise<string
 		if (link && link.expiresAt - Date.now() > EXPIRY_MARGIN_MS) return link.url;
 		if (links.get(songId) === cached) links.delete(songId);
 	}
-	const lookup = noted(get<{ url: string; expiresAt: number }>(module, `songs/${encodeURIComponent(songId)}/stream${soon ? '?urgency=soon' : ''}`));
+	const anyway = !soon && Date.now() < askAnywayUntil;
+	if (anyway) askAnywayUntil = 0;
+	const lookup = noted(get<{ url: string; expiresAt: number }>(module, `songs/${encodeURIComponent(songId)}/stream${soon ? '?urgency=soon' : anyway ? '?retry=true' : ''}`));
 	links.set(songId, lookup);
 	if (soon) {
 		early.add(lookup);

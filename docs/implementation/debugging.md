@@ -139,6 +139,17 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A reason lost on the way** (Dec 2026, 0.65). In the desktop app, YouTube's bot check (a
+  2-minute pause) made the room skip three songs within a second and stop for good on the
+  fourth: *Can't play "…" on this device*. Pausing on the song and trying again by itself was
+  built and tested, but only for the host's lookups. Since players look songs up themselves,
+  the refusal reached the player, which only told the room *failed*. And play did nothing: the
+  player had given up on that song and never loaded it again.
+  *Lessons:* when work moves to another part (a lookup from the host to the player), its error
+  cases move too: check each special case the old place had. An error passed on keeps its
+  reason and when to try again. A message that says "press play to try again" gets a test that
+  presses play.
+
 - **A library method that quietly stopped being called** (found Dec 2026). The phone's player
   was meant to stay in the foreground while paused, by overriding Media3's
   `onUpdateNotification(session, startInForegroundRequired)`. In Media3 1.11 that method only

@@ -3,6 +3,7 @@
 	// when the room tries again, and what you can do meanwhile. Opened from the mini player's icon.
 	import { onDestroy } from 'svelte';
 	import { modal } from '../modal';
+	import { askYoutubeAgain } from '../ownModule.svelte';
 	import { swipeDown } from '../swipeDown';
 	import type { RoomConnection } from '../room.svelte';
 	import Icon from './Icon.svelte';
@@ -25,6 +26,7 @@
 	});
 
 	function tryNow() {
+		askYoutubeAgain();
 		void room.run({ kind: 'TryAgainNow' }, false);
 		onToast('Asking YouTube again');
 		onClose();

@@ -339,11 +339,20 @@ sealed interface Command {
      * [PlaybackStatus.starting]. When every player failed, the room skips the song.
      * [durationMs]: the song's exact length as the player has it; the room takes it when it
      * didn't look the song up itself (its listeners did, see [OwnLookups]) and listings left
-     * the length out or rounded it.
+     * the length out or rounded it. [blockedForMs] (with [failed]): YouTube's bot check stopped
+     * its own lookup, which works again after about this long (a time from now, as clocks
+     * differ). When no player has the song, the room then waits on it ([RoomState.sourceBlock])
+     * instead of skipping it.
      */
     @Serializable
     @SerialName("PlayerReady")
-    data class PlayerReady(val itemId: String, val speakers: Boolean = false, val failed: Boolean = false, val durationMs: Long? = null) : Command
+    data class PlayerReady(
+        val itemId: String,
+        val speakers: Boolean = false,
+        val failed: Boolean = false,
+        val durationMs: Long? = null,
+        val blockedForMs: Long? = null,
+    ) : Command
 
     /**
      * This participant's player ran out of data in the middle of [itemId], at [positionMs] of the

@@ -4,7 +4,9 @@ import dev.trashpanda.ytmp.protocol.ArtistRef
 import dev.trashpanda.ytmp.protocol.ClientMessage
 import dev.trashpanda.ytmp.protocol.Command
 import dev.trashpanda.ytmp.protocol.ErrorInfo
+import dev.trashpanda.ytmp.protocol.Event
 import dev.trashpanda.ytmp.protocol.MAX_START_WAIT_SECONDS
+import dev.trashpanda.ytmp.protocol.OwnLookups
 import dev.trashpanda.ytmp.protocol.PROTOCOL_VERSION
 import dev.trashpanda.ytmp.protocol.PlaybackStatus
 import dev.trashpanda.ytmp.protocol.QueuePosition
@@ -249,6 +251,87 @@ class StartTogetherTest {
         assertEquals("ytm:5", state.nowPlaying!!.item.song.id)
         assertFalse(state.playback.playing)
         assertFalse(state.playback.starting)
+    }
+
+    /** A room whose only player looks songs up itself, with songs 1 to 5 (1 plays). */
+    private suspend fun TestScope.lookingUpItself(): Pair<Room, Client> {
+        val room = newRoom()
+        val owner = room.connect("Owner", owner = true)
+        room.run(owner, Command.SetListening(true, startsTogether = true, ownLookups = OwnLookups.FIRST))
+        room.run(owner, Command.PlayNow(song(1)))
+        room.run(owner, Command.AddSongs((2..5).map(::song), QueuePosition.END))
+        runCurrent()
+        return room to owner
+    }
+
+    @Test
+    fun `the bot check in the listener's own lookup pauses on the song, and the room tries again by itself`() = runTest {
+        val (room, owner) = lookingUpItself()
+        val item = room.currentItem(owner)
+        suspend fun refuse() = room.run(owner, Command.PlayerReady(item, failed = true, blockedForMs = 120_000))
+        refuse()
+        runCurrent()
+        var state = room.state(owner)
+        assertEquals(item, state.nowPlaying!!.item.itemId, "not skipped")
+        assertEquals(120_000, state.sourceBlock?.retryAtMs)
+        assertFalse(state.playback.playing || state.playback.starting)
+
+        // Still refused at the first try: the block stays the whole time, and it waits again.
+        advanceTimeBy(121_500)
+        assertTrue(room.playback(owner).starting, "the player is asked again")
+        assertNotNull(room.state(owner).sourceBlock)
+        refuse()
+        assertFalse(room.playback(owner).starting)
+        assertEquals(1, owner.messages.count { it is ServerMessage.EventMessage && it.event is Event.Notice })
+
+        advanceTimeBy(121_500)
+        room.run(owner, Command.PlayerReady(item))
+        state = room.state(owner)
+        assertEquals(item, state.nowPlaying!!.item.itemId)
+        assertTrue(state.playback.playing)
+        assertNull(state.sourceBlock)
+    }
+
+    @Test
+    fun `playing only saved songs also skips what the listener's own lookup can't get, and stops when none come up`() = runTest {
+        val (room, owner) = lookingUpItself()
+        room.run(owner, Command.PlayerReady(room.currentItem(owner), failed = true, blockedForMs = 120_000))
+        room.run(owner, Command.PlaySavedMeanwhile)
+        runCurrent()
+        assertEquals("ytm:2", room.state(owner).nowPlaying!!.item.song.id)
+        room.run(owner, Command.PlayerReady(room.currentItem(owner), failed = true, blockedForMs = 120_000))
+        runCurrent()
+        assertEquals("ytm:3", room.state(owner).nowPlaying!!.item.song.id)
+        // This one is on the computer.
+        room.run(owner, Command.PlayerReady(room.currentItem(owner)))
+        assertTrue(room.playback(owner).playing)
+        assertEquals(true, room.state(owner).sourceBlock?.savedOnly)
+
+        room.run(owner, Command.AddSongs((10..60).map(::song), QueuePosition.END))
+        room.run(owner, Command.Skip())
+        repeat(60) {
+            runCurrent()
+            if (room.playback(owner).starting) room.run(owner, Command.PlayerReady(room.currentItem(owner), failed = true, blockedForMs = 120_000))
+        }
+        val state = room.state(owner)
+        assertFalse(state.playback.playing || state.playback.starting)
+        assertTrue(state.queue.size > 20, "it doesn't go through the whole queue: ${state.queue.size} left")
+    }
+
+    @Test
+    fun `paused after songs no player could play, play waits for the players again`() = runTest {
+        val (room, owner) = lookingUpItself()
+        repeat(3) {
+            runCurrent()
+            room.run(owner, Command.PlayerReady(room.currentItem(owner), failed = true))
+        }
+        runCurrent()
+        assertFalse(room.playback(owner).starting)
+        room.run(owner, Command.Play)
+        runCurrent()
+        assertTrue(room.playback(owner).starting, "not playing on in silence")
+        room.run(owner, Command.PlayerReady(room.currentItem(owner)))
+        assertTrue(room.playback(owner).playing)
     }
 
     @Test

@@ -38,6 +38,7 @@ import androidx.media3.datasource.TeeDataSource
 import dev.trashpanda.ytmp.host.LocalHost
 import dev.trashpanda.ytmp.host.NearbyPlaying
 import dev.trashpanda.ytmp.host.SongCache
+import dev.trashpanda.ytmp.core.SourceBlocked
 import dev.trashpanda.ytmp.protocol.Command
 import dev.trashpanda.ytmp.protocol.ProtocolJson
 import dev.trashpanda.ytmp.protocol.Song
@@ -148,6 +149,13 @@ class PlaybackService : MediaSessionService() {
 
     /** How often the current song was tried again after it didn't play from anywhere, by item. */
     private val retries = mutableMapOf<String, Int>()
+
+    /** YouTube's bot check stopped this phone's lookup of this item: when lookups go again (epoch ms). */
+    private var blocked: Pair<String, Long>? = null
+
+    /** The item nothing here could play, and whether the room has stopped on it since: starting it again is a new try. */
+    private var gaveUpOn: String? = null
+    private var stoppedSince = false
 
     /** How often the current song was loaded again from the same source after a player error that isn't the source's ([recoversInPlace]), by item. */
     private val inPlace = mutableMapOf<String, Int>()
@@ -573,6 +581,7 @@ class PlaybackService : MediaSessionService() {
             clockOffset = null
         }
         val item = target?.item
+        if (target != null && item != null) tryAgainWithRoom(target, item)
         val chosen = if (target != null && item != null) sourceFor(target, item) else Source.DIRECT
         val link = target?.let { if (item != null) urlFor(it, item, chosen) else null }
         // The song that plays here goes on from what it loaded (see [keepsLoaded]).
@@ -657,6 +666,35 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
+     * Nothing here could play this song and the room stopped on it; now it starts it again
+     * (someone pressed play, or YouTube's bot check should be over): try every way again.
+     */
+    private fun tryAgainWithRoom(target: PlaybackTarget, item: TargetItem) {
+        if (gaveUpOn != item.itemId) return
+        if (!target.playing && !target.starting) {
+            stoppedSince = true
+            return
+        }
+        if (!stoppedSince) return
+        Log.i(TAG, "the room starts ${item.songId} again: trying again")
+        gaveUpOn = null
+        blocked = null
+        retries.remove(item.itemId)
+        ownLinks.remove(item.songId)
+        if (hostItemId == item.itemId) hostItemId = null
+        readySent = null
+        loadedItemId = null
+    }
+
+    /** Nothing here can play [item]: the room doesn't wait for it (see [reportReady]). */
+    private fun giveUp(item: TargetItem?) {
+        gaveUpOn = item?.itemId
+        stoppedSince = false
+        PlaybackHub.status("error")
+        reportReady(failed = true)
+    }
+
+    /**
      * Plays next to other apps, or not. ExoPlayer holds Android's audio focus only while it
      * handles it. Without the focus, no other app can take it away, so nothing here pauses or
      * ducks, and starting to play takes it from nobody, so their sound goes on too.
@@ -708,7 +746,8 @@ class PlaybackService : MediaSessionService() {
 
     /**
      * The room waits for its players to load a new song ([PlaybackTarget.starting]): this phone
-     * has it, or ([failed]) can't play it (when no player can, the room skips it).
+     * has it, or ([failed]) can't play it (when no player can, the room skips it, or waits on it
+     * when YouTube's bot check is why, [blocked]).
      */
     private fun reportReady(failed: Boolean = false) {
         val target = current ?: return
@@ -717,8 +756,9 @@ class PlaybackService : MediaSessionService() {
         readySent = itemId
         Log.d(TAG, if (failed) "can't start $itemId" else "ready to start $itemId")
         // Its length too: when the room didn't look the song up itself, that's the only exact one.
+        val blockedFor = blocked?.takeIf { failed && it.first == itemId }?.let { ""","blockedForMs":${maxOf(0L, it.second - System.currentTimeMillis())}""" }.orEmpty()
         val length = if (!failed && exo.duration > 0) ""","durationMs":${exo.duration}""" else ""
-        PlaybackHub.command("""{"kind":"PlayerReady","itemId":${JSONObject.quote(itemId)},"failed":$failed$length}""")
+        PlaybackHub.command("""{"kind":"PlayerReady","itemId":${JSONObject.quote(itemId)},"failed":$failed$length$blockedFor}""")
     }
 
     private fun sourceFor(target: PlaybackTarget, item: TargetItem): Source = when {
@@ -789,6 +829,7 @@ class PlaybackService : MediaSessionService() {
                 val item = target.item?.takeIf { it.songId == songId } ?: return@onFailure
                 Log.w(TAG, "looking up $songId on this phone failed: ${e.message}")
                 report(target, "app: looking up $songId on the phone failed (${e.message}), playing through the host")
+                if (e is SourceBlocked) blocked = item.itemId to (e.retryAtMs ?: (System.currentTimeMillis() + BLOCK_RETRY_MS))
                 hostItemId = item.itemId
             }
             current?.let(::apply)
@@ -1090,6 +1131,11 @@ class PlaybackService : MediaSessionService() {
                 report(target, "app: ${from.label} failed for ${item.songId} (${error.errorCodeName}), now ${next.label}")
                 loadedItemId = null
                 apply(target)
+            } else if (item != null && blocked?.first == item.itemId) {
+                // The bot check lasts minutes: the room waits on the song (shown with a shield)
+                // and asks again when lookups go again, rather than trying for nothing meanwhile.
+                report(target, "app: can't play ${item.songId}: YouTube's bot check here, and the host can't get it either")
+                giveUp(item)
             } else if (item != null && (retries[item.itemId] ?: 0) < RETRY_DELAYS_MS.size) {
                 // YouTube sometimes refuses a song for a while, from every connection (403 after
                 // its first MB): rather than staying quiet for the whole song, try again later.
@@ -1114,9 +1160,7 @@ class PlaybackService : MediaSessionService() {
                 }
             } else {
                 report(target, "app: can't play ${target.item?.songId} through the host either (${error.errorCodeName}: ${error.message})")
-                PlaybackHub.status("error")
-                // It won't load: the room doesn't wait for it (and skips the song when no player can play it).
-                reportReady(failed = true)
+                giveUp(item)
             }
         }
 
@@ -1498,6 +1542,9 @@ class PlaybackService : MediaSessionService() {
 
         /** Buffering this long (ms) is logged, and reported to the host. */
         private const val LONG_BUFFERING_MS = 3000L
+
+        /** YouTube's bot check without a time to try again: after this long (like Room.BLOCK_RETRY_MS). */
+        private const val BLOCK_RETRY_MS = 2 * 60_000L
 
         /** A song that didn't play from anywhere is tried again after these waits (ms). */
         private val RETRY_DELAYS_MS = listOf(10_000L, 30_000L)

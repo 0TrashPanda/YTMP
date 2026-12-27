@@ -94,6 +94,8 @@ const json = (res, value, status = 200) => {
 async function startServer(script) {
 	/** Songs this computer was asked for (`…-busy-…` only plays the second time). */
 	const askedComputer = new Set();
+	/** YouTube's bot check: `…-block-…` songs play nowhere until `/unblock`. */
+	let blocked = true;
 	const server = createServer(async (req, res) => {
 		const url = new URL(req.url, 'http://x');
 		const path = url.pathname;
@@ -102,7 +104,12 @@ async function startServer(script) {
 			res.writeHead(200, { 'Content-Type': 'text/html' });
 			return res.end('<!doctype html><meta charset="utf-8"><title>Player test</title><script type="module" src="/harness.js"></script>');
 		}
+		if (path === '/unblock') {
+			blocked = false;
+			return json(res, {});
+		}
 		if (path === '/harness.js') {
+			blocked = true;
 			res.writeHead(200, { 'Content-Type': 'text/javascript' });
 			return res.end(script);
 		}
@@ -113,7 +120,7 @@ async function startServer(script) {
 			// `…-gone-…` plays nowhere; `…-busy-…` only from this computer, the second time.
 			const busy = id.includes('-busy-') && !(path.startsWith('/computer/') && askedComputer.has(id));
 			if (path.startsWith('/computer/')) askedComputer.add(id);
-			if (busy || id.includes('-gone-')) return json(res, { error: { message: 'not now' } }, 502);
+			if (busy || id.includes('-gone-') || (blocked && id.includes('-block-'))) return json(res, { error: { message: 'not now' } }, 502);
 			const data = audioFor(id);
 			if (!data) return json(res, { error: { message: 'no such song' } }, 404);
 			return sendAudio(req, res, data);
@@ -135,6 +142,7 @@ async function startServer(script) {
 			const seconds = Number(/len(\d+)/.exec(id)?.[1]);
 			// A song YouTube won't give it (`…-fail-…`).
 			if (id.includes('-fail-')) return json(res, { error: { code: 'unavailable', message: 'This song is not available' } }, 404);
+			if (blocked && id.includes('-block-')) return json(res, { error: { code: 'blocked', message: 'bot check', retryAt: Date.now() + 60_000 } }, 503);
 			await sleep(seconds >= 5 ? LONG_LOOKUP_MS : LATE_MS);
 			return json(res, { url: `http://${req.headers.host}/module/files/api/audio/${m[1]}`, expiresAt: Date.now() + 3600_000 });
 		}
