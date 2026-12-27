@@ -23,6 +23,7 @@ import yt_dlp
 import ytmusicapi.mixins.browsing
 import ytmusicapi.mixins.playlists
 import ytmusicapi.mixins.watch
+import ytmusicapi.parsers.search
 from ytmusicapi import LikeStatus, YTMusic
 from ytmusicapi.continuations import CONTINUATION_ITEMS, get_continuation_token
 from ytmusicapi.helpers import initialize_headers
@@ -1173,6 +1174,22 @@ def _first_part_then_token(results, limit, request_func, parse_func):
 _first_part_only = _load_parts is not None
 if _first_part_only:
     ytmusicapi.mixins.playlists.get_continuations_2025 = _first_part_then_token
+
+
+# This module loaded again (update.py, tests): ytmusicapi's own, not the one below around itself.
+_parse_search_result = getattr(ytmusicapi.parsers.search.parse_search_result, "original", ytmusicapi.parsers.search.parse_search_result)
+
+
+def _with_playlist_detail(data, result_type, *args, **kwargs):
+    """ytmusicapi's parse_search_result, keeping a playlist's views (parse.playlist_detail)."""
+    result = _parse_search_result(data, result_type, *args, **kwargs)
+    if result.get("resultType") == "playlist":
+        result.update(parse.playlist_detail(data, mixed=not result_type))
+    return result
+
+
+_with_playlist_detail.original = _parse_search_result
+ytmusicapi.parsers.search.parse_search_result = _with_playlist_detail
 
 
 def _with_straplines(rows: list) -> list:

@@ -3,7 +3,7 @@ import type { PlaylistPage, SearchItem, Song } from './protocol.gen';
 
 const song = (id: string, title = id, artist = 'Someone'): Song => ({ id, title, artists: [{ id: null, name: artist }], album: null, durationMs: 0, thumbnails: [], explicit: false, podcast: null, genre: null });
 const part = (songs: Song[], more: string | null): PlaylistPage => ({ id: 'LM', title: 'Liked music', author: null, description: null, thumbnails: [], songs, owned: false, itemIds: [], more, songCount: null }) as PlaylistPage;
-const playlist = (id: string, title: string): SearchItem => ({ kind: 'playlist', id, title, author: null, itemCount: 3, thumbnails: [] }) as SearchItem;
+const playlist = (id: string, title: string): SearchItem => ({ kind: 'playlist', id, title, author: null, itemCount: 3, views: null, thumbnails: [] }) as SearchItem;
 
 const api = vi.hoisted(() => ({
 	getPlaylist: vi.fn(),
@@ -139,7 +139,7 @@ describe("an artist's songs in your library", () => {
 	const by = (id: string, title: string, artists: { id: string | null; name: string }[]): Song => ({ ...song(id, title), artists });
 	const DAFT = { id: 'UCdaft', name: 'Daft Punk' };
 	const podcast = (id: string, author: string | null): SearchItem => ({ kind: 'podcast', id, title: id, author, thumbnails: [] });
-	const owned = (id: string, author: string | null): SearchItem => ({ kind: 'playlist', id, title: id, author, itemCount: null, thumbnails: [] });
+	const owned = (id: string, author: string | null): SearchItem => ({ kind: 'playlist', id, title: id, author, itemCount: null, views: null, thumbnails: [] });
 
 	it('finds songs by the artist ID, also as one of several artists, in the order of Liked music', () => {
 		const songs = [

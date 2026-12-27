@@ -44,6 +44,13 @@ the next search. Songs and videos play like songs (tap = add to queue); albums, 
 playlists open their page. **Podcasts** and **Episodes** have chips too (see below);
 profiles are left out.
 
+**Playlists in a list** ✅: under the *Community playlists* and *Featured playlists* chips, each
+playlist is a row with its whole title, who made it, how many songs it has and (community
+playlists) its views. On a wide screen songs and views are in columns on the right; on a phone they're
+under the title. The song counts of community playlists fill in a moment after the results.
+With a mouse, a play button on the cover plays the playlist (like *Play* in its menu) and ⋮
+opens its menu; holding or right-clicking a row does too.
+
 **Your library in search** ✅ (signed in to YouTube Music): *All* has a section **From your
 library** with what matches in your liked songs, playlists and podcasts, by title or artist;
 capitals, accents and small typos don't matter. The rest of the results never wait for it.

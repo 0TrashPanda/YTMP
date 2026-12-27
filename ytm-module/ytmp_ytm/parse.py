@@ -125,9 +125,31 @@ def search_item(r: dict) -> dict | None:
             "title": r.get("title") or "",
             "author": author_name(r.get("author")),
             "itemCount": int(count) if isinstance(count, (int, str)) and str(count).isdigit() else None,
+            "views": r.get("views"),
             "thumbnails": thumbnails(r.get("thumbnails") or []),
         }
     return None  # profiles, …
+
+
+def playlist_detail(row: dict, mixed: bool) -> dict:
+    """What a playlist's row in a search says after its author, which ytmusicapi drops or only reads
+    in English: {"itemCount": 50} for YouTube Music's own ("50 songs"), {"views": "1.8K views"}
+    (as written, in the page's language) for everyone else's. {} when it says neither.
+    [mixed]: from the search for everything, where "Playlist • " comes first."""
+    columns = row.get("flexColumns") or []
+    if len(columns) < 2:
+        return {}
+    runs = ((columns[1].get("musicResponsiveListItemFlexColumnRenderer") or {}).get("text") or {}).get("runs") or []
+    # author • detail; without either, an author like "50 Cent" could pass for the detail.
+    if len(runs) != (5 if mixed else 3):
+        return {}
+    text = runs[-1].get("text") or ""
+    if not text[:1].isdigit():
+        return {}
+    playlist_id = ((row.get("navigationEndpoint") or {}).get("browseEndpoint") or {}).get("browseId") or ""
+    if playlist_id.removeprefix("VL").startswith("RDCLAK"):
+        return {"itemCount": int(re.sub(r"\D", "", text))}
+    return {"views": text}
 
 
 def home_item(c: dict) -> dict | None:

@@ -1,6 +1,7 @@
 import time
 
 import pytest
+import ytmusicapi.parsers.search
 
 from ytmp_ytm import core, parse
 
@@ -1143,3 +1144,28 @@ def test_new_episodes_past_the_first_are_still_episodes_without_a_lookup(monkeyp
     songs = ytm.playlist(core.NEW_EPISODES, personal=True)["songs"]
     assert FakeAnonymous.lookups == lookups + 1
     assert songs[1]["podcast"] == core._UNKNOWN_PODCAST
+
+
+def _playlist_row(playlist_id: str, *texts: str) -> dict:
+    def column(runs):
+        return {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": t} for t in runs]}}}
+
+    return {"flexColumns": [column(["Mix"]), column(texts)], "navigationEndpoint": {"browseEndpoint": {"browseId": playlist_id}}}
+
+
+def test_a_playlist_in_search_keeps_its_views():
+    result = ytmusicapi.parsers.search.parse_search_results(
+        [{"musicResponsiveListItemRenderer": _playlist_row("VLPL1", "High Scores", " • ", "1.8K views")}], "playlist", "Community playlists")
+    item = parse.search_item(result[0])
+    assert (item["author"], item["itemCount"], item["views"]) == ("High Scores", None, "1.8K views")
+
+
+def test_playlist_detail():
+    detail = parse.playlist_detail
+    assert detail(_playlist_row("VLPL1", "Playlist", " • ", "Me", " • ", "669K views"), mixed=True) == {"views": "669K views"}
+    # YouTube Music's own say their songs, in any language.
+    assert detail(_playlist_row("VLRDCLAK5uy_x", "YouTube Music", " • ", "1.134 nummers"), mixed=False) == {"itemCount": 1134}
+    # Only an author, also one that starts with a number.
+    assert detail(_playlist_row("VLPL1", "Playlist", " • ", "50 Cent"), mixed=True) == {}
+    assert detail(_playlist_row("VLPL1", "50 Cent"), mixed=False) == {}
+    assert detail({}, mixed=False) == {}

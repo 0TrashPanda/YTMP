@@ -8,7 +8,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getAlbum, getArtist, getPlaylist, getPlaylistPart, getPodcast, topSongs } from '../api';
 	import { whileBusy } from '../busy.svelte';
-	import { cardLink, cardMenu, type CardTarget } from '../cardMenu.svelte';
+	import { cardActions, cardLink, cardMenu, type CardTarget } from '../cardMenu.svelte';
 	import { isPinned, togglePin } from '../home.svelte';
 	import { keepInView } from '../keepInView';
 	import { modal } from '../modal';
@@ -86,6 +86,15 @@
 			onToast(e instanceof Error ? e.message : `Couldn't load ${target.title}`);
 		}
 	}
+
+	// The play button on a playlist's cover (PlaylistRows.svelte).
+	$effect(() => {
+		const play = (target: CardTarget) => void withList(target, (b) => b.playNow());
+		cardActions.play = play;
+		return () => {
+			if (cardActions.play === play) cardActions.play = null;
+		};
+	});
 
 	/** The first song of an album or playlist, or an artist's top song: where a radio starts. */
 	async function radioFrom(target: CardTarget) {

@@ -1572,6 +1572,7 @@ export interface SearchItemPlaylist {
   author: string | null;
   itemCount: number | null;
   thumbnails: Thumbnail[];
+  views: string | null;
 }
 
 export interface SearchItemPodcast {

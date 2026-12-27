@@ -122,7 +122,7 @@ So the operations below are the contract for both. HTTP is only the transport on
 { "kind": "song", "song": Song, "video": false }        // videos play like songs
 { "kind": "album", "album": AlbumSummary, "artists": [ArtistRef] }
 { "kind": "artist", "id": "UC…", "name": "Daft Punk", "thumbnails": [...] }
-{ "kind": "playlist", "id": "VLPL…", "title": "…", "author": "…", "itemCount": 35, "thumbnails": [...] }
+{ "kind": "playlist", "id": "VLPL…", "title": "…", "author": "…", "itemCount": 35, "views": null, "thumbnails": [...] }   // community playlists: "views": "1.8K views" and no itemCount
 { "kind": "podcast", "id": "MPSP…", "title": "The Daily", "author": "…", "thumbnails": [...] }   // episodes are "song" items with song.podcast set
 ```
 

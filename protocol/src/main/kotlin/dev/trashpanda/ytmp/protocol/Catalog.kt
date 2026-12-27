@@ -175,6 +175,8 @@ sealed interface SearchItem {
         /** Number of songs, when the source says. */
         val itemCount: Int?,
         val thumbnails: List<Thumbnail>,
+        /** How often it was viewed, as the source writes it ("1.8K views"); null when it doesn't say. */
+        val views: String? = null,
     ) : SearchItem
 }
 

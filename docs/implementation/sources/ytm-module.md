@@ -34,6 +34,17 @@ Still read by their titles, in ytmusicapi (not verified in other languages): an 
 shelves (albums, singles, videos, playlists: `parse_channel_contents`), and the kind of a search
 result in the mixed search (from its subtitle, "Playlist • …").
 
+## Song counts of community playlists ✅
+
+YouTube Music's search says how many songs its own (featured) playlists have, but only the views
+of everyone else's. ytmusicapi drops the views, so `core._with_playlist_detail` reads them from
+the row (`parse.playlist_detail`). The song counts come from the playlists' own pages: the web
+app (`playlistCounts.svelte.ts`) asks for the first part of each playlist whose row is on
+screen, at most 4 at a time, and only under the playlist chips, not in *All*. The list never
+waits for them. Measured 2026-12-27: 0.1–0.25 s each, 20 in 0.9 s. They're ordinary pages (the
+same as opening the playlist, and cached the same way, so it then opens at once), not song
+lookups. A count that fails stays empty and isn't asked again until the web app is reloaded.
+
 ## YouTube's bot check and PO tokens ✅
 
 After too many lookups from one network (yt-dlp's estimate: ~300 songs an hour signed out),

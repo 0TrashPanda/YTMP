@@ -21,6 +21,7 @@
 	import type { RadioFrom, AlbumRef, ArtistRef, PodcastRef, SearchItem, SearchPage, SearchType, Song } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
 	import CardGrid from './CardGrid.svelte';
+	import PlaylistRows from './PlaylistRows.svelte';
 	import SongList from './SongList.svelte';
 	import Icon from './Icon.svelte';
 	import Skeleton from './Skeleton.svelte';
@@ -173,6 +174,9 @@
 	}
 
 	const card = (item: SearchItem, yours = false) => itemCard(item, { onArtist, onAlbum, onPlaylist: (p) => onPlaylist(p, yours), onPodcast });
+
+	/** The playlist chips: rows with details instead of cards. */
+	const playlistRows = (section: Shown) => !section.mine && type !== 'all' && (section.type === 'community_playlists' || section.type === 'featured_playlists');
 
 	const cards = (items: SearchItem[], yours: boolean) => items.flatMap((i) => card(i, yours) ?? []);
 
@@ -354,6 +358,8 @@
 							</button>
 						</div>
 					</div>
+				{:else if playlistRows(section)}
+					<PlaylistRows {room} items={section.items} {onPlaylist} />
 				{:else}
 					<SongList {room} songs={songs(section.items)} {onToast} {onMenu} />
 					{#if cards(section.items, section.mine).length}
