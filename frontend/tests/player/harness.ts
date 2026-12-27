@@ -427,6 +427,42 @@ function linkFails(): Promise<Result[]> {
 	});
 }
 
+/** This computer can't play it at first, and nothing else can: it's asked once more, and plays. */
+function computerSecondTry(): Promise<Result[]> {
+	return withPlayer('computer', async (room, player) => {
+		room.movesOn = false;
+		const a = item(3, 0, '-busy');
+		const { audio } = watchAudio(player);
+		room.play(a, roomLink(a.song));
+		await waitFor(() => !audio.paused && audio.currentTime > 0.5, 10_000);
+		const ready = room.of('PlayerReady');
+		return [
+			{ name: 'computer fails once: plays from it the second time', ok: !audio.paused && !player.error && new URL(audio.currentSrc).pathname.startsWith('/computer/'), detail: `paused ${audio.paused}, ${audio.currentSrc}, says ${player.error}` },
+			{ name: 'computer fails once: PlayerReady once, not failed', ok: ready.length === 1 && !ready[0].command.failed, detail: JSON.stringify(ready.map((s) => s.command)) }
+		];
+	});
+}
+
+/** Nothing can play it: the player says so once, and doesn't keep trying. */
+function nothingPlays(): Promise<Result[]> {
+	return withPlayer('computer', async (room, player) => {
+		room.movesOn = false;
+		const a = item(3, 0, '-gone');
+		const { events } = watchAudio(player);
+		room.play(a, roomLink(a.song));
+		await waitFor(() => !!player.error, 10_000);
+		const errors = () => events.filter((e) => e.type === 'error').length;
+		const before = errors();
+		await sleep(2500);
+		const ready = room.of('PlayerReady');
+		return [
+			{ name: 'nothing plays: says so', ok: !!player.error, detail: `says ${player.error}` },
+			{ name: 'nothing plays: the room hears it once', ok: ready.length === 1 && !!ready[0].command.failed, detail: JSON.stringify(ready.map((s) => s.command)) },
+			{ name: 'nothing plays: stops trying', ok: errors() === before && before <= 4, detail: `${before} errors, then ${errors()}` }
+		];
+	});
+}
+
 /**
  * The song plays to the very end of its audio, also when the room's state changes often near
  * the end (each change runs sync): it isn't stopped a moment before (it was, up to 100 ms).
@@ -489,6 +525,8 @@ const TESTS: Record<string, () => Promise<Result[]>> = {
 	'skip-while-computer-answers': skipWhileComputerAnswers,
 	'own-module-fails': ownModuleFails,
 	'link-fails': linkFails,
+	'computer-second-try': computerSecondTry,
+	'nothing-plays': nothingPlays,
 	'to-the-very-end': toTheVeryEnd,
 	'behind-plays-out': behindPlaysOut
 };

@@ -92,6 +92,8 @@ const json = (res, value, status = 200) => {
 };
 
 async function startServer(script) {
+	/** Songs this computer was asked for (`…-busy-…` only plays the second time). */
+	const askedComputer = new Set();
 	const server = createServer(async (req, res) => {
 		const url = new URL(req.url, 'http://x');
 		const path = url.pathname;
@@ -107,7 +109,12 @@ async function startServer(script) {
 		// The host: its audio, and whether it has the song saved.
 		if ((m = /^\/(?:computer\/)?api\/audio\/([^/]+)\/saved$/.exec(path))) return json(res, { saved: true });
 		if ((m = /^\/(?:computer\/|module\/files\/)?api\/audio\/([^/]+)$/.exec(path))) {
-			const data = audioFor(decodeURIComponent(m[1]));
+			const id = decodeURIComponent(m[1]);
+			// `…-gone-…` plays nowhere; `…-busy-…` only from this computer, the second time.
+			const busy = id.includes('-busy-') && !(path.startsWith('/computer/') && askedComputer.has(id));
+			if (path.startsWith('/computer/')) askedComputer.add(id);
+			if (busy || id.includes('-gone-')) return json(res, { error: { message: 'not now' } }, 502);
+			const data = audioFor(id);
 			if (!data) return json(res, { error: { message: 'no such song' } }, 404);
 			return sendAudio(req, res, data);
 		}

@@ -190,7 +190,8 @@ the disk without another lookup.
   artist pages of its own device to the host (`computer.svelte.ts`, `isMine`).
 - **Playing**: the web player (`player.svelte.ts`) plays from the host when the song is this
   computer's, or when the cache is on and it's a YouTube Music song (not a podcast, at most an
-  hour): `computerAudio`. If that fails it plays the usual way. The badge says *This computer*
+  hour): `computerAudio`. If that fails it plays the usual way, and when
+  every other way fails too, this computer is asked once more (it goes on fetching the song). The badge says *This computer*
   when the song is here already (its own music, or `POST /api/desktop/started` answers
   `{ here: true }`: the cache had it before it came up next, `SongCache.hadBefore`), and *Your
   module* while this computer's module looks it up, or fetched it just now as the song before

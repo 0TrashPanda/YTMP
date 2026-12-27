@@ -845,8 +845,10 @@ class YtmCore:
         if not fresh and (cached := self._cached_stream(vid)):
             return cached
         if fresh:
+            # Out of the cache at once: whoever else asks meanwhile (the player, on its own) waits
+            # for the new link instead of getting the refused one.
             with self._lock:
-                refused = self._streams.get(vid)
+                refused = self._streams.pop(vid, None)
             if refused and refused.client == "visionos" and self._cut_off.seen():
                 log.warning("stream %s: YouTube refused the usual player's link: the TV player for %d min",
                             vid, _CUT_OFF_PAUSE_S // 60)

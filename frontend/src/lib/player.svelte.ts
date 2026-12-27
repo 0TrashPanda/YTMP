@@ -188,6 +188,8 @@ class WebPlayer implements RoomPlayer {
 	private computerHas = $state(true);
 	/** The song that didn't play from this computer: it plays the usual way now. */
 	private computerFailed: string | null = null;
+	/** The item this computer got its second try for, after every other way failed too. */
+	private computerRetried: string | null = null;
 	/** The ways already tried for this item (the next one in the order comes after a failure). */
 	private tried: { itemId: string | null; sources: Set<Source> } = { itemId: null, sources: new Set() };
 	/** Counts loads, so a lookup that finishes after the song changed is ignored. */
@@ -512,7 +514,8 @@ class WebPlayer implements RoomPlayer {
 			// and the room took that as this song's length (and ended it there).
 			this.audio.removeAttribute('src');
 			this.audio.load();
-			void tellComputer(now.item.song, 'started').then((has) => {
+			// A second try isn't another play.
+			void tellComputer(now.item.song, this.computerRetried === now.item.itemId ? 'known' : 'started').then((has) => {
 				if (load !== this.loads) return;
 				this.computerHas = has !== false;
 				this.audio.src = here;
@@ -731,6 +734,7 @@ class WebPlayer implements RoomPlayer {
 			reportProblem(`browser can't play ${songId} from this computer: ${MEDIA_ERRORS[error?.code ?? 0] ?? 'unknown error'}`, this.room.roomCode);
 			this.computerFailed = now.item.itemId;
 			this.fromComputer = false;
+			if (this.computerRetried === now.item.itemId) return this.giveUp(now);
 			this.loadedItemId = null;
 			this.sync();
 			return;
@@ -742,24 +746,33 @@ class WebPlayer implements RoomPlayer {
 		if (from === 'direct' && isYoutubeSong(songId) && !(now.streamUrl ?? '').startsWith('/')) this.directFails = true;
 		if (from === 'own') forgetOwnStream(songId);
 		const next = this.nextSource(now);
+		// This computer failed first, but it goes on fetching the song (YouTube refused its link
+		// halfway, say) and often has it by now: once more before giving up.
+		const again = !next && this.computerFailed === now.item.itemId && this.computerRetried !== now.item.itemId;
 		reportProblem(
 			`browser can't play ${songId} from ${SOURCE_NAMES[from]}: ` +
 				`${MEDIA_ERRORS[error?.code ?? 0] ?? 'unknown error'}${error?.message ? ` (${error.message})` : ''} at ${Math.round(this.audio.currentTime)} s` +
 				(this.eq ? ' with the equalizer (CORS)' : '') +
-				(next ? `, switching to ${SOURCE_NAMES[next]}` : ''),
+				(next ? `, switching to ${SOURCE_NAMES[next]}` : again ? ', trying this computer again' : ''),
 			this.room.roomCode
 		);
-		if (next) {
+		if (again) {
+			this.computerRetried = now.item.itemId;
+			this.computerFailed = null;
+		}
+		if (next || again) {
 			this.loadedItemId = null;
 			this.sync();
-		} else {
-			this.error = `Can't play "${now.item.song.title}" on this device.`;
-			// The room doesn't wait for it (and skips the song when no player can play it).
-			this.reportReady(now.item.itemId, true);
-			// Nothing worked (the host may not stream to this network): the next song tries the
-			// room's link again, which often works, instead of failing the same way.
-			this.directFails = false;
-		}
+		} else this.giveUp(now);
+	}
+
+	private giveUp(now: NowPlaying): void {
+		this.error = `Can't play "${now.item.song.title}" on this device.`;
+		// The room doesn't wait for it (and skips the song when no player can play it).
+		this.reportReady(now.item.itemId, true);
+		// Nothing worked (the host may not stream to this network): the next song tries the
+		// room's link again, which often works, instead of failing the same way.
+		this.directFails = false;
 	}
 
 	private unload(): void {

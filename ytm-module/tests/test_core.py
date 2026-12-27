@@ -1015,6 +1015,28 @@ def test_two_asking_for_a_fresh_link_at_once_get_one_lookup(monkeypatch):
     assert len(calls) == 1
 
 
+def test_a_refused_link_is_not_given_out_while_a_new_one_is_looked_up(monkeypatch):
+    # The song cache hit the cut-off; the player asks for the link meanwhile: it waits for the
+    # new one (it got the refused one from the cache).
+    started = core.threading.Event()
+
+    class SlowYdl(FakeYdl):
+        def extract_info(self, url, download):
+            started.set()
+            core.time.sleep(0.2)
+            return super().extract_info(url, download)
+
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", SlowYdl)
+    monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999&c=TVHTML5")
+    ytm = _bare_core()
+    ytm._streams = {"abc": _old_link(client="visionos")}
+    cache = core.threading.Thread(target=lambda: ytm.stream("ytm:abc", fresh=True))
+    cache.start()
+    assert started.wait(5)
+    assert ytm.stream("ytm:abc").url.startswith("https://new")
+    cache.join(5)
+
+
 def test_without_the_tv_player_the_usual_one_still_plays(monkeypatch):
     calls = []
 
