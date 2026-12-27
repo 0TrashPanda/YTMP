@@ -44,7 +44,7 @@
 	import { preferences } from '../../preferences.svelte';
 	import type { AccountInfo, AuthServerInfo, HostInfo } from '../../protocol.gen';
 	import type { RoomConnection } from '../../room.svelte';
-	import { ADD_LIMITS, BUSY_DELAYS, MAX_ASK_COUNTS, load as loadSettings, onAccount, settings, type CloseRoom, type PlaylistPick, type ReduceMotion, type ToastPlace, type UpNextMenu, type SharedSongLook, type Setting } from '../../settings.svelte';
+	import { ADD_LIMITS, BUSY_DELAYS, MAX_ASK_COUNTS, MESSAGE_SECONDS, PODCAST_AHEAD, PODCAST_BACK, load as loadSettings, onAccount, settings, type CloseRoom, type PlaylistPick, type ReduceMotion, type ToastPlace, type UpNextMenu, type SharedSongLook, type Setting } from '../../settings.svelte';
 	import { canTapShare } from '../../share.svelte';
 	import { PAGE_SIZES, saved, type BackLimit, type DislikeButton, type HeadphonesAction, type ImageQuality, type SmallFirst, type SwipeOpens, type TabOrder, type RelatedFrom, type TallPlayer, type VideoArt, type ClearRoomBy } from '../../storage';
 	import { fold, LABELS, mark, matches, rowsOf, searchWords } from '../../settingsSearch';
@@ -675,7 +675,26 @@
 				hint="Skips the quiet parts of an episode, so it takes less time. Only when you're the only one listening: the room follows you."
 				setting={settings.skipSilence}
 			/>
-		{:else}
+		{/if}
+		{#if !inApp}<h3 class="-mb-3 text-xs font-medium tracking-wide text-muted uppercase">Podcasts</h3>{/if}
+		<Choice
+			label="Back button"
+			hint="How far the back button under an episode goes."
+			setting={settings.podcastBack}
+			options={PODCAST_BACK.map((s) => [s, `${s} s`]) as [number, string][]}
+		/>
+		<Choice
+			label="Ahead button"
+			hint="How far the ahead button under an episode goes."
+			setting={settings.podcastAhead}
+			options={PODCAST_AHEAD.map((s) => [s, `${s} s`]) as [number, string][]}
+		/>
+		<Toggle
+			label="Speed per show"
+			hint="A show plays at the speed you last picked for it. The speed is for everyone in the room, so in a party it changes theirs too."
+			setting={settings.podcastSpeedPerShow}
+		/>
+		{#if !inApp}
 			<p class="text-xs text-muted">Keyboard (<kbd>?</kbd> shows them all): <kbd>Space</kbd> or <kbd>K</kbd> play/pause · <kbd>N</kbd> next · <kbd>P</kbd> previous · <kbd>←</kbd> <kbd>→</kbd> 10 seconds back or ahead · <kbd>↑</kbd> <kbd>↓</kbd> volume · <kbd>/</kbd> search.</p>
 		{/if}
 	{:else if id === 'adding'}
@@ -857,6 +876,12 @@
 				['left', 'Bottom left (computers)']
 			] as [ToastPlace, string][]}
 		/>
+		<Choice
+			label="How long messages stay"
+			hint="A message with Undo stays this long. Others stay about half as long; what others in the room did, a bit longer."
+			setting={settings.messageSeconds}
+			options={MESSAGE_SECONDS.map((s) => [s, `${s} seconds`]) as [number, string][]}
+		/>
 	{:else if id === 'player'}
 		<Choice
 			label="Order of the tabs"
@@ -903,6 +928,11 @@
 			label="Song playing above Up next"
 			hint="On a phone, with Up next, Lyrics or Related open: the song playing stays at the top, with play/pause and next, like YouTube Music. Tap it to go back to the player."
 			setting={settings.upNextSongRow}
+		/>
+		<Toggle
+			label="Volume slider in the player"
+			hint="On a phone, a volume slider under the controls. While speakers play, it moves all of them together, like Room volume in Play on; else this phone's volume in YTMP. Computers have one in the player bar."
+			setting={settings.playerVolume}
 		/>
 		<Choice
 			label="Dislike button in the player"

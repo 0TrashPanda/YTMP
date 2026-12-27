@@ -67,7 +67,8 @@
 	import { RoomConnection } from '../../../lib/room.svelte';
 	import { searchFills, shows } from '../../../lib/soloLook.svelte';
 	import { setSoloRoom } from '../../../lib/gestures.svelte';
-	import { load as loadSettings, settings } from '../../../lib/settings.svelte';
+	import { applyShowSpeed } from '../../../lib/podcastSpeed';
+	import { load as loadSettings, messageMs, settings } from '../../../lib/settings.svelte';
 	import { saved } from '../../../lib/storage';
 	import { moduleStatus, switchOffOwnModule } from '../../../lib/ownModule.svelte';
 	import { appUpdate } from '../../../lib/appUpdate.svelte';
@@ -508,7 +509,7 @@
 			for (const t of toasts) clearTimeout(toastTimers.get(t.id));
 			toasts = [entry];
 		} else toasts.push(entry);
-		toastTimers.set(id, setTimeout(() => dismissToast(id), entry.action ? 6000 : 3000));
+		toastTimers.set(id, setTimeout(() => dismissToast(id), messageMs(entry.action ? 6000 : 3000)));
 	}
 
 	function dismissToast(id: number) {
@@ -522,6 +523,11 @@
 	$effect(() => {
 		setSoloRoom(solo);
 		return () => setSoloRoom(false);
+	});
+	// An episode plays at the speed you picked for its show (Settings → Playback → Speed per show).
+	let speedFor: string | null = null;
+	$effect(() => {
+		if (room) speedFor = applyShowSpeed(room, speedFor);
 	});
 
 	// The phone's Back button (the app asks the page first, see MainActivity): close what's

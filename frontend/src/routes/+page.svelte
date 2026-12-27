@@ -16,7 +16,7 @@
 	import RoomCovers from '../lib/components/RoomCovers.svelte';
 	import { desktopApp } from '../lib/ownModule.svelte';
 	import type { HostInfo, RoomInfo, RoomOpenMode, RoomVisibility, SyncedRoom } from '../lib/protocol.gen';
-	import { settings } from '../lib/settings.svelte';
+	import { messageMs, settings } from '../lib/settings.svelte';
 	import { saved } from '../lib/storage';
 	import SharedSong from '../lib/components/SharedSong.svelte';
 	import SongShareSheet from '../lib/components/SongShareSheet.svelte';
@@ -366,7 +366,7 @@
 
 	function closeWithUndo(room: RoomInfo) {
 		finishClosing(); // An earlier one closes now.
-		closing = { room, timer: setTimeout(finishClosing, CLOSE_UNDO_MS) };
+		closing = { room, timer: setTimeout(finishClosing, messageMs(CLOSE_UNDO_MS)) };
 	}
 
 	function finishClosing() {

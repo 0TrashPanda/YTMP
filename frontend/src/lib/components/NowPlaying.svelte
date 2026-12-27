@@ -38,6 +38,7 @@
 	import RepeatButton from './RepeatButton.svelte';
 	import ShuffleButton from './ShuffleButton.svelte';
 	import OutputsSheet from './OutputsSheet.svelte';
+	import PlayerVolume from './PlayerVolume.svelte';
 	import Progress from './Progress.svelte';
 	import QueuePanel from './QueuePanel.svelte';
 	import SearchResults from './SearchResults.svelte';
@@ -645,6 +646,9 @@
 							<RepeatButton {room} size={26} class="p-[11px]" />
 						{/if}
 					</div>
+					{#if settings.playerVolume.value}
+						<PlayerVolume {room} {player} />
+					{/if}
 					<div class="flex items-center justify-center gap-2">
 						{#if shows(room, 'playingOn')}
 							<button

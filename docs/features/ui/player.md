@@ -12,7 +12,8 @@ Like YTM:
   title: what's next (*Next:* and its title) when something is queued or in autoplay, else the artist. **Tap it or swipe it up** to open the full player (in a party room it opens on Up next, so the queue is one tap away); swiped, the player comes up with the finger, like YTM, and slides back down when let go low (a quick flick up opens it).
 - **Full player** ✅: the album art (with its blurred colours behind it), the song (the
   artist, album and podcast open their page), the position (click or drag to seek), previous,
-  play/pause, next (and back 10 s / ahead 30 s for episodes), with **shuffle** and
+  play/pause, next (and back 10 s / ahead 30 s for episodes, as set in *Settings → Playback →
+  Podcasts*: back 5, 10, 15 or 30 s, ahead 10, 15, 30 or 60 s), with **shuffle** and
   **repeat** on either side for music, like YTM. At the top: close (˅) and the song menu (⋮).
   Below the controls it says where the music plays, which opens *Play on*, with **Start radio** (an outlined button)
   beside it (starts a radio from the song). On phones the **next song** shows under that, in
@@ -95,7 +96,14 @@ Like YTM:
   at a time, and ones that follow each other become one: three songs added quickly say *Added 3
   songs to the queue*, with one **Undo** that takes all three out again. *Where messages show*:
   **in the middle** (default) or, on a computer, **at the bottom left** like YTM. Swipe one down
-  to hide it. Screen readers read them out.
+  to hide it. Screen readers read them out. *How long messages stay* ✅ (4, 6, 8 or 12 s,
+  default 6): how long one with **Undo** stays; a plain one stays half as long, what others in
+  the room did and the Undo after removing songs 8/6 as long (so the default is as before), and
+  closing a room from the room list keeps its Undo as long as a message with Undo.
+- **Volume slider in the player** ✅ (*Settings → Player*, off by default; phones, computers
+  have one in the player bar): under the controls. While speakers play (the room's own, or the
+  ones near a phone that says its volume) it's the room volume, moving them together as in
+  *Play on*; else this device's volume in YTMP.
 - **Long titles slide** ✅ in the full player, like YTM: a song title too long to fit waits,
   slides along slowly to show the rest, and starts over. *Settings → Player → Slide long
   titles* (on by default) switches it off (cut off with "…" then); never with Reduce motion.

@@ -4,6 +4,7 @@
 	import { keepInView } from '../keepInView';
 	import type { RoomConnection } from '../room.svelte';
 	import NumberField from './NumberField.svelte';
+	import { rememberShowSpeed } from '../podcastSpeed';
 
 	let { room, onToast, class: className = '', up = false }: { room: RoomConnection; onToast: (text: string) => void; class?: string; up?: boolean } = $props();
 
@@ -17,8 +18,10 @@
 	async function pick(s: number) {
 		open = false;
 		if (s === speed) return;
+		const song = room.state?.nowPlaying?.item.song;
 		const error = await room.run({ kind: 'SetSpeed', speed: s });
 		if (error && !room.wasNoticed(error)) onToast(error.message);
+		else if (!error) rememberShowSpeed(song, s);
 	}
 </script>
 

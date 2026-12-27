@@ -27,6 +27,11 @@ export type SharedSongLook = 'page' | 'sheet';
 export const ADD_LIMITS = { min: 10, max: 5000 };
 /** At most this many choices when it asks how many. */
 export const MAX_ASK_COUNTS = 6;
+/** The choices for the podcast back and ahead buttons, in seconds. */
+export const PODCAST_BACK = [5, 10, 15, 30];
+export const PODCAST_AHEAD = [10, 15, 30, 60];
+/** The choices for how long messages stay (Settings → Look), in seconds; 6 is the default. */
+export const MESSAGE_SECONDS = [4, 6, 8, 12];
 /** The wait before "Adding …" shows, in ms. */
 export const BUSY_DELAYS = { max: 5000 };
 
@@ -212,6 +217,11 @@ export const settings = {
 	remotePlay: new Setting('remotePlay', true, bool, flag('ytmp.remotePlay')),
 	/** The app skips silent parts of podcast episodes, when you listen alone. */
 	skipSilence: new Setting('skipSilence', false, bool, flag('ytmp.skipSilence')),
+	/** Podcasts: the back and ahead buttons skip this many seconds. */
+	podcastBack: new Setting('podcastBack', 10, (raw) => (PODCAST_BACK.includes(raw as number) ? (raw as number) : undefined)),
+	podcastAhead: new Setting('podcastAhead', 30, (raw) => (PODCAST_AHEAD.includes(raw as number) ? (raw as number) : undefined)),
+	/** Podcasts: a show plays at the speed you last picked for it (podcastSpeed.ts), kept in [podcastSpeeds] by show id. */
+	podcastSpeedPerShow: new Setting('podcastSpeedPerShow', false, bool),
 	/** In the app, the volume buttons change the speakers' and TVs' volume while the room plays there and not on the phone. */
 	volumeKeys: new Setting('volumeKeys', true, bool),
 	/** In the app, music plays at the same time as another app's sound (an audiobook, a video); neither stops the other. */
@@ -271,11 +281,15 @@ export const settings = {
 	/** Messages that follow each other become one ("Added 3 songs to the queue"); off: each shows, stacked. */
 	toastMerge: new Setting('toastMerge', true, bool),
 	toastPlace: new Setting('toastPlace', 'center' as ToastPlace, toastPlace),
+	/** How long a message with a button (Undo) stays, in seconds; the others stay as long in proportion ([messageMs]). */
+	messageSeconds: new Setting('messageSeconds', 6, (raw) => (MESSAGE_SECONDS.includes(raw as number) ? (raw as number) : undefined)),
 	upNextMenu: new Setting('upNextMenu', 'line' as UpNextMenu, upNextMenu),
 	/** Up next's ⋮ → Show time until: each song's time is how long until it's over / since it started. */
 	upNextTimeUntil: new Setting('upNextTimeUntil', false, bool),
 	/** The full player's song title slides along when it's too long, like YTM (Marquee.svelte). */
 	titleScroll: new Setting('titleScroll', true, bool),
+	/** Phones: a volume slider under the controls in the full player (the room volume while speakers play). */
+	playerVolume: new Setting('playerVolume', false, bool),
 	/** Phones: the song playing, with play/pause, above Up next, Lyrics and Related, like YTM (Settings → Player). */
 	upNextSongRow: new Setting('upNextSongRow', true, bool),
 	/** On a touch screen, holding doesn't select text (text fields still can); app.css's `hold-no-select`. */
@@ -301,6 +315,7 @@ export const settings = {
 	gesturesSoloList: new Setting<Record<string, unknown>>('gesturesSoloList', {}, object),
 	gesturesSoloQueue: new Setting<Record<string, unknown>>('gesturesSoloQueue', {}, object),
 	gesturesSoloAutoplay: new Setting<Record<string, unknown>>('gesturesSoloAutoplay', {}, object),
+	podcastSpeeds: new Setting<Record<string, unknown>>('podcastSpeeds', {}, object),
 	/** Home and your library load new ones after this many minutes (0: only when you pull down). */
 	homeRefresh: new Setting('homeRefresh', 6 * 60, count(0, 7 * 24 * 60)),
 	/** Songs friends shared show on Home this many days, then go (0: until you take them off). They stay on the friend's page. */
@@ -361,3 +376,11 @@ export function load(): Promise<void> {
 
 /** Settings can be different on this device: you're logged in, so they follow your account. */
 export const onAccount = () => preferences.onAccount;
+
+/**
+ * How long a message stays that stays [ms] at the default (Settings → Look → How long messages
+ * stay: 6 seconds for one with Undo, so 3 for a plain one and 8 for what others did).
+ */
+export function messageMs(ms: number): number {
+	return Math.round((ms * settings.messageSeconds.value) / 6);
+}

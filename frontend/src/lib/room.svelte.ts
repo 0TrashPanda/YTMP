@@ -14,7 +14,7 @@ import { identity } from './account';
 import { appUpdate } from './appUpdate.svelte';
 import { deviceName } from './deviceVolume';
 import { effectivePermissions } from './permissions';
-import { settings } from './settings.svelte';
+import { messageMs, settings } from './settings.svelte';
 import { saved } from './storage';
 import { applyEvent } from './roomEvents';
 import { predict, type Sender } from './optimistic';
@@ -409,7 +409,7 @@ export class RoomConnection {
 		this.undo = undo;
 		this.undoCommand = commandId;
 		clearTimeout(this.undoTimer);
-		this.undoTimer = setTimeout(() => (this.undo = null), 8000);
+		this.undoTimer = setTimeout(() => (this.undo = null), messageMs(8000));
 	}
 
 	/** Shows what [command] will most likely do, until the host answers. False when that can't be told. */
@@ -564,7 +564,7 @@ export class RoomConnection {
 	private addNotice(text: string): void {
 		const id = ++this.noticeId;
 		this.notices.push({ id, text });
-		setTimeout(() => this.dismissNotice(id), NOTICE_MS);
+		setTimeout(() => this.dismissNotice(id), messageMs(NOTICE_MS));
 	}
 
 	private startClockSync(): void {

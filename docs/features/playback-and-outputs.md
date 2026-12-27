@@ -297,6 +297,13 @@ your phone, as it does when your phone starts a song a moment late. With others 
 or music playing, nothing is skipped. Not tried on a phone yet (see
 [playback sync](../implementation/outputs/playback-sync.md)).
 
+## Speed per podcast show ✅
+
+*Settings → Playback → Podcasts → Speed per show* (off by default): the speed you pick for an
+episode is kept for its show, and when an episode of that show starts, the room plays it at
+that speed again. The room has one speed for everyone, so in a party it changes theirs too
+(whoever has the setting on and may change the speed). Kept on your account, up to 200 shows.
+
 ## Sleep timer ✅
 
 Stops the music automatically, for example when falling asleep. Like YouTube Music's, it's
