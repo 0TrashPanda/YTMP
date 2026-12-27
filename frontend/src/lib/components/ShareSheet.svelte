@@ -6,6 +6,7 @@
 	import Icon from './Icon.svelte';
 	import { setSoloHidden } from '../soloLook.svelte';
 	import { getHost } from '../api';
+	import { copyLink, shareLink } from '../share.svelte';
 	import TapShareHint from './TapShareHint.svelte';
 	import { swipeDown } from '../swipeDown';
 
@@ -56,22 +57,13 @@
 	const link = $derived(info ? `${base}/room/${info.code}` : '');
 	const qr = $derived(link ? renderSVG(link, { whiteColor: '#ffffff', blackColor: '#000000', border: 2 }) : '');
 
-	async function copy(text: string, what: string) {
+	async function copyCode() {
+		const code = info?.code ?? '';
 		try {
-			await navigator.clipboard.writeText(text);
-			onToast(`${what} copied`);
+			await navigator.clipboard.writeText(code);
+			onToast('Room code copied');
 		} catch {
-			onToast(text);
-		}
-	}
-
-	/** The phone's own share sheet (WhatsApp, messages…), or copy where there's none. */
-	async function share() {
-		if (!navigator.share) return copy(link, 'Link');
-		try {
-			await navigator.share({ title: info?.name, text: `Join ${info?.name} on YTMP`, url: link });
-		} catch {
-			// Closed without sharing.
+			onToast(code);
 		}
 	}
 
@@ -135,13 +127,13 @@
 			<p class="text-center text-sm text-muted">Scan with a phone camera, or open the link in a browser.</p>
 			<TapShareHint url={link} what="this room" />
 			<!-- The code to type, labelled, then Share (the phone's share sheet) and Copy link side by side. -->
-			<button class="hit flex flex-col items-center" onclick={() => copy(info?.code ?? '', 'Room code')} aria-label="Copy the room code {info?.code}">
+			<button class="hit flex flex-col items-center" onclick={copyCode} aria-label="Copy the room code {info?.code}">
 				<span class="text-xs text-muted">Room code</span>
 				<span class="flex items-center gap-2 font-mono text-3xl font-bold tracking-[0.2em]">{info?.code}<Icon name="copy" size={20} class="text-muted" /></span>
 			</button>
 			<div class="grid w-full grid-cols-2 gap-2">
-				<button class="flex items-center justify-center gap-2 rounded-full bg-white py-3 font-medium text-black" onclick={share}><Icon name="share" size={20} />Share link</button>
-				<button class="flex items-center justify-center gap-2 rounded-full bg-raised py-3 font-medium hover:bg-line" onclick={() => copy(link, 'Link')}><Icon name="copy" size={20} />Copy link</button>
+				<button class="flex items-center justify-center gap-2 rounded-full bg-white py-3 font-medium text-black" onclick={() => shareLink(`Join ${info?.name} on YTMP`, link, onToast)}><Icon name="share" size={20} />Share link</button>
+				<button class="flex items-center justify-center gap-2 rounded-full bg-raised py-3 font-medium hover:bg-line" onclick={() => copyLink(link, onToast)}><Icon name="copy" size={20} />Copy link</button>
 			</div>
 			{#if host?.kind === 'phone'}
 				<p class="text-center text-xs text-muted">Friends must be on the same Wi-Fi as this phone.</p>
