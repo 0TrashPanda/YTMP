@@ -93,7 +93,7 @@ Like YTM:
   of 4 on a wider screen), and a row of **playlists or albums** shows whole cards, never one
   cut off at the edge; a row with few gets bigger cards that fill it. The ‹ › buttons only
   show when a row scrolls.
-- **Library** ✅ (with a linked YouTube Music account): your playlists and podcasts (phones: a list with small covers, like YTM; computers: covers). The
+- **Library** ✅ (with a linked YouTube Music account): your playlists and podcasts (phones: a list with small covers, like YTM; computers: covers), with a chip per kind (Playlists, Podcasts) to show only that. The
   search bar at the top searches only your library here ([search](search.md); *Settings →
   Search*). With that setting off, a search field on the page finds them by name or author as
   you type. It's forgiving: typos ("chlil"), letters in order or initials ("rdtrip", "rt"
@@ -345,7 +345,7 @@ says "Added … in your next turn"), unless you have the *Reorder* permission.
 
 ## YTMP-specific additions on top of a YTM-like UI
 
-- **Room bar** ✅: room name, room code, participants, sharing (QR code)
+- **Room bar** ✅: room name, room code, participants, sharing (QR code, the room code under its name, *Share link* through the phone's share sheet and *Copy link*)
 - **Queue** ✅ showing who added each song
 - **Room management** screens ✅ for admins (permissions, roles, kicking, settings)
 - **Room switcher** for multiple solo rooms ✅ (the room list)

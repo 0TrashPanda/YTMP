@@ -31,6 +31,8 @@
 	let library = $state<HomePage | null>(null);
 	let error = $state<string | null>(null);
 	let query = $state('');
+	/** A chip: only that section (Playlists, Podcasts…), like YouTube Music's library. */
+	let only = $state<string | null>(null);
 
 	const sections = $derived(
 		(library?.sections ?? [])
@@ -44,6 +46,7 @@
 			}))
 			.filter((section) => section.cards.length)
 	);
+	const shownSections = $derived(only ? sections.filter((s) => s.title === only) : sections);
 
 	$effect(() => {
 		void youtube.version;
@@ -119,7 +122,15 @@
 				{/if}
 			</label>
 		{/if}
-		{#each sections as section, i (section.title + i)}
+		{#if sections.length > 1}
+			<!-- Chips: one kind only (tap again for all). -->
+			<div class="-mt-4 -mb-2 flex gap-2 overflow-x-auto px-2 [scrollbar-width:none]" role="group" aria-label="Show">
+				{#each sections as section (section.title)}
+					<button class="hit shrink-0 rounded-full px-4 py-2 text-sm font-medium {only === section.title ? 'bg-white text-black' : 'bg-raised hover:bg-line'}" aria-pressed={only === section.title} onclick={() => (only = only === section.title ? null : section.title)}>{section.title}</button>
+				{/each}
+			</div>
+		{/if}
+		{#each shownSections as section, i (section.title + i)}
 			<section class="flex flex-col gap-3">
 				<h2 class="px-2 text-xl font-bold sm:text-2xl">{section.title}</h2>
 				<!-- Phones: a list, like YouTube Music's library (more at a glance); computers: covers. -->
