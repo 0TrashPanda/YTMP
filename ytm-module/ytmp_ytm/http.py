@@ -179,9 +179,9 @@ def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastA
         return ytm.lyrics(song_id)
 
     @app.get("/songs/{song_id}/stream", dependencies=[Depends(check_key)])
-    def stream(song_id: str, urgency: str | None = None, retry: bool = False):
+    def stream(song_id: str, urgency: str | None = None, retry: bool = False, refused: int | None = None):
         # urgency: now (default), looking, soon (the next song), background; see urgency.py.
-        return ytm.stream(song_id, level=urgency_of(urgency), retry=retry).to_json()
+        return ytm.stream(song_id, level=urgency_of(urgency), retry=retry, refused=refused).to_json()
 
     @app.get("/songs/{song_id}/audio", dependencies=[Depends(check_key)])
     async def audio(song_id: str, range: str | None = Header(default=None), urgency: str | None = None):

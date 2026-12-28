@@ -54,6 +54,9 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.server.response.header
+import io.ktor.server.request.httpMethod
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -229,6 +232,11 @@ class DesktopHost(private val config: Config) {
 
     /** The window on this host's own page: its cookie's value (new each start), and the one-time tickets the app gets it with. */
     private val windowSecret = randomHex(24)
+    /**
+     * Opens the songs' audio and nothing else ([AudioAddress]). Made from the app's key, so it's
+     * the same when this host starts again while the window is open.
+     */
+    private val audioKey = MessageDigest.getInstance("SHA-256").digest("audio:${config.key}".toByteArray()).joinToString("") { "%02x".format(it) }
     private val tickets = java.util.concurrent.ConcurrentHashMap<String, Long>()
     /** Songs' audio: this computer's music, the song cache, else YouTube through the module. */
     private val audio = local.audio(cache.audio(ytm))
@@ -353,6 +361,14 @@ class DesktopHost(private val config: Config) {
                 finish()
                 return@intercept
             }
+            // The window's audio player on Linux loads songs from here itself ([AudioAddress]).
+            if (path.startsWith(AUDIO_PATH) && call.request.httpMethod == HttpMethod.Get &&
+                MessageDigest.isEqual(call.request.queryParameters["key"].orEmpty().toByteArray(), audioKey.toByteArray())
+            ) {
+                // For the equalizer: Web Audio only hears audio that allows it.
+                call.response.header(HttpHeaders.AccessControlAllowOrigin, "*")
+                return@intercept
+            }
             val given = call.request.header(HttpHeaders.Authorization).orEmpty().toByteArray()
             val cookie = call.request.cookies[WINDOW_COOKIE].orEmpty().toByteArray()
             if (!MessageDigest.isEqual(given, "Bearer ${config.key}".toByteArray()) && !MessageDigest.isEqual(cookie, windowSecret.toByteArray())) {
@@ -443,6 +459,8 @@ class DesktopHost(private val config: Config) {
         get("/health") { call.respondText("ok") }
         route("/desktop") {
             // The window's way onto this host's own page (the app asks with the key: desktop/src-tauri).
+            // Where the window's audio player gets songs on Linux (WebKitGTK's can't load `ytmphost://`).
+            get("/audio-address") { call.respond(AudioAddress("http://127.0.0.1:${config.port}$AUDIO_PATH", audioKey)) }
             post("/window-ticket") { call.respond(WindowTicket(newTicket())) }
             // A room of your server carries on here while it can't be reached, and goes back (DesktopAway).
             post("/away") { call.respond(away.takeIn(call.receive<DesktopAway.TakeIn>())) }
@@ -641,6 +659,10 @@ class DesktopHost(private val config: Config) {
     @Serializable
     data class YoutubeSign(val cookie: String? = null)
 
+    /** A song's audio for the window's player: [base] + its ID + `?key=` [key]. */
+    @Serializable
+    data class AudioAddress(val base: String, val key: String)
+
     @Serializable
     data class WindowTicket(val ticket: String)
 
@@ -697,6 +719,7 @@ class DesktopHost(private val config: Config) {
 
         private fun randomHex(bytes: Int): String =
             ByteArray(bytes).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        private const val AUDIO_PATH = "/api/audio/"
         private const val KEPT_PLAYING = 3
         private const val KEPT_NOTICES = 20
         private const val DISCOVERY_DELAY_MS = 3_000L

@@ -284,20 +284,21 @@ class OnDeviceYtm(context: Context, language: String = "en", location: String = 
 
     /**
      * The song's audio address, as urgent as the coroutine's [Urgency] says (none: someone waits
-     * for it, first in line); [TryAgainNow] also during YouTube's bot check pause.
+     * for it, first in line); [TryAgainNow] also during YouTube's bot check pause. [refused]: when
+     * the link YouTube refused expires (epoch ms), so it isn't the one given again.
      */
-    suspend fun stream(songId: String, fresh: Boolean = false): Stream {
+    suspend fun stream(songId: String, fresh: Boolean = false, refused: Long? = null): Stream {
         val context = currentCoroutineContext()
         // urgency.py's levels: NOW = 1 … BACKGROUND = 4.
         val level = (context[Urgency] ?: Urgency.NOW).ordinal + 1
         val retry = context[TryAgainNow] != null
-        return playbackFirst.stream { streamNow(songId, fresh, level, retry) }
+        return playbackFirst.stream { streamNow(songId, fresh, level, retry, refused) }
     }
 
-    private suspend fun streamNow(songId: String, fresh: Boolean, level: Int, retry: Boolean): Stream =
+    private suspend fun streamNow(songId: String, fresh: Boolean, level: Int, retry: Boolean, refused: Long?): Stream =
         runPython {
             botGuard
-            val info = core.callAttr("stream", songId, fresh, level, retry)
+            val info = core.callAttr("stream", songId, fresh, level, retry, refused)
             val headers = info["http_headers"]!!.asMap().entries.associate { (k, v) -> k.toString() to v.toString() }
             // Python's None arrives as null.
             Stream(info["url"].toString(), headers, info["duration_ms"]?.toLong())

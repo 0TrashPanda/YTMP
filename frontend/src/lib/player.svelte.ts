@@ -11,7 +11,7 @@ import type { RoomConnection } from './room.svelte';
 import { settings } from './settings.svelte';
 import { saved, type SongSource } from './storage';
 import { pickSource, SOURCE_NAMES } from './songSources';
-import { computerAudio, tellComputer } from './computer.svelte';
+import { computerAudio, fetchAhead, tellComputer } from './computer.svelte';
 import { onThisPhone } from './offlinePlaylists.svelte';
 import { ALONE_TOLERANCE_MS, correction, looseCorrection, LOOSE_SETTLE_MS, ownRate, targetPosition } from './sync';
 
@@ -201,6 +201,8 @@ class WebPlayer implements RoomPlayer {
 	private gaveUpOn: { itemId: string; roomStopped: boolean } | null = null;
 	/** YouTube's bot check stopped your module's lookup of this item: when lookups go again (epoch ms). */
 	private blocked: { itemId: string; until: number } | null = null;
+	/** The item YouTube refused your own module's link for: it gets one of another kind, tried once ([again]: not yet). */
+	private ownRefused: { itemId: string; again: boolean } | null = null;
 	/** The ways already tried for this item (the next one in the order comes after a failure). */
 	private tried: { itemId: string | null; sources: Set<Source> } = { itemId: null, sources: new Set() };
 	/** Counts loads, so a lookup that finishes after the song changed is ignored. */
@@ -467,6 +469,7 @@ class WebPlayer implements RoomPlayer {
 		this.tried = { itemId: null, sources: new Set() };
 		this.computerFailed = null;
 		this.computerRetried = null;
+		this.ownRefused = null;
 		this.readySent = null;
 		this.loadedItemId = null;
 	}
@@ -606,10 +609,9 @@ class WebPlayer implements RoomPlayer {
 		const song = (state?.queue[0] ?? state?.autoplay[0])?.song;
 		if (!song || song.id === this.lookedUpNext) return;
 		// From this computer's song cache: asking for its start has the cache fetch it now.
-		const here = computerAudio(song);
-		if (here) {
+		if (computerAudio(song)) {
 			this.lookedUpNext = song.id;
-			if (song.id.startsWith('ytm:')) void tellComputer(song, 'known').then(() => fetch(here, { headers: { Range: 'bytes=0-1' } }).catch(() => {}));
+			void fetchAhead(song);
 			return;
 		}
 		if (this.source !== 'own' || this.fromComputer) return;
@@ -780,8 +782,24 @@ class WebPlayer implements RoomPlayer {
 		// The room's YouTube link is probably tied to the host's internet connection: the next
 		// songs skip it too.
 		if (from === 'direct' && isYoutubeSong(songId) && !(now.streamUrl ?? '').startsWith('/')) this.directFails = true;
-		if (from === 'own') forgetOwnStream(songId);
-		const next = this.nextSource(now);
+		if (from === 'own') {
+			// Not a decode error, nor the equalizer (YouTube's links don't allow it: CORS).
+			const refused = error?.code !== MediaError.MEDIA_ERR_DECODE && !this.eq;
+			forgetOwnStream(songId, refused);
+			// YouTube refused the link: your module looks up one of another kind right away, for when
+			// nothing else plays it either. That costs one lookup per refused link, and saves the
+			// song (waiting for it takes 2–8 s; without it the song was skipped).
+			if (refused && this.ownRefused?.itemId !== now.item.itemId) {
+				this.ownRefused = { itemId: now.item.itemId, again: true };
+				void ownStreamUrl(songId).catch(() => {});
+			}
+		}
+		let next = this.nextSource(now);
+		if (!next && this.ownRefused?.itemId === now.item.itemId && this.ownRefused.again) {
+			this.ownRefused.again = false;
+			this.triedFor(now.item.itemId).delete('own');
+			next = this.nextSource(now);
+		}
 		// This computer failed first, but it goes on fetching the song (YouTube refused its link
 		// halfway, say) and often has it by now: once more before giving up.
 		const again = !next && this.computerFailed === now.item.itemId && this.computerRetried !== now.item.itemId;

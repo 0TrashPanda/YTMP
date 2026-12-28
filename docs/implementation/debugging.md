@@ -139,6 +139,20 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A fallback that hid a broken first choice** (Dec 2026, 0.65.2). On Linux the desktop app
+  skipped a song that was saved whole on the computer: *Couldn't play "…" here: skipped*.
+  WebKitGTK can't play audio from the app's `ytmphost://` address (it hands audio to GStreamer,
+  which doesn't know it), so the song cache never played a single song there. Nobody saw it,
+  because the next way (YouTube's link) stepped in every time, until YouTube refused that one
+  too. And that refusal was never told to the module: the player loads the link itself, so the
+  module gave the same refused link again on every try (in 0 ms, the log said). Two earlier
+  fixes the same day mended the YouTube ways and left the first one broken.
+  *Lessons:* when the last way fails, ask why each way before it failed too, not only the last.
+  A log where a saved song still asks YouTube is that sign. Whoever hits a refusal tells the one
+  that keeps the link. Test audio in the engine that ships (the AppImage's WebKitGTK, muted, on
+  `broadwayd`, with plain `http://` next to it as a check of the test itself): `fetch` working at
+  an address says nothing about `<audio>`.
+
 - **A reason lost on the way** (Dec 2026, 0.65). In the desktop app, YouTube's bot check (a
   2-minute pause) made the room skip three songs within a second and stop for good on the
   fourth: *Can't play "…" on this device*. Pausing on the song and trying again by itself was

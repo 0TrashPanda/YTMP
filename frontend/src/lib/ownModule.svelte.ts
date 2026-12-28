@@ -267,7 +267,15 @@ export async function ownStreamUrl(songId: string, soon = false): Promise<string
 	}
 	const anyway = !soon && Date.now() < askAnywayUntil;
 	if (anyway) askAnywayUntil = 0;
-	const lookup = noted(get<{ url: string; expiresAt: number }>(module, `songs/${encodeURIComponent(songId)}/stream${soon ? '?urgency=soon' : anyway ? '?retry=true' : ''}`));
+	const query = new URLSearchParams();
+	if (soon) query.set('urgency', 'soon');
+	if (anyway) query.set('retry', 'true');
+	if (refused.has(songId)) query.set('refused', String(refused.get(songId)));
+	const lookup = noted(get<{ url: string; expiresAt: number }>(module, `songs/${encodeURIComponent(songId)}/stream${String(query) && `?${query}`}`));
+	lookup.then((link) => {
+		given.set(songId, link.expiresAt);
+		refused.delete(songId);
+	}).catch(() => {});
 	links.set(songId, lookup);
 	if (soon) {
 		early.add(lookup);
@@ -297,9 +305,16 @@ export function prefetchOwnStream(songId: string): void {
 	if (moduleUsable() && isYoutubeSong(songId)) ownStreamUrl(songId, true).catch(() => {});
 }
 
-/** Forgets a link that didn't play, so the next try asks again. */
-export function forgetOwnStream(songId: string): void {
+/** Links YouTube refused, by their `expiresAt`: the module hears so with the next lookup of the song, or it gives the same link again. */
+const refused = new Map<string, number>();
+/** The `expiresAt` of each song's last link. */
+const given = new Map<string, number>();
+
+/** Forgets a link that didn't play, so the next try asks again; [byYoutube]: YouTube refused it, so for another one. */
+export function forgetOwnStream(songId: string, byYoutube: boolean): void {
 	links.delete(songId);
+	const expiresAt = given.get(songId);
+	if (byYoutube && expiresAt !== undefined) refused.set(songId, expiresAt);
 }
 
 /** Checks the address and key: the module's version, or throws with a readable reason. */

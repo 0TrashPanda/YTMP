@@ -35,7 +35,11 @@ const MAX_CACHED_MS = 60 * 60 * 1000;
 const MB = 1024 * 1024;
 
 /** This computer's music and cache; null until asked (and always outside a desktop app that has them). */
-export const computer = $state({ status: null as ComputerStatus | null });
+export const computer = $state({
+	status: null as ComputerStatus | null,
+	/** Where the audio player loads this computer's songs on Linux ([computerAudio]); null: not known (or an older app). */
+	audio: null as { base: string; key: string } | null
+});
 
 /** The desktop app has its own host (0.46 on: older apps don't). */
 export function onComputer(): boolean {
@@ -79,7 +83,12 @@ function combine(music: MusicStatus, cache: SongCacheStatus): ComputerStatus {
 export async function loadComputer(): Promise<ComputerStatus | null> {
 	if (!onComputer()) return null;
 	try {
-		const [music, cache] = await Promise.all([ask<MusicStatus>('/api/desktop/music'), ask<SongCacheStatus>('/api/cache')]);
+		const [music, cache, audio] = await Promise.all([
+			ask<MusicStatus>('/api/desktop/music'),
+			ask<SongCacheStatus>('/api/cache'),
+			desktopApp()?.platform === 'linux' ? ask<{ base: string; key: string }>('/api/desktop/audio-address').catch(() => null) : null
+		]);
+		computer.audio = audio;
 		computer.status = combine(music, cache);
 		watchForRequests();
 		void passYoutube();
@@ -189,14 +198,33 @@ function cacheTakes(song: Song): boolean {
 	return (computer.status?.cacheMb ?? 0) > 0 && song.id.startsWith('ytm:') && !song.podcast && song.durationMs <= MAX_CACHED_MS;
 }
 
+/** This computer has [song], or its song cache takes it as it plays. */
+const playsHere = (song: Song): boolean => isMine(song.id) || cacheTakes(song);
+
 /**
  * Where this computer plays [song] from itself, or null: a song of its own music, or (with the
- * song cache on) a YouTube Music song, which the cache keeps as it plays.
+ * song cache on) a YouTube Music song, which the cache keeps as it plays. For an audio element
+ * only: on Linux those can't load the app's `ytmphost://` address (WebKitGTK hands audio to
+ * GStreamer, which doesn't know it), so there the app's host itself; an older app doesn't say
+ * where that is, and then its songs play the usual way.
  */
 export function computerAudio(song: Song): string | null {
+	const app = desktopApp();
+	if (!app?.host || !playsHere(song)) return null;
+	const id = encodeURIComponent(song.id);
+	if (app.platform !== 'linux') return `${app.host}/api/audio/${id}`;
+	return computer.audio && `${computer.audio.base}${id}?key=${computer.audio.key}`;
+}
+
+/**
+ * [song] comes next: has the song cache fetch it now, by asking for its start. Through the
+ * app's own address: a `fetch` to the host itself is blocked on an https page (WebKitGTK).
+ */
+export async function fetchAhead(song: Song): Promise<void> {
 	const host = desktopApp()?.host;
-	if (!host || (!isMine(song.id) && !cacheTakes(song))) return null;
-	return `${host}/api/audio/${encodeURIComponent(song.id)}`;
+	if (!host || !song.id.startsWith('ytm:')) return;
+	await tellComputer(song, 'known');
+	await fetch(`${host}/api/audio/${encodeURIComponent(song.id)}`, { headers: { Range: 'bytes=0-1' } }).catch(() => {});
 }
 
 /**

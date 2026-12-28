@@ -443,6 +443,26 @@ function computerSecondTry(): Promise<Result[]> {
 	});
 }
 
+/**
+ * YouTube refuses the module's link and nothing else plays the song: the module hears so and
+ * gives another one, which plays. (The module gave the same refused link every time.)
+ */
+function ownLinkRefused(): Promise<Result[]> {
+	return withPlayer('own', async (room, player) => {
+		room.movesOn = false;
+		const a = item(3, 0, '-refused');
+		const { audio, events } = watchAudio(player);
+		room.play(a, roomLink(a.song));
+		await waitFor(() => !audio.paused && audio.currentTime > 0.5, 10_000);
+		const ready = room.of('PlayerReady');
+		return [
+			{ name: 'link refused: plays from another link of the own module', ok: !audio.paused && !player.error && audio.currentSrc.includes('/module/') && audio.currentSrc.includes('other=1'), detail: `paused ${audio.paused}, ${audio.currentSrc}, says ${player.error}` },
+			{ name: 'link refused: PlayerReady once, not failed', ok: ready.length === 1 && !ready[0].command.failed, detail: JSON.stringify(ready.map((s) => s.command)) },
+			{ name: 'link refused: each way tried once before', ok: events.filter((e) => e.type === 'error').length <= 3, detail: `${events.filter((e) => e.type === 'error').length} errors` }
+		];
+	});
+}
+
 /** Nothing can play it: the player says so once, and doesn't keep trying. */
 function nothingPlays(): Promise<Result[]> {
 	return withPlayer('computer', async (room, player) => {
@@ -568,6 +588,7 @@ const TESTS: Record<string, () => Promise<Result[]>> = {
 	'own-module-fails': ownModuleFails,
 	'link-fails': linkFails,
 	'computer-second-try': computerSecondTry,
+	'own-link-refused': ownLinkRefused,
 	'nothing-plays': nothingPlays,
 	'bot-check': () => botCheck('starting'),
 	'bot-check-play': () => botCheck('playing'),

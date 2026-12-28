@@ -113,13 +113,18 @@ your server), `HostKind.COMPUTER`.
 
 - **Only for the app**: it listens on `127.0.0.1` only, on a free port, and answers only with
   the key the app made for this start (`Authorization: Bearer …`; `/api/health` without, for
-  the app to see it's up). Requests from elsewhere get 401.
+  the app to see it's up; songs' audio also with its own key, below). Requests from elsewhere get 401.
 - **The window reaches it through the app**: `ytmphost://localhost/api/…` (Windows:
   `http://ytmphost.localhost/api/…`, `HOST_BASE`, given to the page as `YtmpDesktop.host`). The
   app's protocol handler (`host_request` in `main.rs`) passes method, path, `Range`,
   `Content-Type` and body on with the key, answers CORS (`OPTIONS` itself) so the server's page
   may `fetch` it, and caps a song's open range to 4 MB per answer (`piece`): Tauri keeps each
   answer in memory, the player asks on.
+- **Songs' audio on Linux comes from the host itself**: WebKitGTK's `<audio>` can't load
+  `ytmphost://` (`fetch` and pictures can). The page asks `GET /api/desktop/audio-address`
+  through the app and gets `http://127.0.0.1:<port>/api/audio/` and a key that opens only that
+  path (`AudioAddress`; made from the app's key, so the same after the host restarts). An older
+  app doesn't answer: its songs play the usual way, without trying this computer first.
 - **Started and watched like the module** (`module.rs`: `Sidecars`, `Kind::Host`): restarted
   when it stops, in the same kind of job object on Windows (`PR_SET_PDEATHSIG` on Linux), so
   it ends with the app. Its output goes to the host's log (`logs.rs`). Env:

@@ -26,6 +26,9 @@ const LATE_MS = 1200;
  */
 const LONG_LOOKUP_MS = 5000;
 
+/** When the link YouTube refuses (`…-refused-…`) expires: how the player says which one it was. */
+const REFUSED_EXPIRES = 4_000_000_000_000;
+
 function findChrome() {
 	const candidates = [
 		process.env.YTMP_CHROME,
@@ -94,6 +97,8 @@ const json = (res, value, status = 200) => {
 async function startServer(script) {
 	/** Songs this computer was asked for (`…-busy-…` only plays the second time). */
 	const askedComputer = new Set();
+	/** Links of `…-refused-…` songs the player said YouTube refused: only then it gets one that plays. */
+	const refusedLinks = new Set();
 	/** YouTube's bot check: `…-block-…` songs play nowhere until `/unblock`. */
 	let blocked = true;
 	const server = createServer(async (req, res) => {
@@ -120,7 +125,8 @@ async function startServer(script) {
 			// `…-gone-…` plays nowhere; `…-busy-…` only from this computer, the second time.
 			const busy = id.includes('-busy-') && !(path.startsWith('/computer/') && askedComputer.has(id));
 			if (path.startsWith('/computer/')) askedComputer.add(id);
-			if (busy || id.includes('-gone-') || (blocked && id.includes('-block-'))) return json(res, { error: { message: 'not now' } }, 502);
+			const refused = id.includes('-refused-') && !(path.startsWith('/module/') && url.searchParams.has('other'));
+			if (refused || busy || id.includes('-gone-') || (blocked && id.includes('-block-'))) return json(res, { error: { message: 'not now' } }, 502);
 			const data = audioFor(id);
 			if (!data) return json(res, { error: { message: 'no such song' } }, 404);
 			return sendAudio(req, res, data);
@@ -144,7 +150,10 @@ async function startServer(script) {
 			if (id.includes('-fail-')) return json(res, { error: { code: 'unavailable', message: 'This song is not available' } }, 404);
 			if (blocked && id.includes('-block-')) return json(res, { error: { code: 'blocked', message: 'bot check', retryAt: Date.now() + 60_000 } }, 503);
 			await sleep(seconds >= 5 ? LONG_LOOKUP_MS : LATE_MS);
-			return json(res, { url: `http://${req.headers.host}/module/files/api/audio/${m[1]}`, expiresAt: Date.now() + 3600_000 });
+			// The module keeps a link until it hears that very one was refused.
+			if (id.includes('-refused-') && url.searchParams.get('refused') === String(REFUSED_EXPIRES)) refusedLinks.add(id);
+			const other = refusedLinks.has(id) ? '?other=1' : '';
+			return json(res, { url: `http://${req.headers.host}/module/files/api/audio/${m[1]}${other}`, expiresAt: id.includes('-refused-') && !other ? REFUSED_EXPIRES : Date.now() + 3600_000 });
 		}
 		// Problem reports and the like.
 		if (path.startsWith('/api/')) {

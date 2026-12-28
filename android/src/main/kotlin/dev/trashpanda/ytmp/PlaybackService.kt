@@ -143,6 +143,8 @@ class PlaybackService : MediaSessionService() {
 
     /** Stream links this phone looked up itself, by song ID. Main thread only. */
     private val ownLinks = mutableMapOf<String, String>()
+    /** This phone's links YouTube refused, by when they expire (ms): the module gives another one next time. */
+    private val refusedLinks = mutableMapOf<String, Long>()
     private val lookingUp = mutableSetOf<String>()
     /** The next song [lookUpNext] last looked up ahead of time. */
     private var lookedUpNext: String? = null
@@ -822,9 +824,12 @@ class PlaybackService : MediaSessionService() {
         if (!lookingUp.add(songId)) return
         scope.launch {
             // Starting Python takes a moment the first time: not on the main thread.
-            val result = runCatching { withContext(Dispatchers.IO) { (application as YtmpApp).host.ytm }.stream(songId).url }
+            val result = runCatching { withContext(Dispatchers.IO) { (application as YtmpApp).host.ytm }.stream(songId, refused = refusedLinks[songId]).url }
             lookingUp.remove(songId)
-            result.onSuccess { ownLinks[songId] = it }.onFailure { e ->
+            result.onSuccess {
+                ownLinks[songId] = it
+                refusedLinks.remove(songId)
+            }.onFailure { e ->
                 val target = current ?: return@onFailure
                 val item = target.item?.takeIf { it.songId == songId } ?: return@onFailure
                 Log.w(TAG, "looking up $songId on this phone failed: ${e.message}")
@@ -1050,6 +1055,10 @@ class PlaybackService : MediaSessionService() {
         override fun onLoadError(eventTime: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData, error: IOException, wasCanceled: Boolean) {
             val refused = generateSequence<Throwable>(error) { it.cause }.take(6)
                 .any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode == 403 }
+            if (refused && source == Source.OWN) current?.item?.songId?.let { songId ->
+                ownLinks[songId]?.takeIf { it == loadedUrl }?.let { Uri.parse(it).getQueryParameter("expire")?.toLongOrNull() }
+                    ?.let { refusedLinks[songId] = it * 1000 }
+            }
             if (refused && (source == Source.DIRECT || source == Source.OWN) && loadedUrl?.contains(".googlevideo.com/") == true) warmHost()
         }
     }

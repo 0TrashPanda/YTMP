@@ -834,15 +834,20 @@ class YtmCore:
             raise NotFound("No page for this genre")
         return {"sections": sections}
 
-    def stream(self, song_id: str, fresh: bool = False, level: int = urgency.NOW, retry: bool = False) -> StreamInfo:
+    def stream(self, song_id: str, fresh: bool = False, level: int = urgency.NOW, retry: bool = False,
+               refused: int | None = None) -> StreamInfo:
         """Direct stream URL, resolved on demand and cached until shortly before it expires.
 
         [fresh] skips the cache, for when a cached URL stopped working before its expiry
         (YouTube sometimes revokes them early, or cuts them off after their first MB).
         [level]: how urgent it is (urgency.py). [retry]: someone asked to try again now, also
-        while lookups are paused after YouTube's bot check.
+        while lookups are paused after YouTube's bot check. [refused]: the `expiresAt` of the link
+        a player got from here and YouTube refused: like [fresh], unless that link is gone already
+        (someone else hit the refusal first: they get the new one).
         """
         vid = video_id(song_id)
+        if refused is not None and (cached := self._cached_stream(vid)) and cached.to_json()["expiresAt"] == refused:
+            fresh = True
         if not fresh and (cached := self._cached_stream(vid)):
             return cached
         if fresh:

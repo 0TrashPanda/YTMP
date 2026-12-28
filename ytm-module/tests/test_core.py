@@ -990,6 +990,25 @@ def test_a_cut_off_link_turns_to_the_tv_player_for_a_while(monkeypatch):
     assert "player_client" not in FakeYdl.opts[-1]["extractor_args"]["youtube"]
 
 
+def test_a_player_whose_link_was_refused_gets_another_players_link(monkeypatch):
+    # The player loads YouTube's link itself, so only it sees the refusal (Dec 2026: it got the
+    # same refused link again from the cache, every time).
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", FakeYdl)
+    monkeypatch.setattr(FakeYdl, "opts", [])
+    monkeypatch.setattr(FakeYdl, "result", "https://new?expire=9999999999&c=TVHTML5")
+    ytm = _bare_core()
+    ytm._cut_off = core._CutOff()
+    old = _old_link(client="visionos")
+    ytm._streams = {"abc": old}
+    refused = old.to_json()["expiresAt"]
+    assert ytm.stream("ytm:abc", refused=refused).client == "tvhtml5"
+    assert ytm._cut_off.active()
+    # Someone else says so too, late: the new link stays.
+    lookups = len(FakeYdl.opts)
+    assert ytm.stream("ytm:abc", refused=refused).url.startswith("https://new")
+    assert len(FakeYdl.opts) == lookups
+
+
 def test_two_asking_for_a_fresh_link_at_once_get_one_lookup(monkeypatch):
     # The song cache and the player both hit the cut-off: the second gets the first's new link.
     calls = []

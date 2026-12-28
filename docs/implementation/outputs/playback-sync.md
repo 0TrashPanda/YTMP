@@ -85,6 +85,9 @@ uses the room's link or the proxy for a song whose own link fails. Songs that ar
   Chrome's private network preflight; see [module API](../sources/module-api.md)).
 - A lookup that fails (module unreachable, wrong key, unavailable) is reported to the host
   log and the song goes to the next way in the order.
+- **A link YouTube refuses**: the player loads it itself, so only the player knows. It tells the
+  module which one it was with the song's next lookup (`?refused=<expiresAt>`), which it asks
+  for at once, and plays that other link when every other way failed too (once per song).
 - **The room knows** ✅ (`Command.SetListening.ownLookups`, `OwnLookups`, `Room.listenersLookUp`):
   a player says whether it looks songs up itself, `first` (own module first in its order and
   usable: `ownLookups()` in `player.svelte.ts`, sent again from `sync()` when that changes),
