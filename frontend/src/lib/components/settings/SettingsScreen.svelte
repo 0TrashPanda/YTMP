@@ -23,8 +23,7 @@
 		| 'module'
 		| 'app'
 		| 'sharing'
-		| 'server'
-		| 'more';
+		| 'server';
 </script>
 
 <script lang="ts">
@@ -189,11 +188,7 @@
 	/** A solo room (only its owner can join): its own settings come first, without the party's. */
 	const solo = $derived(room?.state?.room.visibility === 'private');
 	const shown = (list: Page[]) => list.filter(([, , , show]) => show);
-	/**
-	 * The list, kept short (minimal, but nothing trimmed): the room's own pages, then the pages
-	 * people open most, then More with the rest. Taps and swipes, Song menu and Home come first in
-	 * More, because changing how the app works is the point (docs/features/ui/README.md, Settings).
-	 */
+	/** The list: every page, under the heading it belongs to (docs/features/ui/README.md, Settings). */
 	const groups = $derived(
 		(
 			[
@@ -202,7 +197,7 @@
 					shown([
 						['room-overview', 'Overview', 'settings', inRoom && room!.can('change_settings')],
 						['room-queue', 'Queue', 'queue', inRoom && room!.can('change_settings')],
-						['room-people', 'People', 'people', inRoom && !solo]
+						['room-people', 'People', 'people', inRoom]
 					])
 				],
 				[
@@ -212,47 +207,47 @@
 						['adding', 'Adding songs', 'playlistAdd', true],
 						['playback', 'Playback', 'headphones', true],
 						['sound', 'Sound', 'volume', true],
-						['radio', 'Radio', 'radio', true]
+						['radio', 'Radio', 'radio', true],
+						['solo', 'Solo rooms', 'person', !solo]
 					])
 				],
 				[
-					'Account and look',
+					'How it looks and works',
+					shown([
+						['look', 'Look', 'palette', true],
+						['home', 'Home', 'home', true],
+						['player', 'Player', 'play', true],
+						['search', 'Search', 'search', true],
+						['artist', 'Artist pages', 'artist', true],
+						['menu', 'Song menu', 'more', true],
+						['gestures', 'Taps and swipes', 'tune', true]
+					])
+				],
+				[
+					'You',
 					shown([
 						['account', 'Account', 'person', true],
-						['look', 'Look', 'palette', true]
+						['friends', 'Friends', 'people', true],
+						['youtube', 'YouTube Music', 'library', true]
+					])
+				],
+				[
+					'Music and app',
+					shown([
+						['local', 'Local music', 'local', true],
+						['storage', desktop?.host ? 'Song cache' : 'Song cache and downloads', 'download', inApp || !!desktop?.host],
+						['module', 'Where songs play from', 'server', !inApp],
+						['app', 'App', 'phone', !!nativeBridge?.appVersion || !!desktop],
+						['sharing', 'Sharing', 'share', !!nativeBridge?.takeShared],
+						['server', 'Server admin', 'server', !!account?.isAdmin && !!info]
 					])
 				]
 			] as [string, Page[]][]
 		).filter(([, list]) => list.length)
 	);
-	/** Behind More, in this order. */
-	const morePages = $derived(
-		shown([
-			['gestures', 'Taps and swipes', 'tune', true],
-			['menu', 'Song menu', 'more', true],
-			['home', 'Home', 'home', true],
-			['player', 'Player', 'play', true],
-			['search', 'Search', 'search', true],
-			['artist', 'Artist pages', 'artist', true],
-			['solo', 'Solo rooms', 'person', !solo],
-			['friends', 'Friends', 'people', true],
-			['youtube', 'YouTube Music', 'library', true],
-			['room-people', 'People in this room', 'people', inRoom && solo],
-			['local', 'Local music', 'local', true],
-			['storage', desktop?.host ? 'Song cache' : 'Song cache and downloads', 'download', inApp || !!desktop?.host],
-			['module', 'Where songs play from', 'server', !inApp],
-			['app', 'App', 'phone', !!nativeBridge?.appVersion || !!desktop],
-			['sharing', 'Sharing', 'share', !!nativeBridge?.takeShared],
-			['server', 'Server admin', 'server', !!account?.isAdmin && !!info]
-		])
-	);
-	/** What More's row says it holds: the first few names. */
-	const moreSummary = $derived(`${morePages.slice(0, 3).map(([, label]) => label).join(', ')}${morePages.length > 3 ? `, ${morePages.length - 3} more` : ''}`);
-	const pages = $derived([...groups.flatMap(([, p]) => p), ...morePages]);
-	/** The heading each page is under (More for the pages behind it). */
-	const groupOf = $derived(
-		new Map([...groups.flatMap(([heading, list]) => list.map(([id]) => [id, heading] as [SettingsSection, string])), ...morePages.map(([id]) => [id, 'More'] as [SettingsSection, string])])
-	);
+	const pages = $derived(groups.flatMap(([, list]) => list));
+	/** The heading each page is under. */
+	const groupOf = $derived(new Map(groups.flatMap(([heading, list]) => list.map(([id]) => [id, heading] as [SettingsSection, string]))));
 
 	// svelte-ignore state_referenced_locally
 	let section = $state<SettingsSection>(start ?? (room?.state ? (room.can('change_settings') ? 'room-overview' : 'room-people') : 'account'));
@@ -261,9 +256,7 @@
 	let showingSection = $state(start !== null);
 	/** Settings → Friends outside a room: a friend's or group's page shown here. */
 	let friendPage = $state<FriendTarget | null>(null);
-	const title = $derived(section === 'more' ? 'More' : (pages.find(([id]) => id === section)?.[1] ?? 'Settings'));
-	/** The open page was opened from More (Back goes there). */
-	let fromMore = $state(false);
+	const title = $derived(pages.find(([id]) => id === section)?.[1] ?? 'Settings');
 	/** Pages that are one setting as a whole: the phone icon is next to their title. */
 	const pageSettings: Partial<Record<SettingsSection, Setting<unknown>>> = { home: settings.home, menu: settings.songMenu, solo: settings.soloHidden };
 	const pageSetting = $derived(pageSettings[section]);
@@ -286,10 +279,6 @@
 			friendPage = null;
 			return true;
 		}
-		if (fromMore && section !== 'more') {
-			open('more');
-			return true;
-		}
 		// Wide screens show the list next to the page.
 		if (!showingSection || !cameFromList || matchMedia('(min-width: 768px)').matches) return false;
 		showingSection = false;
@@ -297,9 +286,8 @@
 	}
 
 	/** Opens a page; a search that's open closes (on wide screens the list next to it stays clickable). */
-	function open(id: SettingsSection, viaMore = false) {
+	function open(id: SettingsSection) {
 		if (searching) closeSearch();
-		fromMore = viaMore;
 		section = id;
 		friendPage = null;
 		showingSection = true;
@@ -404,7 +392,6 @@
 		if (event.key !== 'Escape') return;
 		if (searching) closeSearch();
 		else if (section === 'friends' && friendPage) friendPage = null;
-		else if (fromMore && section !== 'more') open('more');
 		else if (!(section.startsWith('room-') && roomSections?.back())) onClose();
 	}
 	onMount(() => window.addEventListener('keydown', onKey));
@@ -430,7 +417,7 @@
 			{/if}
 			{#each list as [id, label, icon] (id)}
 				<button
-					class="flex shrink-0 items-center gap-4 rounded-lg px-4 py-3 text-left {section === id && !searching ? 'md:bg-raised' : ''} hover:bg-raised/60"
+					class="flex shrink-0 items-center gap-4 rounded-lg px-4 py-3 text-left md:py-2 {section === id && !searching ? 'md:bg-raised' : ''} hover:bg-raised/60"
 					onclick={() => open(id)}
 				>
 					<Icon name={icon} size={20} class="text-muted" />
@@ -440,26 +427,13 @@
 			{/each}
 			{#if i === 0 && inRoom && list[0][0].startsWith('room-')}
 				{#if onClone && room!.can('clone_room')}
-					<button class="flex shrink-0 items-center gap-4 rounded-lg px-4 py-3 text-left hover:bg-raised/60" onclick={onClone}>
+					<button class="flex shrink-0 items-center gap-4 rounded-lg px-4 py-3 text-left md:py-2 hover:bg-raised/60" onclick={onClone}>
 						<Icon name="copy" size={20} class="text-muted" />
 						<span class="flex-1 text-[15px]">Clone room</span>
 					</button>
 				{/if}
 			{/if}
 		{/each}
-		{#if morePages.length}
-			<button
-				class="flex shrink-0 items-center gap-4 rounded-lg px-4 py-3 text-left {(section === 'more' || fromMore) && !searching ? 'md:bg-raised' : ''} hover:bg-raised/60"
-				onclick={() => open('more')}
-			>
-				<Icon name="more" size={20} class="text-muted" />
-				<span class="min-w-0 flex-1">
-					<span class="block text-[15px]">More</span>
-					<span class="block truncate text-xs text-muted">{moreSummary}</span>
-				</span>
-				<Icon name="chevron" size={18} class="text-muted md:hidden" />
-			</button>
-		{/if}
 	</nav>
 
 	{#if searching}
@@ -535,8 +509,6 @@
 			<div class="flex items-center gap-2">
 				{#if section === 'friends' && friendPage}
 					<button class="rounded-full p-1.5 hover:bg-raised" aria-label="Back to friends" onclick={() => (friendPage = null)}><Icon name="back" /></button>
-				{:else if fromMore && section !== 'more'}
-					<button class="rounded-full p-1.5 hover:bg-raised" aria-label="Back to More" onclick={() => open('more')}><Icon name="back" /></button>
 				{:else}
 					<button class="rounded-full p-1.5 hover:bg-raised md:hidden" aria-label="Back to settings" onclick={() => ((showingSection = false), (cameFromList = true))}><Icon name="back" /></button>
 				{/if}
@@ -568,17 +540,6 @@
 
 <!-- A settings page's settings: the open page, or every page at once in the search. -->
 {#snippet body(id: SettingsSection)}
-	{#if id === 'more'}
-		<div class="-mx-2 -mt-2 flex flex-col">
-			{#each morePages as [page, label, icon] (page)}
-				<button class="flex items-center gap-4 rounded-lg px-4 py-3 text-left hover:bg-raised/60" onclick={() => open(page, true)}>
-					<Icon name={icon} size={20} class="text-muted" />
-					<span class="flex-1 text-[15px]">{label}</span>
-					<Icon name="chevron" size={18} class="text-muted" />
-				</button>
-			{/each}
-		</div>
-	{/if}
 	{#if id === 'room-overview' && inRoom}
 		<RoomSections bind:this={roomSections} room={room!} host={roomHost} section="overview" />
 	{:else if id === 'room-queue' && inRoom}
