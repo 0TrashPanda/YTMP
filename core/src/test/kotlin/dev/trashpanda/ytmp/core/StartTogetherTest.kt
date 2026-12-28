@@ -293,25 +293,6 @@ class StartTogetherTest {
     }
 
     @Test
-    fun `speakers near a device the bot check stopped don't have the song either, whoever answers first`() = runTest {
-        for (speakersFirst in listOf(true, false)) {
-            val room = newRoom()
-            val owner = room.connect("Owner", owner = true)
-            room.run(owner, Command.SetListening(true, startsTogether = true, ownLookups = OwnLookups.FIRST))
-            room.run(owner, Command.SetSpeakers(listOf("Kitchen"), startsTogether = true))
-            room.run(owner, Command.PlayNow(song(1)))
-            runCurrent()
-            val item = room.currentItem(owner)
-            val answers = listOf(Command.PlayerReady(item, speakers = true), Command.PlayerReady(item, failed = true, blockedForMs = 60_000))
-            for (answer in if (speakersFirst) answers else answers.reversed()) room.run(owner, answer)
-            runCurrent()
-            val state = room.state(owner)
-            assertFalse(state.playback.playing, "not playing in silence")
-            assertNotNull(state.sourceBlock)
-        }
-    }
-
-    @Test
     fun `playing only saved songs also skips what the listener's own lookup can't get, and stops when none come up`() = runTest {
         val (room, owner) = lookingUpItself()
         room.run(owner, Command.PlayerReady(room.currentItem(owner), failed = true, blockedForMs = 120_000))

@@ -112,7 +112,6 @@ class SonosOutputs(
         private var lastVolumeCheck = 0L
         /** The current song couldn't play here. */
         private var songFailed = false
-        private val failedSong = FailedSong()
         private var failedAt = 0L
         /** Loaded while the room waited for everyone to load the song: it plays when the room starts it. */
         private var waitingToStart = false
@@ -152,7 +151,6 @@ class SonosOutputs(
                 return
             }
             val expected = view.positionAt(now)
-            if (failedSong.tryAgain(view, songFailed)) loadedItemId = null
             if (item.itemId != loadedItemId) {
                 loadedItemId = item.itemId
                 songFailed = false

@@ -75,40 +75,6 @@ class MpdOutputsTest {
     }
 
     @Test
-    fun `a song it couldn't fetch is tried again when the room starts it again`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        FakeMpd().use { mpd ->
-            val outputs = MpdOutputs(scope) { address -> "http://${address.hostAddress}:8765" }
-            outputs.add(MpdAddress("mpd:fake", "Pi", "127.0.0.1", mpd.port))
-            eventually { outputs.devices.value.isNotEmpty() }
-            val rooms = RoomManager({ "https://stream/$it" }, scope, outputs = outputs.devices)
-            outputs.attach(rooms)
-            val room = rooms.create("Party")
-            val notices = java.util.concurrent.CopyOnWriteArrayList<String>()
-            val me = room.join(ClientMessage.Hello(PROTOCOL_VERSION, room.code, "Me", null, room.ownerToken), Outbox { m ->
-                ((m as? ServerMessage.EventMessage)?.event as? Event.Notice)?.let { notices += it.message }
-            })!!
-            suspend fun run(command: Command) = room.handle(me, ClientMessage.CommandMessage("c", command))
-            run(Command.AddSongs(listOf(song), QueuePosition.END))
-            run(Command.SetOutput("mpd:fake", active = true))
-            eventually { mpd.state == "play" }
-            // The host answered with an error (YouTube's bot check, say).
-            mpd.error = "Failed to open"
-            mpd.state = "stop"
-            eventually { notices.any { "couldn't play" in it } }
-            val loads = { mpd.commands.count { it.startsWith("addid") } }
-            assertEquals(1, loads(), "it doesn't keep trying by itself")
-
-            run(Command.Pause)
-            delay(2_500)
-            run(Command.Play)
-            eventually { mpd.state == "play" }
-            assertEquals(2, loads())
-        }
-        scope.cancel()
-    }
-
-    @Test
     fun `without a mixer there's no volume, and MPD playing its own music lets the room go`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         FakeMpd(volume = null).use { mpd ->

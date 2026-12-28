@@ -5,7 +5,7 @@ import { DeviceVolume } from './deviceVolume';
 import { artUrl, artistNames } from './format';
 import { EQ_BANDS, EQ_Q, eqHeadroom, equalizer, type EqSettings } from './equalizer.svelte';
 import { nativeBridge, type NativeBridge } from './native';
-import { askYoutubeAgain, computerBlocked, forgetOwnStream, isYoutubeSong, ModuleError, moduleUsable, ownStreamUrl, prefetchOwnStream } from './ownModule.svelte';
+import { askYoutubeAgain, forgetOwnStream, isYoutubeSong, ModuleError, moduleUsable, ownStreamUrl, prefetchOwnStream } from './ownModule.svelte';
 import type { NowPlaying, OwnLookups } from './protocol.gen';
 import type { RoomConnection } from './room.svelte';
 import { settings } from './settings.svelte';
@@ -770,7 +770,7 @@ class WebPlayer implements RoomPlayer {
 			reportProblem(`browser can't play ${songId} from this computer: ${MEDIA_ERRORS[error?.code ?? 0] ?? 'unknown error'}`, this.room.roomCode);
 			this.computerFailed = now.item.itemId;
 			this.fromComputer = false;
-			if (this.computerRetried === now.item.itemId) return void this.giveUp(now);
+			if (this.computerRetried === now.item.itemId) return this.giveUp(now);
 			this.loadedItemId = null;
 			this.sync();
 			return;
@@ -799,17 +799,10 @@ class WebPlayer implements RoomPlayer {
 		if (next || again) {
 			this.loadedItemId = null;
 			this.sync();
-		} else void this.giveUp(now);
+		} else this.giveUp(now);
 	}
 
-	private async giveUp(now: NowPlaying): Promise<void> {
-		const load = this.loads;
-		// Tried from this computer, and its module wasn't asked itself: is it the bot check?
-		if (this.computerRetried === now.item.itemId && this.blocked?.itemId !== now.item.itemId) {
-			const until = await computerBlocked(now.item.song.id);
-			if (load !== this.loads || !this.enabled || this.loadedItemId !== now.item.itemId) return;
-			if (until !== undefined) this.blocked = { itemId: now.item.itemId, until: until ?? Date.now() + BLOCK_RETRY_MS };
-		}
+	private giveUp(now: NowPlaying): void {
 		const blocked = this.blocked?.itemId === now.item.itemId ? this.blocked : null;
 		this.buffering = false;
 		this.gaveUpOn = { itemId: now.item.itemId, roomStopped: false };

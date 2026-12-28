@@ -203,8 +203,6 @@ class Room(
     private var unblockJob: Job? = null
     /** YouTube's bot check stopped a player's own lookup of the starting song: until then. Null: none said so. */
     private var playersBlockedUntil: Long? = null
-    /** Who said so: speakers near their device get the audio from it, so they don't have the song either. */
-    private val blockedPlayers = HashSet<String>()
     /** Songs skipped in a row for not being saved ([SourceBlock.savedOnly]). */
     private var skippedUnsaved = 0
     private var adminSeenAt = clock()
@@ -1794,7 +1792,6 @@ class Room(
     private fun waitForPlayers() {
         startGate.reset()
         playersBlockedUntil = null
-        blockedPlayers.clear()
         if (!wantPlaying || notReady().isEmpty()) return
         startGate.wait(scope, mutex) { if (startGate.waiting) startWhenReady() }
     }
@@ -1803,11 +1800,8 @@ class Room(
         if (!startGate.waiting || current?.itemId != itemId) return
         if (failed && blockedForMs != null) {
             playersBlockedUntil = maxOf(playersBlockedUntil ?: 0L, clock() + blockedForMs.coerceIn(0, MAX_PLAYER_BLOCK_MS))
-            blockedPlayers += who
-            startGate.has("$who:speakers", cantPlay = true)
         }
-        // Speakers say they have a song once it's sent to them, whether its audio comes or not.
-        startGate.has(who, failed || who.removeSuffix(":speakers") in blockedPlayers)
+        startGate.has(who, failed)
         startWhenReady()
     }
 

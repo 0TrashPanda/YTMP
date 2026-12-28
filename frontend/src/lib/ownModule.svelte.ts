@@ -277,21 +277,6 @@ export async function ownStreamUrl(songId: string, soon = false): Promise<string
 	return (await lookup).url;
 }
 
-/**
- * In the desktop app: when YouTube's bot check is why this computer couldn't get [songId], until
- * when (epoch ms, or null when the module doesn't say); undefined when it's something else. This
- * computer's audio fails without a reason, and its module may not be in the order of sources.
- */
-export async function computerBlocked(songId: string): Promise<number | null | undefined> {
-	if (!desktopApp()?.moduleRequest || !isYoutubeSong(songId)) return undefined;
-	try {
-		await get(DESKTOP_MODULE, `songs/${encodeURIComponent(songId)}/stream`, 5000);
-	} catch (e) {
-		if (e instanceof ModuleError && e.code === 'blocked') return e.retryAt;
-	}
-	return undefined;
-}
-
 /** Looks up [songId] ahead of time, so the next song starts without waiting. */
 export function prefetchOwnStream(songId: string): void {
 	if (moduleUsable() && isYoutubeSong(songId)) ownStreamUrl(songId, true).catch(() => {});

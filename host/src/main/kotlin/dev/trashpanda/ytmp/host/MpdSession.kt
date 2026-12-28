@@ -25,7 +25,6 @@ internal class MpdSession(
     private var appliedVolume: Int? = null
     private var checkedVolume = false
     private var failed = false
-    private val failedSong = FailedSong()
     var failedAt = 0L
     private var lastAnchor: Pair<Long, Long>? = null
     /** Loaded while the room was paused or waited for everyone to load the song: it plays when the room does. */
@@ -55,7 +54,6 @@ internal class MpdSession(
             return
         }
         val expected = view.positionAt(now)
-        if (failedSong.tryAgain(view, failed)) loadedItemId = null
         if (item.itemId != loadedItemId) {
             loadedItemId = item.itemId
             failed = false
