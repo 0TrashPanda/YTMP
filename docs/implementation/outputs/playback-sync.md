@@ -236,7 +236,12 @@ skipped, most on a TV. Now a new song waits for the players, like Sonos or Spoti
   The players try every way again when the room starts a song they gave up on
   (`tryAgainWithRoom` in `player.svelte.ts` and `PlaybackService`); *Try again now* and play
   ask this browser's module with `retry=true` (`askYoutubeAgain`; the phone's own lookup
-  waits for its pause of at most 2 minutes).
+  waits for its pause of at most 2 minutes). In the desktop app this computer's audio fails
+  without a reason, so the player asks its module why (`computerBlocked`), also when that's
+  switched off as a source. Speakers near a refused device get their audio from it, so they
+  count as not having the song (`Room.blockedPlayers`).
+- **A speaker that couldn't play a song** doesn't keep trying, but loads it again when the room
+  stopped on it and starts it again (`FailedSong`; Chromecast, Sonos, MPD).
 - **Who's waited for:** online participants listening with `SetListening(startsTogether =
   true)`, phones with `SetSpeakers(startsTogether = true)`, and the host's active outputs
   (not a TV showing the party screen: its page is a participant). Older apps don't send the

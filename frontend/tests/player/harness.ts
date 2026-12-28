@@ -468,8 +468,16 @@ function nothingPlays(): Promise<Result[]> {
  * starts the same song again ([how]: waiting for its players, or just playing, as an older room
  * does on play), the player tries again and plays it.
  */
-function botCheck(how: 'starting' | 'playing'): Promise<Result[]> {
-	return withPlayer('own', async (room, player) => {
+function botCheck(how: 'starting' | 'playing', way: Way = 'own'): Promise<Result[]> {
+	return withPlayer(way, async (room, player) => {
+		// The desktop app with *Your own module* switched off: only this computer's audio fails, without a reason.
+		if (way === 'computer') {
+			saved.desktopModuleOn = false;
+			window.YtmpDesktop!.moduleRequest = async (path) => {
+				const r = await fetch(`/module/${path}`);
+				return { status: r.status, body: await r.text() };
+			};
+		}
 		room.movesOn = false;
 		// Held here, as the room does: only a player that has the song starts it.
 		const a = item(4, 4000, '-block');
@@ -490,9 +498,9 @@ function botCheck(how: 'starting' | 'playing'): Promise<Result[]> {
 		room.apply({ kind: 'PlaybackChanged', playback: room.playback(how === 'playing', 0, how === 'starting') });
 		await waitFor(() => !audio.paused && audio.currentTime > 0.5, 6000);
 		return [
-			{ name: `bot check (${how}): the room hears once that it can't play, and for how long`, ok: first.length === 1 && first[0].failed && near(first[0].blockedForMs, 60_000, 5000), detail: JSON.stringify(first) },
-			{ name: `bot check (${how}): says so`, ok: !!said?.includes('bot'), detail: `says ${said}` },
-			{ name: `bot check (${how}): plays when the room starts the song again`, ok: !audio.paused && audio.currentTime > 0.5 && !player.error, detail: `paused ${audio.paused} at ${audio.currentTime} s, says ${player.error}` }
+			{ name: `bot check (${way}, ${how}): the room hears once that it can't play, and for how long`, ok: first.length === 1 && first[0].failed && near(first[0].blockedForMs, 60_000, 5000), detail: JSON.stringify(first) },
+			{ name: `bot check (${way}, ${how}): says so`, ok: !!said?.includes('bot'), detail: `says ${said}` },
+			{ name: `bot check (${way}, ${how}): plays when the room starts the song again`, ok: !audio.paused && audio.currentTime > 0.5 && !player.error, detail: `paused ${audio.paused} at ${audio.currentTime} s, says ${player.error}` }
 		];
 	});
 }
@@ -563,6 +571,7 @@ const TESTS: Record<string, () => Promise<Result[]>> = {
 	'nothing-plays': nothingPlays,
 	'bot-check': () => botCheck('starting'),
 	'bot-check-play': () => botCheck('playing'),
+	'bot-check-computer': () => botCheck('starting', 'computer'),
 	'to-the-very-end': toTheVeryEnd,
 	'behind-plays-out': behindPlaysOut
 };

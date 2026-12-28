@@ -113,6 +113,7 @@ class CastOutputs(
         private var settledAt = 0L
         private var appliedVolume: Double? = null
         private var failed = false
+        private val failedSong = FailedSong()
 
         private var volumeWatcher: Job? = null
 
@@ -163,6 +164,7 @@ class CastOutputs(
             }
             val now = System.currentTimeMillis()
             val expected = view.positionAt(now)
+            if (failedSong.tryAgain(view, failed)) loadedItemId = null
             if (item.itemId != loadedItemId) {
                 load(player, item, view, expected, report)
                 loadedSomething = true
