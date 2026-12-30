@@ -51,7 +51,8 @@ differently: for "funky town" its first four were covers, while YTM's own app li
 from the mixed results. So the mixed results' songs come first, with the songs search's data
 where it has the same song (else no duration until it plays), then the songs search's.
 A music video as the top result becomes its song when the titles match with spaces ignored
-("Funky Town" is "Funkytown"). Test: `test_all_search_keeps_the_mixed_results_songs_first`.
+("Funky Town" is "Funkytown"); of several such songs (the same song on a compilation), the most
+played one (`parse.plays`, "424M"), which is the one YTM's app shows. Test: `test_all_search_keeps_the_mixed_results_songs_first`.
 
 ## Song counts of community playlists ✅
 

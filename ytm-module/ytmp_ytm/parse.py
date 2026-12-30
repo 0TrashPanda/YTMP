@@ -279,6 +279,7 @@ def song_of_video(video: dict, songs: list[dict]) -> dict | None:
         return None
     versions = set(_VERSIONS.findall((video.get("title") or "").lower()))
     by = [plain(a.get("name") or "") for a in video.get("artists") or []]
+    found = []
     for s in songs:
         if s.get("resultType") != "song" or not s.get("videoId"):
             continue
@@ -292,8 +293,22 @@ def song_of_video(video: dict, songs: list[dict]) -> dict | None:
         if versions - set(_VERSIONS.findall((s.get("title") or "").lower())):
             continue
         if title.startswith(f"{artist} ") or any(artist.replace(" ", "") in name.replace(" ", "") for name in by):
-            return s
-    return None
+            found.append(s)
+    # Of the same song on several albums, the most played: the original (424M plays), not a
+    # compilation that happened to come first ("funky town"). Equal or unknown: the first.
+    return max(found, key=lambda s: plays(s.get("views")), default=None)
+
+
+def plays(views) -> int:
+    """A search result's play count ("424M", "2.8K", "1.1B", "1,234"); 0 when unknown."""
+    m = re.match(r"\s*([\d.,]+)\s*([KMB]?)", str(views or ""), re.IGNORECASE)
+    if not m:
+        return 0
+    number, unit = m.group(1).replace(",", ""), m.group(2).upper()
+    try:
+        return int(float(number) * {"": 1, "K": 1e3, "M": 1e6, "B": 1e9}[unit])
+    except ValueError:
+        return 0
 
 
 def sections_from_all(results: list[dict], songs: list[dict], videos: list[dict]) -> list[dict]:

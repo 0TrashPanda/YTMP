@@ -406,11 +406,17 @@ def test_all_search_keeps_the_mixed_results_songs_first():
         {"resultType": "song", "videoId": "compilation", "title": "Funkytown", "artists": by, "duration_seconds": 240},
         {"resultType": "song", "videoId": "single", "title": "Funkytown (Single Version)", "artists": by, "duration_seconds": 239},
     ]
+    results.insert(1, {"resultType": "song", "videoId": "jake", "title": "Funkytown", "artists": by, "views": "1.2K"})
+    results[2]["views"] = "424M"
     sections = parse.sections_from_all(results, songs, [])
-    # The video's song is the one YTM's app lists, not a compilation found by the songs search.
+    # The video's song is the most played one, as in YTM's app, not a compilation found by the songs search.
     assert sections[0]["items"][0]["song"]["id"] == "ytm:orig"
     listed = [(i["song"]["id"], i["song"]["durationMs"]) for i in sections[1]["items"]]
-    assert listed == [("ytm:orig", 0), ("ytm:single", 239_000), ("ytm:cover", 208_000), ("ytm:compilation", 240_000)]
+    assert listed == [("ytm:jake", 0), ("ytm:orig", 0), ("ytm:single", 239_000), ("ytm:cover", 208_000)]
+
+
+def test_plays():
+    assert [parse.plays(v) for v in ("424M", "2.8K", "1.1B", "1,234", None, "lots")] == [424_000_000, 2_800, 1_100_000_000, 1234, 0, 0]
 
 
 def test_a_song_as_top_result_gets_the_complete_data():
