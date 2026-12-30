@@ -406,6 +406,12 @@ What earlier bugs taught, so they aren't learned twice.
   what each wrong guess costs per song (a refused try: one request; a pause: minutes without
   music), not from copying a backoff found elsewhere in the code.
 
+- **Search missed the obvious song** (Dec 2026). "karmachameleon" showed covers but no Culture
+  Club, which YouTube Music's own app put on top. YouTube answered "Did you mean: karma
+  chameleon" with results for the misspelling, and ytmusicapi drops that suggestion, so the
+  module never saw it. *Lessons:* when YTMP and YTM disagree, compare the raw page
+  (`_send_request`), not what ytmusicapi made of it: it leaves out parts it doesn't read.
+
 ## Sources
 
 - Trail of Bits, [variant analysis](https://new.trailofbits.com/skills/variant-analysis/):

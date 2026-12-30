@@ -11,6 +11,7 @@ by its ID stops the whole page ("500 Internal Error"), so each list here must ha
 that the module couldn't read are in tests/data (see keep.py), replayed through ytmusicapi itself.
 """
 
+import copy
 import json
 import pathlib
 
@@ -453,3 +454,43 @@ def test_channel_page_has_its_videos_and_playlists(monkeypatch):
     assert len(page["videos"]) == 2 and all(v["id"].startswith("ytm:") and v["title"] for v in page["videos"])
     assert len(page["playlists"]) == 1  # the only one it has
     assert all(p["kind"] == "playlist" and p["id"] and p["title"] for p in page["playlists"])
+
+
+def _did_you_mean_page(page: dict, corrected: str) -> dict:
+    """[page] with YTM's "Did you mean: [corrected]" above its results."""
+    page = copy.deepcopy(page)
+    sections = page["contents"]["tabbedSearchResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"]
+    sections.insert(0, {"itemSectionRenderer": {"contents": [{"didYouMeanRenderer": {
+        "didYouMean": {"runs": [{"text": "Did you mean:"}]},
+        "correctedQuery": {"runs": [{"text": corrected, "italics": True}]},
+        "correctedQueryEndpoint": {"searchEndpoint": {"query": corrected}},
+    }}]}})
+    return page
+
+
+@pytest.mark.parametrize("type", ["songs", "all"])
+def test_did_you_mean_searches_the_corrected_spelling(monkeypatch, type):
+    """"karmachameleon": YTM answers "Did you mean: karma chameleon" with results for the
+    misspelling, which don't have Culture Club; YTM's own app shows the corrected search."""
+    right = json.loads((DATA / "search_songs_hindi.json").read_text(encoding="utf-8"))
+    wrong = _did_you_mean_page({"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+        "sectionListRenderer": {"contents": []}}}}]}}}, "karma chameleon")
+    asked = []
+
+    def send(self, endpoint, body, *a, **k):
+        asked.append(body["query"])
+        return wrong if body["query"] == "karmachameleon" else right
+
+    monkeypatch.setattr(core.YTMusic, "_send_request", send, raising=False)
+    sections = core.YtmCore().search("karmachameleon", type=type)["sections"]
+    songs = next(s for s in sections if s["type"] == "songs")["items"]
+    assert len(songs) == 3
+    assert "karma chameleon" in asked
+
+
+def test_no_second_search_without_did_you_mean(monkeypatch):
+    page = json.loads((DATA / "search_songs_hindi.json").read_text(encoding="utf-8"))
+    asked = []
+    monkeypatch.setattr(core.YTMusic, "_send_request", lambda self, e, body, *a, **k: asked.append(body["query"]) or page, raising=False)
+    core.YtmCore().search("music", type="songs")
+    assert asked == ["music"]

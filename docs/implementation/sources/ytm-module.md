@@ -34,6 +34,15 @@ Still read by their titles, in ytmusicapi (not verified in other languages): an 
 shelves (albums, singles, videos, playlists: `parse_channel_contents`), and the kind of a search
 result in the mixed search (from its subtitle, "Playlist • …").
 
+## Misspelled searches ✅
+
+For some misspellings YouTube Music answers "Did you mean: karma chameleon" (`didYouMeanRenderer`)
+with results for the text as typed: "karmachameleon" had no Culture Club at all. (For others it
+answers "Showing results for", which already has the corrected results.) YTM's own app shows the
+corrected search, so `core._spelled_search` notes the suggestion (in the same hook as above) and
+`search()` searches the corrected spelling instead: one more round of searches (~0.5 s), only
+when YouTube thinks it's misspelled. Test: `test_did_you_mean_searches_the_corrected_spelling`.
+
 ## Song counts of community playlists ✅
 
 YouTube Music's search says how many songs its own (featured) playlists have, but only the views
