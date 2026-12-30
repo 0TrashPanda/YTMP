@@ -494,3 +494,29 @@ def test_no_second_search_without_did_you_mean(monkeypatch):
     monkeypatch.setattr(core.YTMusic, "_send_request", lambda self, e, body, *a, **k: asked.append(body["query"]) or page, raising=False)
     core.YtmCore().search("music", type="songs")
     assert asked == ["music"]
+
+
+def test_signed_in_search_uses_the_signed_out_spelling_hint(monkeypatch):
+    """Signed in, "Karmachameleon" came back without "Did you mean" (the user's phone); signed
+    out it has it. The signed-out search runs alongside for its suggestion."""
+    right = json.loads((DATA / "search_songs_hindi.json").read_text(encoding="utf-8"))
+    empty = {"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": []}}}}]}}}
+    hint = _did_you_mean_page(empty, "karma chameleon")
+    asked = []
+
+    def send(self, endpoint, body, *a, **k):
+        signed_in = bool(getattr(self, "_signed", False))
+        asked.append((signed_in, body["query"]))
+        if body["query"] == "Karmachameleon":
+            return empty if signed_in else hint
+        return right
+
+    monkeypatch.setattr(core.YTMusic, "_send_request", send, raising=False)
+    c = core.YtmCore()
+    user = core.YTMusic()
+    user._signed = True
+    core._search_without_titles(user)
+    c._user = user
+    songs = c.search("Karmachameleon", type="songs", personal=True)["sections"][0]["items"]
+    assert len(songs) == 3
+    assert (True, "karma chameleon") in asked

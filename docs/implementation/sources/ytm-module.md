@@ -41,7 +41,11 @@ with results for the text as typed: "karmachameleon" had no Culture Club at all.
 answers "Showing results for", which already has the corrected results.) YTM's own app shows the
 corrected search, so `core._spelled_search` notes the suggestion (in the same hook as above) and
 `search()` searches the corrected spelling instead: one more round of searches (~0.5 s), only
-when YouTube thinks it's misspelled. Test: `test_did_you_mean_searches_the_corrected_spelling`.
+when YouTube thinks it's misspelled. Signed in, YouTube didn't say it for "Karmachameleon" (the
+owner's phone, Dec 2026), so a signed-in search also runs the same search signed out alongside,
+only for its suggestion (one more request, no extra wait), and the suggestion is looked for
+anywhere on the page. Tests: `test_did_you_mean_searches_the_corrected_spelling`,
+`test_signed_in_search_uses_the_signed_out_spelling_hint`.
 
 ## Songs in the All search ✅
 

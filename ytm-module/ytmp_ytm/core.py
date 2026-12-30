@@ -311,28 +311,44 @@ class YtmCore:
         With [personal], as the signed-in account (results fit its taste, like in YTM).
         """
         ytm = self._signed_in() if personal else self._ytm
+
+        def spelled(q: str, **kwargs) -> tuple[list[dict], str | None]:
+            """_spelled_search as [ytm]. Signed in, YouTube didn't say "Did you mean" for
+            "Karmachameleon" (signed out it does), so the same search signed out runs alongside,
+            only for its suggestion: one more request, no extra wait."""
+            if ytm is self._ytm:
+                return _spelled_search(ytm, q, **kwargs)
+            with ThreadPoolExecutor(2) as pool:
+                mine = pool.submit(_spelled_search, ytm, q, **kwargs)
+                anonymous = pool.submit(_spelled_search, self._ytm, q, **kwargs)
+                results, corrected = mine.result()
+                if not corrected:
+                    with contextlib.suppress(Exception):  # only a hint: the results are what count
+                        corrected = anonymous.result()[1]
+                return results, corrected
+
         if type == "all":
             # YTM's mixed results mostly lack song durations (and sometimes artists), so the
             # songs and videos come from their own searches, run at the same time.
-            def all_three(q: str) -> tuple[list, list, list, str | None]:
+            def all_three(q: str, first: bool) -> tuple[list, list, list, str | None]:
                 with ThreadPoolExecutor(3) as pool:
-                    mixed = pool.submit(_spelled_search, ytm, q)
+                    mixed = pool.submit(spelled, q) if first else pool.submit(_spelled_search, ytm, q)
                     songs = pool.submit(_spelled_search, ytm, q, filter="songs", limit=parse.ALL_LIMITS["songs"])
                     videos = pool.submit(_spelled_search, ytm, q, filter="videos", limit=parse.ALL_LIMITS["videos"])
                     (m, fix), (s, _), (v, _) = mixed.result(), songs.result(), videos.result()
                     return m, s, v, fix
 
-            mixed, songs, videos, corrected = all_three(query)
+            mixed, songs, videos, corrected = all_three(query, first=True)
             if corrected:
                 # YTM's "Did you mean" (not its "Showing results for", which already corrects):
                 # the results are for the misspelling ("karmachameleon" has no Culture Club), and
                 # YTM's own app shows the corrected search. Costs one more round of searches
                 # (~0.5 s) only when YTM thinks it's misspelled; not doing it costs retyping.
-                mixed, songs, videos, _ = all_three(corrected)
+                mixed, songs, videos, _ = all_three(corrected, first=False)
             return {"sections": parse.sections_from_all(mixed, songs, videos)}
         if type not in SEARCH_TYPES:
             raise NotFound(f"Unknown search type: {type}")
-        results, corrected = _spelled_search(ytm, query, filter=SEARCH_TYPES[type], limit=limit)
+        results, corrected = spelled(query, filter=SEARCH_TYPES[type], limit=limit)
         if corrected:  # as above
             results, _ = _spelled_search(ytm, corrected, filter=SEARCH_TYPES[type], limit=limit)
         # ytmusicapi treats limit as a minimum, so cut the list ourselves.
@@ -1454,17 +1470,24 @@ def _spelled_search(ytm: YTMusic, query: str, **kwargs) -> tuple[list[dict], str
     return results, corrected if corrected and corrected.strip().lower() != query.strip().lower() else None
 
 
-def _did_you_mean(response: dict) -> str | None:
-    """The corrected search in a search page's "Did you mean: …" (didYouMeanRenderer), if it has one."""
-    for tab in nav(response, ["contents", "tabbedSearchResultsRenderer", "tabs"], True) or []:
-        for section in nav(tab, ["tabRenderer", "content", "sectionListRenderer", "contents"], True) or []:
-            for item in nav(section, ["itemSectionRenderer", "contents"], True) or []:
-                renderer = item.get("didYouMeanRenderer") if isinstance(item, dict) else None
-                if renderer:
-                    query = nav(renderer, ["correctedQueryEndpoint", "searchEndpoint", "query"], True)
-                    if not query:
-                        query = "".join(r.get("text", "") for r in nav(renderer, ["correctedQuery", "runs"], True) or [])
-                    return query or None
+def _did_you_mean(response) -> str | None:
+    """The corrected search in a search page's "Did you mean: …" (didYouMeanRenderer), wherever
+    on the page it is (signed in, pages are laid out differently)."""
+    if isinstance(response, dict):
+        renderer = response.get("didYouMeanRenderer")
+        if isinstance(renderer, dict):
+            query = nav(renderer, ["correctedQueryEndpoint", "searchEndpoint", "query"], True)
+            if not query:
+                query = "".join(r.get("text", "") for r in nav(renderer, ["correctedQuery", "runs"], True) or [])
+            return query or None
+        children = response.values()
+    elif isinstance(response, list):
+        children = response
+    else:
+        return None
+    for child in children:
+        if isinstance(child, (dict, list)) and (query := _did_you_mean(child)):
+            return query
     return None
 
 
