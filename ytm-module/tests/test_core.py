@@ -391,6 +391,28 @@ def test_all_search_is_grouped_like_ytm():
     assert [(i["song"]["id"], i["song"]["durationMs"]) for i in sections[1]["items"]] == [("ytm:s2", 200_000)]
 
 
+def test_all_search_keeps_the_mixed_results_songs_first():
+    """"funky town": YTM's own app lists Lipps Inc. under the top result, from the mixed
+    results; the songs search ranks covers first and had no Lipps Inc. in its first four."""
+    by = [{"name": "Lipps Inc.", "id": "UC1"}]
+    results = [
+        {"category": "Top result", "resultType": "video", "videoId": "v1", "title": "Funkytown", "artists": by},
+        {"resultType": "song", "videoId": "orig", "title": "Funkytown", "artists": by},
+        {"resultType": "song", "videoId": "single", "title": "Funkytown (Single Version)", "artists": by},
+        {"resultType": "song", "videoId": "noone", "title": "No artist"},
+    ]
+    songs = [
+        {"resultType": "song", "videoId": "cover", "title": "Funky Town", "artists": [{"name": "Global.Kryner", "id": "UC2"}], "duration_seconds": 208},
+        {"resultType": "song", "videoId": "compilation", "title": "Funkytown", "artists": by, "duration_seconds": 240},
+        {"resultType": "song", "videoId": "single", "title": "Funkytown (Single Version)", "artists": by, "duration_seconds": 239},
+    ]
+    sections = parse.sections_from_all(results, songs, [])
+    # The video's song is the one YTM's app lists, not a compilation found by the songs search.
+    assert sections[0]["items"][0]["song"]["id"] == "ytm:orig"
+    listed = [(i["song"]["id"], i["song"]["durationMs"]) for i in sections[1]["items"]]
+    assert listed == [("ytm:orig", 0), ("ytm:single", 239_000), ("ytm:cover", 208_000), ("ytm:compilation", 240_000)]
+
+
 def test_a_song_as_top_result_gets_the_complete_data():
     results = [{"category": "Top result", "resultType": "song", "videoId": "s1", "title": "One"}]
     songs = [{"resultType": "song", "videoId": "s1", "title": "One", "duration_seconds": 321, "artists": [{"name": "A", "id": "UC1"}]}]

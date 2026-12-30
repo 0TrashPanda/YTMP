@@ -286,7 +286,8 @@ def song_of_video(video: dict, songs: list[dict]) -> dict | None:
         artist = plain(((s.get("artists") or [{}])[0]).get("name") or "")
         if not song_title or not artist:
             continue
-        if title not in (song_title, f"{artist} {song_title}"):
+        # Spaces don't count: the video "Funky Town" is the song "Funkytown".
+        if title.replace(" ", "") not in (song_title.replace(" ", ""), f"{artist}{song_title}".replace(" ", "")):
             continue
         if versions - set(_VERSIONS.findall((s.get("title") or "").lower())):
             continue
@@ -298,10 +299,18 @@ def song_of_video(video: dict, songs: list[dict]) -> dict | None:
 def sections_from_all(results: list[dict], songs: list[dict], videos: list[dict]) -> list[dict]:
     """YTM's unfiltered search: the top result, then a few of each kind, in YTM's order.
 
-    [songs] and [videos] (filtered searches) replace the mixed results' songs and videos,
-    which lack durations.
+    [songs] and [videos] (filtered searches) fill in the mixed results' songs (which lack
+    durations) and follow them, and replace the mixed results' videos.
     """
     complete = {r["videoId"]: r for r in songs + videos if r.get("videoId")}
+    # The mixed results' own songs come first, as in YTM's app: the songs search ranks
+    # differently ("funky town": covers, no Lipps Inc.). They get the songs search's complete
+    # data when it has them too; else no duration (the player learns it), but not without artists.
+    mixed_songs = [
+        complete.get(r["videoId"], r) for r in results
+        if r.get("category") != TOP_RESULT and r.get("resultType") == "song" and r.get("videoId")
+    ]
+    songs = [r for r in mixed_songs if r.get("artists")] + songs
     sections: list[dict] = []
     for r in results:
         if r.get("category") == TOP_RESULT:

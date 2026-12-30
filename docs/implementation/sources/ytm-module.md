@@ -43,6 +43,16 @@ corrected search, so `core._spelled_search` notes the suggestion (in the same ho
 `search()` searches the corrected spelling instead: one more round of searches (~0.5 s), only
 when YouTube thinks it's misspelled. Test: `test_did_you_mean_searches_the_corrected_spelling`.
 
+## Songs in the All search ✅
+
+The All search runs three searches at once: YTM's mixed one, and its songs and videos searches
+(the mixed one's songs have no duration, sometimes no artists). The songs search ranks
+differently: for "funky town" its first four were covers, while YTM's own app lists Lipps Inc.
+from the mixed results. So the mixed results' songs come first, with the songs search's data
+where it has the same song (else no duration until it plays), then the songs search's.
+A music video as the top result becomes its song when the titles match with spaces ignored
+("Funky Town" is "Funkytown"). Test: `test_all_search_keeps_the_mixed_results_songs_first`.
+
 ## Song counts of community playlists ✅
 
 YouTube Music's search says how many songs its own (featured) playlists have, but only the views
