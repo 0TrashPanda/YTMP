@@ -1216,3 +1216,11 @@ def test_playlist_detail():
     assert detail(_playlist_row("VLPL1", "Playlist", " • ", "50 Cent"), mixed=True) == {}
     assert detail(_playlist_row("VLPL1", "50 Cent"), mixed=False) == {}
     assert detail({}, mixed=False) == {}
+
+
+def test_a_remaster_video_matches_its_remaster_song():
+    """"Stairway To Heaven - Remaster (Visualizer)" stayed a video: the song is "Stairway to Heaven (Remaster)"."""
+    by = [{"name": "Led Zeppelin", "id": "UC1"}]
+    video = {"resultType": "video", "videoId": "v", "title": "Stairway To Heaven - Remaster (Visualizer)", "artists": by}
+    song = {"resultType": "song", "videoId": "s", "title": "Stairway to Heaven (Remaster)", "artists": by}
+    assert parse.song_of_video(video, [song]) is song

@@ -265,6 +265,14 @@ def plain(text: str) -> str:
     return " ".join(_OTHER.sub(" ", _FEATURING.sub("", _BRACKETS.sub(" ", text))).split())
 
 
+_REMASTER = re.compile(r"\b(\d{4} )?remaster(ed)?( \d{4})?( version)?\b")
+
+
+def _bare(title: str) -> str:
+    """A plain() title without spaces and "remaster": what two names of one recording share."""
+    return _REMASTER.sub("", title).replace(" ", "")
+
+
 def song_of_video(video: dict, songs: list[dict]) -> dict | None:
     """The song (from the songs search) that [video] is the video of, if it's there.
 
@@ -275,7 +283,7 @@ def song_of_video(video: dict, songs: list[dict]) -> dict | None:
     means the video stays: a wrong song as the top result costs more than a video.
     """
     title = plain(video.get("title") or "")
-    if not title:
+    if not _bare(title):
         return None
     versions = set(_VERSIONS.findall((video.get("title") or "").lower()))
     by = [plain(a.get("name") or "") for a in video.get("artists") or []]
@@ -287,8 +295,9 @@ def song_of_video(video: dict, songs: list[dict]) -> dict | None:
         artist = plain(((s.get("artists") or [{}])[0]).get("name") or "")
         if not song_title or not artist:
             continue
-        # Spaces don't count: the video "Funky Town" is the song "Funkytown".
-        if title.replace(" ", "") not in (song_title.replace(" ", ""), f"{artist}{song_title}".replace(" ", "")):
+        # Spaces and "remaster" don't count: the video "Funky Town" is the song "Funkytown", and
+        # "Stairway To Heaven - Remaster (Visualizer)" is "Stairway to Heaven (Remaster)".
+        if _bare(title) not in (_bare(song_title), _bare(f"{artist} {song_title}")):
             continue
         if versions - set(_VERSIONS.findall((s.get("title") or "").lower())):
             continue
