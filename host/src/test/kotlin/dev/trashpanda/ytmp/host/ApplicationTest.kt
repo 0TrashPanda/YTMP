@@ -267,6 +267,30 @@ class ApplicationTest {
     }
 
     @Test
+    fun `your rooms are listed by latest use`() = testApplication {
+        setupPhone()
+        val client = jsonClient()
+        suspend fun create(name: String) = client.post("/api/rooms") { contentType(ContentType.Application.Json); setBody(CreateRoomRequest(name)) }.body<CreateRoomResponse>()
+        val a = create("A party")
+        Thread.sleep(5)
+        val b = create("B party")
+        suspend fun order() = client.get("/api/rooms").body<RoomListResponse>().rooms.map { it.name }
+        // While you're in a room it's in use now; once you leave, it keeps the time you left.
+        suspend fun visit(room: CreateRoomResponse, expected: List<String>) {
+            client.webSocket("/ws") {
+                sendMessage(ClientMessage.Hello(PROTOCOL_VERSION, room.code, "Anna", null, room.ownerToken))
+                assertIs<ServerMessage.Welcome>(receiveMessage())
+                assertEquals(expected, order())
+            }
+            Thread.sleep(50)
+            assertEquals(expected, order())
+        }
+        assertEquals(listOf("B party", "A party"), order())
+        visit(a, listOf("A party", "B party"))
+        visit(b, listOf("B party", "A party"))
+    }
+
+    @Test
     fun `a room can have a code of your own choosing, once`() = testApplication {
         setup()
         val client = jsonClient()

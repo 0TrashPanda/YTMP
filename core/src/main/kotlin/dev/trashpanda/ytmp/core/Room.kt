@@ -123,6 +123,11 @@ class Room(
 
     val info: RoomInfo get() = RoomInfo(code, name, visibility, hasPassword = passwordHash != null)
 
+    /** When the room was last used, for sorting room lists: now while someone is connected, otherwise [lastActive]. */
+    suspend fun lastUsed(): Long = mutex.withLock {
+        if (members.values.any { it.online && !it.screen }) clock() else lastActive
+    }
+
     /** [info] with what the room sounds like ([RoomSummaries]), for room lists. */
     suspend fun listing(genreOf: (Song) -> String? = { null }): RoomInfo = mutex.withLock {
         info.copy(summary = RoomSummaries.of(history, current, queue, wantPlaying, genreOf))

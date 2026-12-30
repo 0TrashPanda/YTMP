@@ -14,10 +14,12 @@ import dev.trashpanda.ytmp.protocol.ProtocolJson
 import dev.trashpanda.ytmp.protocol.ROOM_CODE
 import dev.trashpanda.ytmp.protocol.RejectReason
 import dev.trashpanda.ytmp.protocol.RoleTemplate
+import dev.trashpanda.ytmp.protocol.RoomInfo
 import dev.trashpanda.ytmp.protocol.RoomListResponse
 import dev.trashpanda.ytmp.protocol.RoomTakeBackRequest
 import dev.trashpanda.ytmp.protocol.RoomVisibility
 import dev.trashpanda.ytmp.protocol.ServerMessage
+import dev.trashpanda.ytmp.protocol.Song
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.plugins.origin
 import io.ktor.server.request.receive
@@ -69,10 +71,10 @@ internal fun Route.roomRoutes(host: HostContext) = with(host) {
         // The hosting phone sees all its rooms; on a server, you see the rooms your account owns.
         if (options.localOnlyRoomManagement) {
             if (!options.isLocal(call)) throw onlyTheHostingDevice()
-            return@get call.respond(RoomListResponse(rooms.list.value.map { rooms[it.code]?.listing(genreOf) ?: it }))
+            return@get call.respond(RoomListResponse(byLatestUse(rooms.list.value.mapNotNull { rooms[it.code] }, genreOf)))
         }
         val me = call.account()?.id ?: return@get call.respond(RoomListResponse(emptyList()))
-        call.respond(RoomListResponse(rooms.all().filter { it.ownerAccount == me }.map { it.listing(genreOf) }))
+        call.respond(RoomListResponse(byLatestUse(rooms.all().filter { it.ownerAccount == me }, genreOf)))
     }
     post("/rooms") {
         if (!call.mayManageRooms()) throw onlyTheHostingDevice()
@@ -215,6 +217,10 @@ private fun decode(frame: Frame.Text): ClientMessage? =
     runCatching { ProtocolJson.decodeFromString(ClientMessage.serializer(), frame.readText()) }
         .onFailure { log.debug("Ignoring bad message: {}", it.message) }
         .getOrNull()
+
+/** Your rooms, the one used last first (the home screen puts the first one on top). */
+private suspend fun byLatestUse(rooms: List<Room>, genreOf: (Song) -> String?): List<RoomInfo> =
+    rooms.map { it to it.lastUsed() }.sortedByDescending { it.second }.map { it.first.listing(genreOf) }
 
 private fun onlyTheHostingDevice() = ApiException(HttpStatusCode.Forbidden, ErrorCode.PERMISSION_DENIED, "Only the hosting device can do this")
 
