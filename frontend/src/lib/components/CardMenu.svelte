@@ -6,7 +6,7 @@
 	// (Settings → Adding songs).
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { getAlbum, getArtist, getPlaylist, getPlaylistPart, getPodcast, topSongs } from '../api';
+	import { getAlbum, getArtist, openPlaylist, getPlaylistPart, getPodcast, topSongs } from '../api';
 	import { whileBusy } from '../busy.svelte';
 	import { cardActions, cardLink, cardMenu, type CardTarget } from '../cardMenu.svelte';
 	import { isPinned, togglePin } from '../home.svelte';
@@ -41,15 +41,8 @@
 	/** An album's songs being saved to one of your playlists (SaveSheet). */
 	let saving = $state<{ songs: Song[]; title: string } | null>(null);
 
-	/** A playlist: yours (private, through your sign-in) when it doesn't open otherwise, like its page. */
-	async function playlistPage(id: string) {
-		try {
-			return { page: await getPlaylist(id), personal: false };
-		} catch (e) {
-			if (!youtube.account) throw e;
-			return { page: await getPlaylist(id, true), personal: true };
-		}
-	}
+	/** A playlist, also one of yours, like its page. */
+	const playlistPage = (id: string) => openPlaylist(id, () => !!youtube.account);
 
 	/** Loads the songs of [target] (an album, playlist, or an artist's top songs) and does [action] with them. */
 	async function withList(target: CardTarget, action: (b: PlayAllButtons) => Promise<void>) {

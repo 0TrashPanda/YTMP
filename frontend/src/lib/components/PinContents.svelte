@@ -1,7 +1,8 @@
 <script lang="ts">
 	// A pin shown on Home with its songs (Settings → Home): the first songs of the playlist or
 	// album, the artist's top songs, or the podcast's newest episodes. More opens its page.
-	import { getAlbum, getArtist, getPlaylist, getPodcast, topSongs } from '../api';
+	import { getAlbum, getArtist, getPlaylist, openPlaylist, getPodcast, topSongs } from '../api';
+	import { youtube } from '../youtube.svelte';
 	import type { Layout, Pin } from '../home.svelte';
 	import type { Song } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
@@ -29,7 +30,7 @@
 	async function load(): Promise<Song[]> {
 		switch (pin.kind) {
 			case 'playlist':
-				return (await getPlaylist(pin.id, pin.personal)).songs;
+				return pin.personal ? (await getPlaylist(pin.id, true)).songs : (await openPlaylist(pin.id, () => !!youtube.account)).page.songs;
 			case 'album':
 				return (await getAlbum(pin.id)).songs;
 			case 'artist':

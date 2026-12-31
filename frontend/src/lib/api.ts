@@ -460,6 +460,25 @@ export function getPlaylist(id: string, personal = false): Promise<PlaylistPage>
 		: cached(`playlist:${id}`, () => page(id, `playlists/${encodeURIComponent(id)}`));
 }
 
+/** YouTube Music's mixes made for one account (Replay Mix, My Mix): signed out, YouTube answers an empty page. */
+const madeForYou = (id: string) => /^(VL)?RDTMAK5uy_/.test(id);
+
+/**
+ * A playlist from wherever it opens: publicly, or through your YouTube Music sign-in ([signedIn]:
+ * there is one), as your private ones need. A mix made for you goes through your sign-in first.
+ * [personal]: it came through your sign-in, and its next parts must too.
+ */
+export async function openPlaylist(id: string, signedIn: () => boolean): Promise<{ page: PlaylistPage; personal: boolean }> {
+	const open = async (personal: boolean) => ({ page: await getPlaylist(id, personal), personal });
+	const mineFirst = madeForYou(id) && signedIn();
+	try {
+		return await open(mineFirst);
+	} catch (e) {
+		if (!mineFirst && !signedIn()) throw e;
+		return open(!mineFirst).catch(() => Promise.reject(e));
+	}
+}
+
 /** The next songs of a playlist, after the part(s) loaded ([PlaylistPage.more]); [personal]: one of yours. */
 export function getPlaylistPart(id: string, more: string, personal = false): Promise<PlaylistPage> {
 	const part = `${encodeURIComponent(id)}?more=${encodeURIComponent(more)}`;

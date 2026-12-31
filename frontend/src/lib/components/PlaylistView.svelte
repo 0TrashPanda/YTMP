@@ -4,7 +4,7 @@
 	import { keepInView } from '../keepInView';
 	import { smallUrl, thumbUrl } from '../images.svelte';
 	import Picture from './Picture.svelte';
-	import { deletePlaylist, getPlaylist, getPlaylistPart, movePlaylistItem, renamePlaylist } from '../api';
+	import { deletePlaylist, getPlaylist, getPlaylistPart, movePlaylistItem, openPlaylist, renamePlaylist } from '../api';
 	import { settings } from '../settings.svelte';
 	import Icon from './Icon.svelte';
 	import Skeleton from './Skeleton.svelte';
@@ -57,18 +57,11 @@
 		const own = mine;
 		void version;
 		error = null;
-		let personal = own;
-		getPlaylist(playlistId, own)
-			// One of your private playlists (on Home or in search): through your sign-in.
-			.catch((e) => {
-				if (own || !youtube.account) throw e;
-				personal = true;
-				return getPlaylist(playlistId, true).catch(() => Promise.reject(e));
-			})
-			.then((p) => {
+		(own ? getPlaylist(playlistId, true).then((page) => ({ page, personal: true })) : openPlaylist(playlistId, () => !!youtube.account))
+			.then(({ page, personal }) => {
 				if (playlistId !== id) return;
 				throughYou = personal;
-				playlist = p;
+				playlist = page;
 			})
 			.catch((e) => (error = e instanceof Error ? e.message : "Couldn't load the playlist"));
 	});

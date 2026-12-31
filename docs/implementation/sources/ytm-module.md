@@ -195,6 +195,10 @@ them encrypted with the account (`YoutubeLinks.kt`, AES-GCM) and sends them to t
 Works without a Google Cloud project. An expired sign-in shows as signed out. yt-dlp stays
 anonymous (it doesn't use the cookies).
 
+**Mixes made for you** (Replay Mix, My Mix: `RDTMAK5uy_…`): signed out, YouTube answers an empty
+page. The web app opens them through your sign-in first, other playlists publicly first and
+then through your sign-in (`openPlaylist` in `api.ts`: the page, a card's menu, pins on Home).
+
 **Playlists in parts:** playlists (public ones, Liked music and your own) load part by part
 (YouTube Music's own parts, ~100 songs), so a long one opens as fast as a short one; the
 artist page has YouTube Music's 5 top songs (no second request); the web app loads the
