@@ -139,6 +139,17 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **A flag the engine never takes back** (Dec 2026, 0.65.5). In the Linux app a song played
+  about a second, fell silent for many seconds, and again, with the whole song on the computer.
+  After a jump, the AppImage's WebKitGTK (2.50.4) says `waiting` and leaves `readyState` at 2
+  ("no data") for good, while it plays on. The player told the room it had stalled
+  (`PlayerStalled`); the room stopped and waited for data that was there all along (up to 30 s),
+  started, and heard "stalled" again 0.6 s later. The player now also looks at what's loaded
+  (`hasData`: `buffered`), wherever it asked `readyState`.
+  *Lessons:* before stopping the music on what a browser says, check it against something else
+  (what's loaded, whether time moves). The player test runs in Chromium only, and the check of
+  the Linux app's engine only played a song from the start: jump, pause and go on there too.
+
 - **A fallback that hid a broken first choice** (Dec 2026, 0.65.2). On Linux the desktop app
   skipped a song that was saved whole on the computer: *Couldn't play "…" here: skipped*.
   WebKitGTK can't play audio from the app's `ytmphost://` address (it hands audio to GStreamer,

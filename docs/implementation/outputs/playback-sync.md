@@ -275,6 +275,8 @@ loading); the player pauses there and says `PlayerReady` when it has data (the s
 a new song: `reportReady` / `reportStall` in `PlaybackService`, `reportStall` in `player.svelte.ts`).
 The wait ends after `Room.STALL_WAIT_MS` (30 s) if the player never answers. With other players,
 nothing changes: they go on and the stalled one catches up as before.
+"Has data" is `hasData`: what `readyState` says, or a second loaded past where it plays
+(`buffered`): after a jump the Linux app's WebKitGTK leaves `readyState` at "no data" for good.
 
 ## Ending a song ✅
 

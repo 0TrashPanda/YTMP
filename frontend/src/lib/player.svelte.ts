@@ -82,6 +82,8 @@ export interface RoomPlayer {
 const LONG_BUFFERING_MS = 3000;
 /** Without data this long (ms) in the middle of a song, and alone, the room waits for this player. */
 const ROOM_WAITS_AFTER_MS = 600;
+/** This much loaded (s) past where it plays counts as having data, whatever the browser says. */
+const LOADED_AHEAD_S = 1;
 
 /** YouTube's bot check, from a module that doesn't say when it tries again: after this long (like Room.BLOCK_RETRY_MS). */
 const BLOCK_RETRY_MS = 2 * 60_000;
@@ -403,7 +405,7 @@ class WebPlayer implements RoomPlayer {
 			if (!this.audio.paused) this.audio.pause();
 			if (Math.abs(this.audio.currentTime * 1000 - expectedMs) > 250) this.audio.currentTime = expectedMs / 1000;
 			// A new song: ready to start, at its start, when the room starts it for everyone.
-			else if (playback.starting && this.audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) this.reportReady(now.item.itemId);
+			else if (playback.starting && this.hasData) this.reportReady(now.item.itemId);
 			return;
 		}
 
@@ -694,10 +696,24 @@ class WebPlayer implements RoomPlayer {
 		);
 	}
 
+	/**
+	 * There's audio to play from here. Not only `readyState`: after a jump WebKitGTK (the Linux
+	 * app) leaves that at "no data" for good, with the whole song loaded and playing. The room
+	 * then stopped for this player up to 30 s, played 0.6 s, and stopped again.
+	 */
+	private get hasData(): boolean {
+		const a = this.audio;
+		if (a.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return true;
+		if (a.readyState < HTMLMediaElement.HAVE_METADATA) return false;
+		const until = Math.min(a.currentTime + LOADED_AHEAD_S, a.duration - 0.1);
+		for (let i = 0; i < a.buffered.length; i++) if (a.buffered.start(i) <= a.currentTime && a.buffered.end(i) >= until) return true;
+		return false;
+	}
+
 	get sounding(): boolean {
 		return (
 			!this.audio.paused &&
-			this.audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+			this.hasData &&
 			this.audio.volume > 0 &&
 			!this.audio.muted &&
 			(this.eq?.context.state ?? 'running') === 'running'
@@ -731,6 +747,14 @@ class WebPlayer implements RoomPlayer {
 		if (!this.enabled || !state || !now || this.loadedItemId !== now.item.itemId) return;
 		if (!state.playback.playing || state.playback.starting || !this.room.listeningAlone) return;
 		if (this.audio.paused || this.audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return;
+		if (this.hasData) {
+			// It has the audio after all (see [hasData]) and says no `playing`: not loading. Looked
+			// at again, as it may not say `waiting` either when it does run out.
+			this.buffering = false;
+			this.waitingSince = null;
+			this.watchStall();
+			return;
+		}
 		// Ready again (`PlayerReady`) when it has data: the room goes on from here.
 		this.readySent = null;
 		this.room.run({ kind: 'PlayerStalled', itemId: now.item.itemId, positionMs: Math.max(0, Math.round(this.audio.currentTime * 1000 - this.syncOffsetMs)) });

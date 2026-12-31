@@ -463,6 +463,48 @@ function ownLinkRefused(): Promise<Result[]> {
 	});
 }
 
+/**
+ * WebKitGTK (the Linux app) after a jump: `waiting`, and `readyState` stays at "no data" though
+ * the whole song is loaded and playing. That's no stall ([loaded]); really without data, it is
+ * one, and the room goes on once the data is there, whatever `readyState` still says.
+ */
+function jumpSaysNoData(loaded: boolean): Promise<Result[]> {
+	return withPlayer('host', async (room, player) => {
+		room.movesOn = false;
+		const a = item(8, 8000);
+		const { audio } = watchAudio(player);
+		// Like the host's room: a stall stops it there until PlayerReady.
+		const run = room.run.bind(room);
+		room.run = async (command) => {
+			if (command.kind === 'PlayerStalled') setTimeout(() => room.apply({ kind: 'PlaybackChanged', playback: room.playback(false, command.positionMs, true) }), 0);
+			return run(command);
+		};
+		room.play(a, roomLink(a.song));
+		await waitFor(() => !audio.paused && audio.currentTime > 0.5, 6000);
+		Object.defineProperty(audio, 'readyState', { configurable: true, get: () => HTMLMediaElement.HAVE_CURRENT_DATA });
+		if (!loaded) Object.defineProperty(audio, 'buffered', { configurable: true, get: () => ({ length: 0, start: () => 0, end: () => 0 }) });
+		room.apply({ kind: 'PlaybackChanged', playback: room.playback(true, 3000) });
+		// After the jump's own `playing`.
+		await sleep(300);
+		audio.dispatchEvent(new Event('waiting'));
+		await sleep(1500);
+		const stalls = room.of('PlayerStalled').length;
+		if (loaded) {
+			return [
+				{ name: 'jump, says no data but has it: no PlayerStalled', ok: stalls === 0, detail: `${stalls} times` },
+				{ name: 'jump, says no data but has it: plays on, not loading', ok: !audio.paused && audio.currentTime > 4 && !player.buffering && player.sounding === true, detail: `paused ${audio.paused} at ${audio.currentTime} s, loading ${player.buffering}, sounding ${player.sounding}` }
+			];
+		}
+		const stopped = audio.paused;
+		delete (audio as unknown as { buffered?: unknown }).buffered;
+		await sleep(1200);
+		return [
+			{ name: 'jump without data: PlayerStalled, and the room waits', ok: stalls === 1 && stopped, detail: `${stalls} times, paused ${stopped}` },
+			{ name: 'jump without data: goes on once it is there', ok: !audio.paused && room.state.playback.playing, detail: `paused ${audio.paused} at ${audio.currentTime} s` }
+		];
+	});
+}
+
 /** Nothing can play it: the player says so once, and doesn't keep trying. */
 function nothingPlays(): Promise<Result[]> {
 	return withPlayer('computer', async (room, player) => {
@@ -589,6 +631,8 @@ const TESTS: Record<string, () => Promise<Result[]>> = {
 	'link-fails': linkFails,
 	'computer-second-try': computerSecondTry,
 	'own-link-refused': ownLinkRefused,
+	'jump-says-no-data': () => jumpSaysNoData(true),
+	'jump-without-data': () => jumpSaysNoData(false),
 	'nothing-plays': nothingPlays,
 	'bot-check': () => botCheck('starting'),
 	'bot-check-play': () => botCheck('playing'),
