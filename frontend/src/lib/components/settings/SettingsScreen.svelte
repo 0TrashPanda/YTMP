@@ -43,6 +43,7 @@
 	import { preferences } from '../../preferences.svelte';
 	import type { AccountInfo, AuthServerInfo, HostInfo } from '../../protocol.gen';
 	import type { RoomConnection } from '../../room.svelte';
+	import { EDGE_OFFSETS, MIDDLE_OFFSETS, type UpNextAlign } from '../../queuePlace';
 	import { ADD_LIMITS, BUSY_DELAYS, MAX_ASK_COUNTS, MESSAGE_SECONDS, PODCAST_AHEAD, PODCAST_BACK, load as loadSettings, onAccount, settings, type CloseRoom, type PlaylistPick, type ReduceMotion, type ToastPlace, type UpNextMenu, type SharedSongLook, type Setting } from '../../settings.svelte';
 	import { canTapShare } from '../../share.svelte';
 	import { PAGE_SIZES, saved, type BackLimit, type DislikeButton, type HeadphonesAction, type ImageQuality, type SmallFirst, type SwipeOpens, type TabOrder, type RelatedFrom, type TallPlayer, type VideoArt, type ClearRoomBy } from '../../storage';
@@ -880,6 +881,31 @@
 				['chips', 'Next to the chips']
 			] as [UpNextMenu, string][]}
 		/>
+		<Choice
+			label="Song playing in Up next"
+			hint="Where the song playing sits in the list when Up next opens and when the song changes. It sits higher while there aren't enough played songs above it."
+			setting={settings.upNextAlign}
+			options={[
+				['top', 'Top'],
+				['middle', 'Middle'],
+				['bottom', 'Bottom']
+			] as [UpNextAlign, string][]}
+		/>
+		{#if settings.upNextAlign.value === 'middle'}
+			<Choice
+				label="Offset from the middle"
+				hint="How many songs higher (−) or lower (+) than the middle it sits."
+				setting={settings.upNextMiddleOffset}
+				options={MIDDLE_OFFSETS.map((n) => [n, n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0']) as [number, string][]}
+			/>
+		{:else}
+			<Choice
+				label={settings.upNextAlign.value === 'top' ? 'Offset from the top' : 'Offset from the bottom'}
+				hint={settings.upNextAlign.value === 'top' ? 'How many played songs show above it.' : 'How many of the next songs show below it.'}
+				setting={settings.upNextEdgeOffset}
+				options={EDGE_OFFSETS.map((n) => [n, String(n)]) as [number, string][]}
+			/>
+		{/if}
 		<Toggle
 			label="Slide long titles"
 			hint="A song title too long for the player slides along slowly to show the rest, like YouTube Music. Off: it's cut off with '…'. Never with Reduce motion."

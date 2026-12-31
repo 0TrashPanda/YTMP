@@ -9,6 +9,7 @@
 // account when it has none yet, else it stays this device's own if it's different (see [load]).
 import { listening } from './listening.svelte';
 import { preferences } from './preferences.svelte';
+import { EDGE_OFFSETS, MIDDLE_OFFSETS, type UpNextAlign } from './queuePlace';
 import type { SwipeSkips, ClearRoomBy, DislikeButton, ImageQuality, SmallFirst, SwipeOpens, TabOrder, RelatedFrom, TallPlayer, VideoArt } from './storage';
 import { PAGE_SIZES, read, write } from './storage';
 
@@ -201,6 +202,7 @@ const closeRoom = oneOf<CloseRoom>('undo', 'ask');
 const reduceMotion = oneOf<ReduceMotion>('system', 'on', 'off');
 const toastPlace = oneOf<ToastPlace>('center', 'left');
 const upNextMenu = oneOf<UpNextMenu>('line', 'chips');
+const upNextAlign = oneOf<UpNextAlign>('top', 'middle', 'bottom');
 const sharedSongLook = oneOf<SharedSongLook>('page', 'sheet');
 
 export const settings = {
@@ -284,6 +286,12 @@ export const settings = {
 	/** How long a message with a button (Undo) stays, in seconds; the others stay as long in proportion ([messageMs]). */
 	messageSeconds: new Setting('messageSeconds', 6, (raw) => (MESSAGE_SECONDS.includes(raw as number) ? (raw as number) : undefined)),
 	upNextMenu: new Setting('upNextMenu', 'line' as UpNextMenu, upNextMenu),
+	/** Where the song playing sits in Up next, and how many songs from there (queuePlace.ts). */
+	upNextAlign: new Setting('upNextAlign', 'top' as UpNextAlign, upNextAlign),
+	/** With top and bottom: how many songs may show between it and that edge. */
+	upNextEdgeOffset: new Setting('upNextEdgeOffset', 3, (raw) => (EDGE_OFFSETS.includes(raw as number) ? (raw as number) : undefined)),
+	/** With the middle: how many songs higher (below 0) or lower. */
+	upNextMiddleOffset: new Setting('upNextMiddleOffset', 0, (raw) => (MIDDLE_OFFSETS.includes(raw as number) ? (raw as number) : undefined)),
 	/** Up next's ⋮ → Show time until: each song's time is how long until it's over / since it started. */
 	upNextTimeUntil: new Setting('upNextTimeUntil', false, bool),
 	/** The full player's song title slides along when it's too long, like YTM (Marquee.svelte). */

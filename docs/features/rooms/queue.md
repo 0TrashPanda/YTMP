@@ -133,7 +133,8 @@ queue runs out.
 ## Queue history
 
 The queue keeps its **history**: songs that have played stay in the queue view, above
-the current song. **Scroll up** to see what has played.
+the current song. The last 3 show above it
+([you can change that](../ui/player.md)); **scroll up** for the rest.
 
 - Each song shows whether it was **played** or **skipped**, and who added it.
 - Songs in the history have the same [song menu](../ui/menus.md#song-menu) as any other song.

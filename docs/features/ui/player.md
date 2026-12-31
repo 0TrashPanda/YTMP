@@ -85,8 +85,11 @@ Like YTM:
   radio and the song graph, like Find similar) or **Without your history** (YouTube Music's
   similar songs without your account, the same for everyone). Radio, autoplay and Find similar
   don't change.
-- **Up next opens at the current song** ✅, right away (no scrolling down to it); when the
-  song changes while it's open, it glides along.
+- **Up next opens at the current song** ✅, right away (no scrolling down to it), with
+  the last 3 played songs above it and what's next below. *Settings → Player → Song playing in
+  Up next* puts it at the **top** (default), in the **middle** or at the **bottom**, with an
+  **offset** in songs: 0 to 5 from the top or bottom (default 3), or up to 3 higher or lower
+  than the middle. It sits higher while too little has played to fill the space above. When the song changes while it's open, it glides along.
 - **Reduce motion** ✅ (Settings → Look): **Like this device** (default, the phone's or
   computer's own accessibility setting), **On** or **Off**. On, the player and sheets appear
   without sliding, nothing pops or scrolls smoothly, and the bars on the song playing stand

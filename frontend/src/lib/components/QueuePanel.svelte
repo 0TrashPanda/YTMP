@@ -13,6 +13,7 @@
 	import { ACTION_ICONS, ACTION_NAMES, moreButtonClass, RowGestures, type QueueAction } from '../gestures.svelte';
 	import { menuAt, startRadio } from '../songActions';
 	import { RADIO_FROM, withFrom } from '../radio.svelte';
+	import { placeInList } from '../queuePlace';
 	import { settings } from '../settings.svelte';
 	import { genreList, topGenres } from '../genres';
 	import type { ItemList, QueueItem } from '../protocol.gen';
@@ -172,7 +173,11 @@
 	$effect(() => {
 		const el = list;
 		if (!el) return;
-		const seen = new ResizeObserver(() => (viewHeight = el.clientHeight || 1000));
+		const seen = new ResizeObserver(() => {
+			viewHeight = el.clientHeight || 1000;
+			// Still where it was put (not scrolled away by hand): put it right for the new height.
+			if (placedAt !== null && Math.abs(el.scrollTop - placedAt) < 2) place('instant');
+		});
 		seen.observe(el);
 		return () => seen.disconnect();
 	});
@@ -207,21 +212,33 @@
 		follow();
 	}
 
-	// Keep the current song at the top, with what's next under it and the history a scroll up:
-	// there right away when the list opens, gliding along when the song changes.
+	/** Where [place] last scrolled to. */
+	let placedAt: number | null = null;
+	/** Scrolls so the current song sits where Settings → Player says. */
+	function place(behavior: ScrollBehavior) {
+		if (!list || tops[slots.length] <= list.clientHeight) return;
+		const current = slots.findIndex((slot) => slot.kind === 'current');
+		if (current < 0) return;
+		const above = placeInList(list.clientHeight, ROW, settings.upNextAlign.value, settings.upNextEdgeOffset.value, settings.upNextMiddleOffset.value);
+		const most = list.scrollHeight - list.clientHeight;
+		const top = Math.round(Math.min(most, Math.max(0, tops[current] - above)));
+		// Far away: what's in between isn't drawn, so jump.
+		const far = Math.abs(top - list.scrollTop) > MARGIN;
+		list.scrollTo({ top, behavior: far ? 'instant' : behavior });
+		scrollTop = list.scrollTop;
+		placedAt = top;
+	}
+
+	// Keep the current song in its place (Settings → Player), with what played above it and
+	// what's next below: there right away when the list opens, gliding along when the song (or
+	// the setting) changes.
 	let placed = false;
 	$effect(() => {
 		roomState?.nowPlaying?.item.itemId;
+		void [settings.upNextAlign.value, settings.upNextEdgeOffset.value, settings.upNextMiddleOffset.value];
 		tick().then(() => {
 			if (!list || tops[slots.length] <= list.clientHeight) return;
-			const current = slots.findIndex((slot) => slot.kind === 'current');
-			if (current >= 0) {
-				const behavior = placed ? scrollBehavior() : 'instant';
-				// Far away: what's in between isn't drawn, so jump.
-				const far = Math.abs(tops[current] - list.scrollTop) > MARGIN;
-				list.scrollTo({ top: tops[current], behavior: far ? 'instant' : behavior });
-				scrollTop = list.scrollTop;
-			}
+			place(placed ? scrollBehavior() : 'instant');
 			placed = true;
 		});
 	});
