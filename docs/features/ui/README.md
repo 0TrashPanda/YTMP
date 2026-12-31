@@ -58,7 +58,9 @@ Like YTM:
   mixes and playlists (cards that scroll sideways and open their page). A row with songs and
   albums or artists mixed shows them all as cards, in YouTube Music's order (a song's card
   plays it like a tap). With your YouTube Music, *Listen again* and *Quick picks* are there
-  even when YouTube Music leaves them out (it does for some accounts). *Listen again* then has
+  even when YouTube Music leaves them out (it does for some accounts). When YouTube Music sends
+  only a few cards for *Listen again*, your most played songs (below) fill it up to 20, after
+  its own cards. When it leaves the row out, *Listen again* has
   the songs you played at least twice in the last 30 days, most played first, from your
   [YTMP listening history](../music/history-and-recommendations.md#listening-history) (it has
   every play, Takeout imports too). Without that history, or nothing played twice, it's the

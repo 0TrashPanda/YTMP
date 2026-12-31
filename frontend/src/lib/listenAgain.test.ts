@@ -14,8 +14,27 @@ describe('Listen again from your YTMP history', () => {
 		expect(ids(page.sections[0])).toEqual(['a', 'b']);
 	});
 
-	it("leaves YouTube Music's own alone", () => {
-		const page = { sections: [section('Quick picks'), section('Listen again')] };
+	it("fills up YouTube Music's own when it's short, its cards first and nothing twice", () => {
+		const own: HomeSection = {
+			...section('Listen again'),
+			strapline: 'ANNA',
+			items: [
+				{ kind: 'playlist', id: 'RD1', title: 'Replay Mix', author: null, itemCount: null, views: null, thumbnails: [] },
+				{ kind: 'song', song: song('a'), video: false }
+			]
+		};
+		const page = { sections: [section('Quick picks'), own] };
+		expect(wantsListenAgain(page)).toBe(true);
+		const filled = withListenAgain(page, [song('b'), song('a'), song('c')]).sections[1];
+		expect(ids(filled)).toEqual(['', 'a', 'b', 'c']);
+		expect(filled).toMatchObject({ strapline: 'ANNA', madeHere: false });
+		const many = Array.from({ length: 20 }, (_, i) => song(`m${i}`));
+		expect(withListenAgain(page, many).sections[1].items).toHaveLength(20);
+	});
+
+	it("leaves YouTube Music's own alone when it's full", () => {
+		const items = Array.from({ length: 20 }, (_, i) => ({ kind: 'song' as const, song: song(`y${i}`), video: false }));
+		const page = { sections: [section('Quick picks'), { ...section('Listen again'), items }] };
 		expect(wantsListenAgain(page)).toBe(false);
 		expect(withListenAgain(page, [song('a')])).toBe(page);
 	});

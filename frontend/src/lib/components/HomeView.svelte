@@ -100,7 +100,7 @@
 	}
 	/** Which load of Home is the newest (an older one's Listen again comes too late). */
 	let loads = 0;
-	/** When YouTube Music sent no Listen again: yours from your YTMP history (listenAgain.ts), when this page may read it. */
+	/** When YouTube Music sent no Listen again, or a short one: yours from your YTMP history (listenAgain.ts), when this page may read it. */
 	async function listenAgain(page: HomePage, asOf: number) {
 		if (!wantsListenAgain(page)) return;
 		try {
@@ -111,7 +111,7 @@
 			home = withListenAgain(page, songs);
 			seen(home.sections, homeShares);
 		} catch {
-			// Your server can't be reached: the one made from YouTube Music's history stays.
+			// Your server can't be reached: the row stays as it came.
 		}
 	}
 	load();
