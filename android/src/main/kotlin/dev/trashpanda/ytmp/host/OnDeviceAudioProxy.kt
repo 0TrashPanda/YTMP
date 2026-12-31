@@ -30,8 +30,10 @@ class OnDeviceAudioProxy(
         val (start, requestedEnd) = ByteRange.parse(range)
         var source = stream(songId, false)
         var first = open(source, start, minOf(requestedEnd, start + CHUNK_SIZE - 1))
-        if (first.responseCode == HttpURLConnection.HTTP_FORBIDDEN) {
-            // The cached URL went bad before its expiry; get a fresh one and try once more.
+        var freshLinks = 0
+        while (first.responseCode == HttpURLConnection.HTTP_FORBIDDEN && freshLinks < FRESH_LINKS) {
+            // The cached URL went bad before its expiry, or it's cut off here: a fresh one.
+            freshLinks++
             Log.w(TAG, "audio $songId: YouTube answered 403 for the cached link, resolving again")
             first.disconnect()
             source = stream(songId, true)
@@ -56,7 +58,6 @@ class OnDeviceAudioProxy(
             var connection = first
             var position = start
             var pieceStarted = System.nanoTime()
-            var refreshed = false
             var slowMs = SLOW_PIECE_MS
             try {
                 while (true) {
@@ -69,10 +70,10 @@ class OnDeviceAudioProxy(
                     if (total == null || position > end) break
                     pieceStarted = System.nanoTime()
                     connection = open(source, position, minOf(end, position + LATER_CHUNK_SIZE - 1))
-                    if (connection.responseCode == HttpURLConnection.HTTP_FORBIDDEN && !refreshed) {
+                    while (connection.responseCode == HttpURLConnection.HTTP_FORBIDDEN && freshLinks < FRESH_LINKS) {
                         // YouTube sometimes stops a link after its first MB: a fresh one may go on.
                         Log.w(TAG, "audio $songId: YouTube answered 403 at byte $position of $total, resolving again")
-                        refreshed = true
+                        freshLinks++
                         connection.disconnect()
                         source = stream(songId, true)
                         connection = open(source, position, minOf(end, position + LATER_CHUNK_SIZE - 1))
@@ -100,7 +101,7 @@ class OnDeviceAudioProxy(
 
     override suspend fun download(songId: String, to: File, started: (type: String, size: Long?) -> Unit): String {
         var source = stream(songId, false)
-        var refreshed = false
+        var freshLinks = 0
         var position = 0L
         var total: Long? = null
         var type: String? = null
@@ -108,10 +109,10 @@ class OnDeviceAudioProxy(
             while (total == null || position < total!!) {
                 val size = if (position == 0L) CHUNK_SIZE else LATER_CHUNK_SIZE
                 var connection = open(source, position, position + size - 1)
-                if (connection.responseCode == HttpURLConnection.HTTP_FORBIDDEN && !refreshed) {
+                while (connection.responseCode == HttpURLConnection.HTTP_FORBIDDEN && freshLinks < FRESH_LINKS) {
                     // The link went bad (or YouTube stopped it after a piece): a fresh one may go on.
                     Log.w(TAG, "download $songId: YouTube answered 403 at byte $position, resolving again")
-                    refreshed = true
+                    freshLinks++
                     connection.disconnect()
                     source = stream(songId, true)
                     connection = open(source, position, position + size - 1)
@@ -165,5 +166,10 @@ class OnDeviceAudioProxy(
         const val LATER_CHUNK_SIZE = 10L * 1024 * 1024
         /** A piece taking longer than this (ms) is what a listener hears as buffering. */
         const val SLOW_PIECE_MS = 5000L
+        /**
+         * How many fresh links one song may ask for when YouTube refuses one: the first can be cut
+         * off too, the second is the TV player's (`_FRESH_LINKS` in the module's http.py).
+         */
+        const val FRESH_LINKS = 2
     }
 }

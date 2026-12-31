@@ -146,6 +146,10 @@ urgency (the next song now has to play).
   YouTube), only for slow lookups; `soon` and `background` never race. The loser's link is
   kept (`_spares`): when the winner's is refused (a usual link cut off after its first MB),
   `stream(fresh=True)` takes it without a new lookup, so the song goes on.
+- **Two fresh links per song** (`_FRESH_LINKS` in `http.py`, `FRESH_LINKS` in the phone's
+  `OnDeviceAudioProxy`): the first one after a refusal can win its race as the usual player's
+  again and be cut off again; the second is then the TV player's, already on its way. With one,
+  songs stopped at 28 % and 35 % while a working link came 5 s later (2026-12-28).
 - What each wrong guess costs (2026-12): the TV player ~5 s on every song (its lookup and ad
   wait); a usual-player link that's refused still plays its first MB (about a minute), and the
   phone has the host fetch the song from its first refusal on (android-app.md), so it goes on

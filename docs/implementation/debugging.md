@@ -139,6 +139,13 @@ For an AI coding agent (or yourself), with the error or screenshot attached:
 
 What earlier bugs taught, so they aren't learned twice.
 
+- **One retry, spent on the same mistake** (Dec 2026, 0.65.3). Songs stopped a third of the way
+  in. YouTube cut the link off, the proxy asked for a fresh one, and the race gave it the same
+  kind of link, cut off at the same byte: its one retry was gone, 5 s before the other player's
+  link came. The phone's proxy had the same in two places.
+  *Lessons:* a retry must be able to end up at something different; count it against the ways
+  there are, not as "once". The test's fresh link always worked: also test one that fails again.
+
 - **A flag the engine never takes back** (Dec 2026, 0.65.5). In the Linux app a song played
   about a second, fell silent for many seconds, and again, with the whole song on the computer.
   After a jump, the AppImage's WebKitGTK (2.50.4) says `waiting` and leaves `readyState` at 2

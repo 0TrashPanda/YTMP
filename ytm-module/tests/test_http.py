@@ -112,3 +112,61 @@ def test_audio_goes_on_with_a_fresh_link_when_youtube_stops_the_old_one(monkeypa
     assert response.status_code == 206
     assert response.content == data
     assert resolved == [False, True]
+
+
+def _cut_off(monkeypatch, links: list[str], range_: str, blocked: bool = False):
+    """YouTube refuses the "usual" player's links past byte 100; [links]: whose link each lookup gives."""
+    monkeypatch.setattr(core, "CHUNK_SIZE", 100)
+    monkeypatch.setattr(core, "LATER_CHUNK_SIZE", 100)
+    data = bytes(i % 256 for i in range(250))
+
+    def youtube(request: httpx.Request) -> httpx.Response:
+        start, end = (int(x) for x in request.headers["range"].removeprefix("bytes=").split("-"))
+        if request.url.host == "usual" and start >= 100:
+            return httpx.Response(403)
+        end = min(end, len(data) - 1)
+
+        async def body():
+            yield data[start:end + 1]
+
+        return httpx.Response(206, content=body(), headers={"content-range": f"bytes {start}-{end}/{len(data)}"})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(youtube)))
+    asked: list[bool] = []
+
+    def stream(self, song_id: str, fresh: bool = False, level: int = 1, retry: bool = False) -> core.StreamInfo:
+        asked.append(fresh)
+        if blocked and fresh:
+            raise core.Blocked("bot check")
+        return core.StreamInfo(f"https://{links[min(len(asked), len(links)) - 1]}/a", core.time.time() + 3600, "audio/mp4", None)
+
+    monkeypatch.setattr(core.YtmCore, "stream", stream)
+    client = TestClient(create_app(core.YtmCore(), key="k"))
+    return client.get("/songs/ytm:abc/audio", headers={"Authorization": "Bearer k", "Range": range_}), data, asked
+
+
+def test_audio_waits_for_the_other_players_link_when_the_fresh_one_is_cut_off_too(monkeypatch):
+    # 2026-12-28: the fresh link won the race but was the usual player's again, and refused
+    # again; the TV player's came 5 s later, after the download had given up.
+    response, data, asked = _cut_off(monkeypatch, ["usual", "usual", "tv"], "bytes=0-")
+    assert response.content == data
+    assert asked == [False, True, True]
+
+
+def test_audio_from_past_the_cut_off_waits_for_the_other_players_link_too(monkeypatch):
+    response, data, asked = _cut_off(monkeypatch, ["usual", "usual", "tv"], "bytes=150-")
+    assert response.status_code == 206 and response.content == data[150:]
+    assert asked == [False, True, True]
+
+
+def test_audio_gives_up_after_two_fresh_links(monkeypatch):
+    response, data, asked = _cut_off(monkeypatch, ["usual"], "bytes=0-")
+    assert response.content == data[:100]
+    assert asked == [False, True, True]
+
+
+def test_audio_stops_cleanly_when_the_bot_check_comes_halfway(monkeypatch):
+    response, data, asked = _cut_off(monkeypatch, ["usual"], "bytes=0-", blocked=True)
+    assert response.content == data[:100]
+    assert asked == [False, True]

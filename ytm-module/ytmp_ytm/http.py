@@ -28,6 +28,11 @@ VERSION = "0.1.0"
 log = logging.getLogger("ytmp_ytm.http")
 # A chunk from YouTube taking longer than this is what a listener hears as buffering.
 _SLOW_CHUNK_S = 5.0
+# How many fresh links one request for a song's audio may ask for when YouTube refuses one (403).
+# Two: the first can come from the usual player again and be cut off too, and the second is then
+# the TV player's, already on its way. Waiting for it costs up to ~7 s, once, with about a
+# minute of the song in; giving up costs the song.
+_FRESH_LINKS = 2
 
 
 def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastAPI:
@@ -196,8 +201,10 @@ def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastA
         # fetch it in pieces with an explicit range (core.CHUNK_SIZE), and pass them on as one stream.
         start, end = core.parse_range(range)
         first = await fetch(info, start, min(end, start + core.CHUNK_SIZE - 1))
-        if first.status_code == 403:
-            # The cached URL went bad before its expiry; get a fresh one and try once more.
+        fresh_links = 0
+        while first.status_code == 403 and fresh_links < _FRESH_LINKS:
+            # The cached URL went bad before its expiry, or it's cut off here: a fresh one.
+            fresh_links += 1
             log.warning("audio %s: YouTube answered 403 for the cached link (%d min before it expires), resolving again",
                         song_id, (info.expires_at - time.time()) // 60)
             await first.aclose()
@@ -217,10 +224,9 @@ def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastA
         log.debug("audio %s: bytes %d-%s of %s", song_id, start, end if total else "", total)
 
         async def body():
-            nonlocal info
+            nonlocal info, fresh_links
             response = first
             position = start
-            refreshed = False
             chunk_started = time.monotonic()
             slow = _SLOW_CHUNK_S
             try:
@@ -238,10 +244,10 @@ def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastA
                         return
                     chunk_started = time.monotonic()
                     response = await fetch(info, position, min(end, position + core.LATER_CHUNK_SIZE - 1))
-                    if response.status_code == 403 and not refreshed:
+                    while response.status_code == 403 and fresh_links < _FRESH_LINKS:
                         # YouTube sometimes stops a link after its first MB: a fresh one may go on.
                         log.warning("audio %s: YouTube answered 403 at byte %d of %s, resolving again", song_id, position, total)
-                        refreshed = True
+                        fresh_links += 1
                         await response.aclose()
                         info = await run_in_threadpool(ytm.stream, song_id, True, level)
                         response = await fetch(info, position, min(end, position + core.LATER_CHUNK_SIZE - 1))
@@ -257,6 +263,9 @@ def create_app(ytm: core.YtmCore, key: str | None, watch: bool = False) -> FastA
                         log.warning("audio %s: the fresh link is another file (%d bytes, not %s), the stream stops here",
                                     song_id, now, total)
                         return
+            except (core.Unavailable, core.NotFound) as e:
+                # No fresh link (YouTube's bot check, say).
+                log.warning("audio %s: no fresh link at byte %d of %s, the stream stops here: %s", song_id, position, total, e)
             except httpx.HTTPError as e:
                 log.warning("audio %s: fetching from YouTube failed at byte %d of %s: %r", song_id, position, total, e)
             finally:
