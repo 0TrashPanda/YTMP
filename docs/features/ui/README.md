@@ -61,11 +61,15 @@ Like YTM:
   even when YouTube Music leaves them out (it does for some accounts). When YouTube Music sends
   only a few cards for *Listen again*, your most played songs (below) fill it up to 20, after
   its own cards. When it leaves the row out, *Listen again* has
-  the songs you played on the most days in the last 3 months (at least two), from your
+  the songs you played on the most days in the last 3 months (at least two days; a day counts
+  half after a month, and an artist has at most 2 songs), from your
   [YTMP listening history](../music/history-and-recommendations.md#listening-history) (it has
   every play, Takeout imports too). Without that history, or nothing played twice, it's the
   songs you played lately in YouTube Music (its history lists a replayed song only once, so it
-  can't count replays). *Quick picks* is the radio of the song you played last.
+  can't count replays). *Quick picks* then mixes the YouTube Music radios of your top 4 songs in
+  *Listen again*, each by another artist: they take turns, with at most 2 songs per artist and
+  nothing that's in *Listen again*. They're made once a day, or when you pull down for new ones.
+  Without that history it's the radio of the song you played last.
   A row's small line above its title shows too, like *Similar to* over an
   artist's name. Without a linked
   YouTube account these are YTM's general suggestions for the host's country; with one,

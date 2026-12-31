@@ -9,7 +9,7 @@
 	// Your pins: tiles in the Pinned section (a speed dial),
 	// or each its own section with its songs. They show at once: nothing to wait for.
 	import { keepInView } from '../keepInView';
-	import { getHome, homeRefreshAsked, lastSeen } from '../api';
+	import { getHome, homeRefreshAsked, lastSeen, similar } from '../api';
 	import { itemCard, type PageHandlers } from '../cards';
 	import { cardTiles, songTiles } from '../dial';
 	import { hideIfBroken } from '../pictures';
@@ -21,6 +21,7 @@
 	import { defaultPeriod, homeCardSeason, homeRecap, recapPrefs, type RecapPrefs } from '../recap';
 	import Art from './Art.svelte';
 	import { wantsListenAgain, withListenAgain } from '../listenAgain';
+	import { forgetPicks, keptPicks, quickPicks, wantsQuickPicks, withQuickPicks } from '../quickPicks';
 	import FriendShares from './FriendShares.svelte';
 	import type { HomePage, Recap, SearchItem, Song } from '../protocol.gen';
 	import type { RoomConnection } from '../room.svelte';
@@ -61,7 +62,7 @@
 	} & PageHandlers = $props();
 
 	// The last one, until the new one is here.
-	let home = $state<HomePage | null>(lastSeen('home'));
+	let home = $state<HomePage | null>(withKept(lastSeen('home')));
 	let error = $state<string | null>(null);
 
 	/** What friends shared, as long as it stays on Home (Settings → Home). */
@@ -87,9 +88,9 @@
 		const asOf = ++loads;
 		getHome()
 			.then((h) => {
-				home = h;
+				home = withKept(h);
 				seen(h.sections, homeShares);
-				void listenAgain(h, asOf);
+				void yourRows(h, asOf, asked);
 			})
 			.catch((e) => (error = e instanceof Error ? e.message : 'Could not load suggestions'))
 			.finally(() => {
@@ -100,18 +101,36 @@
 	}
 	/** Which load of Home is the newest (an older one's Listen again comes too late). */
 	let loads = 0;
-	/** When YouTube Music sent no Listen again, or a short one: yours from your YTMP history (listenAgain.ts), when this page may read it. */
-	async function listenAgain(page: HomePage, asOf: number) {
-		if (!wantsListenAgain(page)) return;
+	/** [page] with the Quick picks made here last, so the module's (one song's radio) doesn't show first. */
+	function withKept<T extends HomePage | null>(page: T): T | HomePage {
+		return page && withQuickPicks(page, keptPicks()?.songs);
+	}
+	/**
+	 * When YouTube Music sent no Listen again, or a short one, or no Quick picks: yours from your
+	 * YTMP history (listenAgain.ts, quickPicks.ts), when this page may read it. [fresh]: you asked for new ones.
+	 */
+	async function yourRows(page: HomePage, asOf: number, fresh: boolean) {
+		if (!wantsListenAgain(page) && !wantsQuickPicks(page)) return;
 		try {
 			if (!listening.available) await listening.load();
-			if (!listening.available) return;
+			if (!listening.available) {
+				// Logged out: the kept ones aren't this page's any more.
+				forgetPicks();
+				if (asOf === loads) home = page;
+				return;
+			}
 			const songs = await listening.playedOften();
 			if (asOf !== loads) return;
-			home = withListenAgain(page, songs);
+			const filled = withListenAgain(page, songs);
+			home = withKept(filled);
+			seen(filled.sections, homeShares);
+			if (!wantsQuickPicks(page)) return;
+			const picks = await quickPicks(songs, (id) => similar(id, undefined, 'ytm'), fresh);
+			if (asOf !== loads) return;
+			home = withQuickPicks(filled, picks);
 			seen(home.sections, homeShares);
 		} catch {
-			// Your server can't be reached: the row stays as it came.
+			// Your server can't be reached: the rows stay as they came.
 		}
 	}
 	load();
