@@ -646,7 +646,14 @@ class AccountService(
                 val days = (params["days"]?.toIntOrNull() ?: 30).coerceIn(1, 365)
                 val min = (params["min"]?.toIntOrNull() ?: 2).coerceIn(1, 100)
                 val limit = (params["limit"]?.toIntOrNull() ?: 20).coerceIn(1, 100)
-                call.respond(PlayedOften(io { history.playedOften(account.id, clock() - days * 86_400_000L, min, limit) }))
+                val now = clock()
+                val since = now - days * 86_400_000L
+                // Apps from before the points don't ask for them.
+                val fade = params["fade"]?.toIntOrNull()?.coerceIn(1, 365)
+                    ?: return@get call.respond(PlayedOften(io { history.playedOften(account.id, since, min, limit) }))
+                val perArtist = (params["perArtist"]?.toIntOrNull() ?: 2).coerceIn(1, 100)
+                val zone = params["tz"]?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+                call.respond(PlayedOften(io { history.favourites(account.id, since, now, zone, min, fade, perArtist, limit) }))
             }
 
             // Recap: your history over a period, added up (see Recap).

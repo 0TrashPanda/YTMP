@@ -10,8 +10,12 @@ import dev.trashpanda.ytmp.protocol.PlayReport
 import dev.trashpanda.ytmp.protocol.ProtocolJson
 import dev.trashpanda.ytmp.protocol.Song
 import kotlinx.serialization.builtins.ListSerializer
+import java.sql.Connection
 import java.sql.ResultSet
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.min
+import kotlin.math.pow
 
 /** Accounts' listening history: one row per song heard, in the order played. */
 class History(private val db: Database) {
@@ -97,31 +101,57 @@ class History(private val db: Database) {
 
     /**
      * The songs [accountId] played since [since] and didn't skip, at least [minPlays] times, most
-     * played first (then the last one played first), at most [limit]: Home's *Listen again*.
-     * Music only: podcast episodes are left out.
+     * played first (then the last one played first), at most [limit]: *Listen again* in apps from
+     * before [favourites]. Music only: podcast episodes are left out.
      */
     fun playedOften(accountId: String, since: Long, minPlays: Int, limit: Int): List<Song> = db.use { c ->
-        val counted = c.prepareStatement(
-            "SELECT song_id, COUNT(*) AS n, MAX(played_at) AS last FROM plays WHERE account_id = ? AND played_at >= ? AND skipped = ?" +
-                " GROUP BY song_id HAVING COUNT(*) >= ? ORDER BY n DESC, last DESC",
-        ).use {
+        val counted = plays(c, accountId, since).filterValues { it.size >= minPlays }
+            .entries.sortedWith(compareByDescending<Map.Entry<String, List<Long>>> { it.value.size }.thenByDescending { it.value.max() })
+        lastHeard(c, accountId, counted.map { it.key to it.value.max() }).take(limit).toList()
+    }
+
+    /**
+     * Home's *Listen again*: the songs [accountId] played since [since] and didn't skip, on at least
+     * [minDays] days. A day a song was played on (in [zone]) is a point, however often it played
+     * that day, so one evening of something hardly counts; the point is worth half after
+     * [halfLifeDays], a quarter after twice that. Most points first, at most [perArtist] songs of
+     * an artist and [limit] in all. Music only.
+     */
+    fun favourites(accountId: String, since: Long, now: Long, zone: ZoneId, minDays: Int, halfLifeDays: Int, perArtist: Int, limit: Int): List<Song> = db.use { c ->
+        val scored = plays(c, accountId, since).mapNotNull { (id, times) ->
+            // Each day's last play.
+            val days = times.groupBy { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }.values.map { it.max() }
+            if (days.size < minDays) return@mapNotNull null
+            Triple(id, days.max(), days.sumOf { 0.5.pow((now - it).coerceAtLeast(0) / (halfLifeDays * 86_400_000.0)) })
+        }.sortedWith(compareByDescending<Triple<String, Long, Double>> { it.third }.thenByDescending { it.second })
+        val ofArtist = HashMap<String, Int>()
+        lastHeard(c, accountId, scored.map { it.first to it.second }).filter { song ->
+            val artist = song.artists.firstOrNull()?.name?.lowercase() ?: return@filter true
+            ofArtist.merge(artist, 1, Int::plus)!! <= perArtist
+        }.take(limit).toList()
+    }
+
+    /** When [accountId] played each song since [since], without skipped plays. */
+    private fun plays(c: Connection, accountId: String, since: Long): Map<String, List<Long>> =
+        c.prepareStatement("SELECT song_id, played_at FROM plays WHERE account_id = ? AND played_at >= ? AND skipped = ?").use {
             it.setString(1, accountId)
             it.setLong(2, since)
             it.setBoolean(3, false)
-            it.setInt(4, minPlays)
-            it.executeQuery().use { rows -> buildList { while (rows.next()) add(rows.getString(1) to rows.getLong(3)) } }
-        }
-        // The song as it was last heard (the newest title and pictures); episodes are skipped
-        // here, so there may be more counted than shown.
+            it.executeQuery().use { rows -> buildList { while (rows.next()) add(rows.getString(1) to rows.getLong(2)) } }
+        }.groupBy({ it.first }, { it.second })
+
+    /**
+     * [songs] (each with when it was last heard) as they were then: the newest title and pictures.
+     * Episodes are left out. Read one by one as they're taken; use it before [c] closes.
+     */
+    private fun lastHeard(c: Connection, accountId: String, songs: List<Pair<String, Long>>): Sequence<Song> = songs.asSequence().mapNotNull { (id, last) ->
         c.prepareStatement("SELECT song FROM plays WHERE account_id = ? AND song_id = ? AND played_at = ?").use { stmt ->
-            counted.asSequence().mapNotNull { (id, last) ->
-                stmt.setString(1, accountId)
-                stmt.setString(2, id)
-                stmt.setLong(3, last)
-                stmt.executeQuery().use { rows -> if (rows.next()) ProtocolJson.decodeFromString(Song.serializer(), rows.getString(1)) else null }
-            }.filter { it.podcast == null }.take(limit).toList()
+            stmt.setString(1, accountId)
+            stmt.setString(2, id)
+            stmt.setLong(3, last)
+            stmt.executeQuery().use { rows -> if (rows.next()) ProtocolJson.decodeFromString(Song.serializer(), rows.getString(1)) else null }
         }
-    }
+    }.filter { it.podcast == null }
 
     fun all(accountId: String): List<HistoryEntry> = db.use { c ->
         c.prepareStatement("SELECT * FROM plays WHERE account_id = ? ORDER BY played_at").use {

@@ -66,9 +66,15 @@ class ListeningHistory {
 		return this.call<HistoryPage>(`/api/account/history?${params}`);
 	}
 
-	/** The songs you played at least twice in the last 30 days, most played first: Home's Listen again. */
+	/**
+	 * Home's Listen again: the songs you played on the most days in the last 3 months, at least two.
+	 * A day is worth half after a month, and an artist has at most 2 songs.
+	 */
 	async playedOften(): Promise<Song[]> {
-		return (await this.call<PlayedOften>('/api/account/history/often?days=30&min=2&limit=20')).songs;
+		const params = new URLSearchParams({ days: '90', min: '2', limit: '20', fade: '30', perArtist: '2' });
+		const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		if (tz) params.set('tz', tz);
+		return (await this.call<PlayedOften>(`/api/account/history/often?${params}`)).songs;
 	}
 
 	/** Your history from [from] to [to] (ms) added up: the Recap (days and hours in this device's time zone). */

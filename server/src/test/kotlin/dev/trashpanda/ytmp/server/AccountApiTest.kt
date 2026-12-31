@@ -406,6 +406,31 @@ class AccountApiTest {
     }
 
     @Test
+    fun `listen again counts days not plays, older days less, and two songs an artist`() = testApplication {
+        val service = setup(SignupMode.OPEN)
+        val client = jsonClient()
+        val anna = client.postJson("/api/account/signup", SignupRequest("anna", "password123", "Anna")).body<SessionResponse>().sessionToken
+        val day = 86_400_000L
+        val now = System.currentTimeMillis()
+        fun play(id: String, artist: String, daysAgo: Int, times: Int = 1, podcast: PodcastRef? = null) = repeat(times) {
+            val song = Song("ytm:$id", id, listOf(ArtistRef(null, artist)), null, 200_000, emptyList(), podcast = podcast)
+            service.recordPlay("anna", PlayReport(song, now - daysAgo * day - it, 200_000, false, "SOLO", "Mine", true, "Anna", emptyList(), false))
+        }
+        play("binge", "Party", 1, times = 12)
+        for (d in listOf(2, 9, 16, 23)) play("steady", "Mira", d)
+        for (d in listOf(3, 10, 17)) play("second", "Mira", d)
+        for (d in listOf(4, 11)) play("third", "Mira", d)
+        // More days, but long ago: worth less than two recent ones.
+        for (d in listOf(80, 82, 84, 86, 88)) play("faded", "Old", d)
+        for (d in listOf(5, 6)) play("recent", "New", d)
+        for (d in listOf(95, 96, 97)) play("gone", "Gone", d)
+        for (d in listOf(2, 3, 4)) play("episode", "Talk", d, podcast = PodcastRef("MPSPx", "Talk"))
+
+        val songs = client.get("/api/account/history/often?days=90&min=2&limit=20&fade=30&perArtist=2&tz=UTC") { bearerAuth(anna) }.body<PlayedOften>().songs
+        assertEquals(listOf("steady", "second", "recent", "faded"), songs.map { it.title })
+    }
+
+    @Test
     fun `hosts report episode progress, your own devices read it, podcast pages mark it`() = testApplication {
         setup(SignupMode.OPEN)
         val client = jsonClient()

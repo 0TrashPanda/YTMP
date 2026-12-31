@@ -61,7 +61,7 @@ Like YTM:
   even when YouTube Music leaves them out (it does for some accounts). When YouTube Music sends
   only a few cards for *Listen again*, your most played songs (below) fill it up to 20, after
   its own cards. When it leaves the row out, *Listen again* has
-  the songs you played at least twice in the last 30 days, most played first, from your
+  the songs you played on the most days in the last 3 months (at least two), from your
   [YTMP listening history](../music/history-and-recommendations.md#listening-history) (it has
   every play, Takeout imports too). Without that history, or nothing played twice, it's the
   songs you played lately in YouTube Music (its history lists a replayed song only once, so it

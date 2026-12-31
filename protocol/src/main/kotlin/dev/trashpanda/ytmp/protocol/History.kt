@@ -58,8 +58,10 @@ data class HistoryPage(val plays: List<HistoryEntry>, val more: Boolean)
 
 /**
  * `GET /api/account/history/often?days=&min=&limit=`: the songs you played (and didn't skip) at
- * least `min` times in the last `days`, most played first: Home's *Listen again* when YouTube
- * Music leaves it out. Music only, no podcast episodes. Reached like [HistoryPage].
+ * least `min` times in the last `days`, most played first. With `&fade=&perArtist=&tz=` (Home's
+ * *Listen again*): a point for each day a song was played on, on at least `min` days, worth half
+ * after `fade` days; at most `perArtist` songs of an artist. A server from before `fade` ignores
+ * it and counts plays. Music only, no podcast episodes. Reached like [HistoryPage].
  */
 @Serializable
 @SerialName("PlayedOften")
